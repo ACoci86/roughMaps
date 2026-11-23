@@ -92,10 +92,10 @@ function drawIcon(rc: RoughCanvas, pin: PlacedPin, seed: number, colors: Colors,
   const look = { ...wobble, stroke: colors.ink, strokeWidth: 1.5 * k, fill, fillStyle: 'solid' };
 
   if (pin.icon === 'cross') {
-    for (const [dx, k] of [[1, 0], [-1, 1]] as const) {
+    for (const [dx, i] of [[1, 0], [-1, 1]] as const) {
       const line = [x - s * 0.8 * dx, c - s * 0.8, x + s * 0.8 * dx, c + s * 0.8] as const;
-      rc.line(...line, { ...wobble, seed: seed + k, stroke: colors.ink, strokeWidth: 7 * k, disableMultiStroke: true });
-      rc.line(...line, { ...wobble, seed: seed + k, stroke: fill, strokeWidth: 4 * k, disableMultiStroke: true });
+      rc.line(...line, { ...wobble, seed: seed + i, stroke: colors.ink, strokeWidth: 7 * k, disableMultiStroke: true });
+      rc.line(...line, { ...wobble, seed: seed + i, stroke: fill, strokeWidth: 4 * k, disableMultiStroke: true });
     }
     return;
   }
