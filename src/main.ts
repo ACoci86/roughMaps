@@ -1637,6 +1637,38 @@ readyDialog.addEventListener('close', () => {
   readyFile = null;
 });
 
+const thanks = document.querySelector<HTMLDialogElement>('#thanks')!;
+const THANKS_SEEN = 'roughmaps-thanks-seen';
+document.querySelector('#thanks-heart')!.append(pinIconSvg('heart', PIN_COLOR));
+
+function thanksSeen(): boolean {
+  try {
+    return localStorage.getItem(THANKS_SEEN) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function sayThanks(): void {
+  if (thanks.open || thanksSeen()) return;
+  if (readyDialog.open) {
+    readyDialog.addEventListener('close', sayThanks, { once: true });
+    return;
+  }
+  try {
+    localStorage.setItem(THANKS_SEEN, '1');
+  } catch {}
+  window.setTimeout(() => thanks.show(), 600);
+}
+
+for (const close of thanks.querySelectorAll('.dialog-close, #thanks-later')) {
+  close.addEventListener('click', () => thanks.close());
+}
+document.querySelector('#thanks-coffee')!.addEventListener('click', () => thanks.close());
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && thanks.open) thanks.close();
+});
+
 const STATS = 'https://roughmaps-stats.roughmaps-app.workers.dev/hit';
 
 function ping(data: Record<string, string>): void {
@@ -1687,6 +1719,7 @@ async function exportFile(format: 'png' | 'svg' | 'svgz' | 'pdf' | 'laser'): Pro
       counted(currentSize().id);
       exportStatus.textContent = `Done in ${seconds(started)} s (${(blob.size / 1e6).toFixed(1)} MB)`;
     }
+    sayThanks();
   } catch (error) {
     exportStatus.textContent = `Export failed: ${(error as Error).message}`;
   } finally {
