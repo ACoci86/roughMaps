@@ -83,7 +83,7 @@ This is where the fun is. There are 55 looks, grouped so they're easy to browse:
 - **Outdoors:** trekking map, military map, orienteering, field notebook, alpine, ski map and atlas
 - **Dark:** blueprint, chalkboard, starry night, stained glass
 
-Below the looks you can change how rough the lines are, from neat to wild. Some looks let you pick the pencil colour. **Drawing details** has finer controls for outlines, roads, hatching and the fill pattern.
+Below the looks you can change how rough the lines are, from neat to wild. Some looks let you pick the pencil colour. **Drawing details** has finer controls for outlines, roads, hatching and the fill pattern. You can also give water, parks, woods, sand and buildings their own pattern, such as waves on the sea or bricks on the buildings, and make each one sparser or denser.
 
 ### <img src="docs/icons/map.svg" width="26" height="26" alt="" /> Map
 
