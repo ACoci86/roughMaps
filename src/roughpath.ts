@@ -1,5 +1,6 @@
 import rough from 'roughjs';
 import type { Drawable, Op, OpSet, Options, ResolvedOptions } from 'roughjs/bin/core';
+import { isPattern, patternSketch } from './patterns';
 
 type Pt = [number, number];
 export type PathLine = { points: Pt[]; closed: boolean };
@@ -125,6 +126,11 @@ export function roughPath(lines: PathLine[], options: Options): Drawable {
   const resolved = resolveOptions(options);
   const filled = !!resolved.fill && resolved.fill !== 'transparent' && resolved.fill !== 'none';
   const stroked = resolved.stroke !== 'none';
+  if (filled && isPattern(resolved.fillStyle)) {
+    const rings = lines.filter(({ points }) => points.length >= 3).map(({ points }) => points);
+    const outline = stroked ? roughPath(lines, { ...options, fill: undefined }).sets : [];
+    return { shape: 'path', sets: [patternSketch(rings, resolved), ...outline], options: resolved };
+  }
   if (!fits(lines, filled)) return generator.path(toPath(lines), options);
 
   const dice = new Dice(resolved.seed || 0);

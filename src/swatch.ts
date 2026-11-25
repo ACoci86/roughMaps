@@ -2,6 +2,7 @@ import rough from 'roughjs';
 import type { Drawable, Options } from 'roughjs/bin/core';
 import type { AreaPaint, StyleSpec } from './styles';
 import { patternFill } from './sketch';
+import { roughPath } from './roughpath';
 
 const W = 80;
 const H = 60;
@@ -133,7 +134,8 @@ const fillCache = new Map<string, string>();
 export function fillIcon(fillStyle: string): string {
   const cached = fillCache.get(fillStyle);
   if (cached) return cached;
-  const shape = generator.rectangle(3, 3, 26, 26, {
+  const box: [number, number][] = [[3, 3], [29, 3], [29, 29], [3, 29]];
+  const shape = roughPath([{ points: box, closed: true }], {
     roughness: 0.9,
     bowing: 0.6,
     seed: 4,

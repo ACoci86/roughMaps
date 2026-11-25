@@ -5,6 +5,7 @@ export type Choice = {
   font?: string;
   drawn?: () => Element | null;
   icon?: () => Element;
+  hidden?: boolean;
 };
 
 export type DropdownSearch = {
@@ -23,7 +24,8 @@ export function dropdown(
   select: HTMLSelectElement,
   choices: () => Choice[],
   search?: DropdownSearch,
-): { element: HTMLElement; refresh: () => void } {
+  footer?: HTMLElement,
+): { element: HTMLElement; refresh: () => void; close: () => void } {
   const wrap = document.createElement('div');
   wrap.className = 'dropdown';
   const button = document.createElement('button');
@@ -46,6 +48,13 @@ export function dropdown(
   let timer = 0;
   let input: HTMLInputElement | null = null;
   let searchItem: HTMLLIElement | null = null;
+  let footerItem: HTMLLIElement | null = null;
+  if (footer) {
+    footerItem = document.createElement('li');
+    footerItem.className = 'dropdown-footer';
+    footerItem.setAttribute('role', 'presentation');
+    footerItem.append(footer);
+  }
   if (search) {
     list.classList.add('searchable');
     input = document.createElement('input');
@@ -97,7 +106,7 @@ export function dropdown(
   }
 
   function fill(): void {
-    const shown = query ? found : choices();
+    const shown = (query ? found : choices()).filter((choice) => !choice.hidden);
     const items: HTMLLIElement[] = shown.map((choice) => {
       const item = document.createElement('li');
       const pick = document.createElement('button');
@@ -115,6 +124,7 @@ export function dropdown(
       empty.textContent = search!.empty;
       items.push(empty);
     }
+    if (footerItem) items.push(footerItem);
     if (!searchItem) return list.replaceChildren(...items);
     if (list.firstChild !== searchItem) list.prepend(searchItem);
     while (searchItem.nextSibling) searchItem.nextSibling.remove();
@@ -176,7 +186,7 @@ export function dropdown(
       list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
     }
     if (input && matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
-    else picked?.focus({ preventScroll: true });
+    else (picked ?? list.querySelector<HTMLButtonElement>('[role="option"]'))?.focus({ preventScroll: true });
   }
 
   function choose(choice: Choice): void {
@@ -190,6 +200,8 @@ export function dropdown(
 
   button.addEventListener('click', () => (list.hidden ? open() : close()));
   list.addEventListener('keydown', (event) => {
+    const slider = (event.target as HTMLElement).matches('input[type="range"]');
+    if (slider && event.key !== 'Escape' && event.key !== 'Tab') return;
     const options = [...list.querySelectorAll<HTMLButtonElement>('button')];
     const at = options.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -205,10 +217,20 @@ export function dropdown(
       close();
       button.focus();
     } else if (event.key === 'Tab') {
-      close();
+      const inside = footer ? [...footer.querySelectorAll<HTMLElement>('button, input')] : [];
+      const at = inside.indexOf(document.activeElement as HTMLElement);
+      if (inside.length && !event.shiftKey && at < 0) {
+        event.preventDefault();
+        inside[0].focus();
+      } else if (inside.length && event.shiftKey && at === 0) {
+        event.preventDefault();
+        (list.querySelector<HTMLButtonElement>('[aria-selected="true"]') ?? list.querySelector<HTMLButtonElement>('[role="option"]'))?.focus();
+      } else if (!inside.length || (event.shiftKey ? at < 0 : at === inside.length - 1)) {
+        close();
+      }
     }
   });
 
   refresh();
-  return { element: wrap, refresh };
+  return { element: wrap, refresh, close };
 }

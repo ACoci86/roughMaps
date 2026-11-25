@@ -167,7 +167,34 @@
               <option value="zigzag">Zigzag</option>
               <option value="zigzag-line">Zigzag line</option>
               <option value="dots">Dots</option>
+              <option value="hatch-down">Hatch down</option>
+              <option value="herringbone">Herringbone</option>
+              <option value="waves">Waves</option>
+              <option value="bricks">Bricks</option>
+              <option value="stipple">Stipple</option>
               </select>
+              <div class="area-fills">
+                <div class="area-row">
+                <label for="fill-water"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12.02 3.19 C12.94 4.42 14.23 6.29 15.41 8.27 C16.18 9.57 16.91 10.91 17.44 12.15 C17.92 13.28 18.25 14.35 18.25 15.09 C18.25 19.87 14.71 21.45 12 21.45 C9.29 21.45 5.75 19.87 5.75 15.09 C5.75 14.3 6.09 13.22 6.59 12.07 C7.13 10.83 7.87 9.49 8.66 8.21 C9.85 6.26 11.14 4.42 12.02 3.19 Z" /></svg>Water</span></label>
+                <select id="fill-water" data-area-fill="waterFill" data-area-density="waterDensity" aria-label="Water pattern"></select>
+                </div>
+                <div class="area-row">
+                <label for="fill-park"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5.69 2.64 C5.83 2.81 5.95 3.03 6.05 3.23 C6.3 3.73 6.56 4.44 6.82 5.34 C7.36 7.21 7.9 9.87 8.44 13.31 C8.66 14.8 7.72 16.21 6.29 16.55 L4.9 16.57 C3.46 16.22 2.53 14.81 2.78 13.34 C3.37 9.88 3.94 7.21 4.51 5.33 C4.79 4.43 5.06 3.73 5.32 3.22 C5.42 3.02 5.54 2.81 5.69 2.64 Z" /><path d="M5.6 17.6 L5.6 22.4 M12 14.8 L20 14.8 M10.4 22.4 L10.4 18.4 L21.6 18.4 L21.6 22.4" /></svg>Parks</span></label>
+                <select id="fill-park" data-area-fill="parkFill" data-area-density="parkDensity" aria-label="Parks pattern"></select>
+                </div>
+                <div class="area-row">
+                <label for="fill-wood"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7.46 4.4 C7.84 3.93 8.56 3.93 8.94 4.4 L10.38 6.18 L10.38 6.18 C10.43 6.36 10.51 6.53 10.62 6.69 L9.36 8.39 C9.18 8.63 9.07 8.91 9.01 9.19 L9.01 9.19 L8.6 8.62 C8.28 8.19 8.38 7.58 8.82 7.28 L8.2 6.51 L7.58 7.28 C8.02 7.58 8.12 8.19 7.8 8.62 L6.56 10.3 C7.23 10.46 7.52 11.26 7.11 11.8 L5.88 13.42 L6.15 13.46 C6.84 13.59 7.16 14.4 6.74 14.96 L5.52 16.62 L7.84 16.62 C7.57 17.22 7.62 17.93 8 18.5 L8.26 18.89 C8.48 19.22 8.79 19.47 9.15 19.62 L9.15 22.2 C9.15 22.73 8.72 23.15 8.2 23.15 C7.67 23.15 7.25 22.73 7.25 22.2 L7.25 18.52 L4.08 18.52 C3.76 18.52 3.46 18.36 3.29 18.09 L3.08 17.77 C2.86 17.44 2.87 17 3.11 16.68 L4.3 15.07 L4.02 15.02 C3.33 14.89 3 14.07 3.43 13.51 L4.7 11.83 C4.04 11.67 3.76 10.89 4.17 10.35 L5.49 8.56 C5 8.27 4.88 7.6 5.24 7.15 Z M9.13 11.42 C9.07 11.14 9.14 10.86 9.31 10.64 C9.38 10.73 9.45 10.82 9.52 10.9 Z" fill="currentColor" stroke="none" /><path d="M15 2.2 L17.76 5.61 L16.44 6 L19.07 9.55 L17.31 9.94 L19.99 13.48 L17.76 13.88 L20.38 17.42 L20.12 17.81 L9.88 17.81 L9.62 17.42 L12.24 13.88 L10.01 13.48 L12.7 9.94 L10.93 9.55 L13.56 6 L12.24 5.61 Z M15 17.81 L15 22.2" /></svg>Woods</span></label>
+                <select id="fill-wood" data-area-fill="woodFill" data-area-density="woodDensity" aria-label="Woods pattern"></select>
+                </div>
+                <div class="area-row">
+                <label for="fill-sand"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5.04 10.16 C4.64 6.53 6.95 3.15 10.48 2.2 C14.01 1.25 17.7 3.02 19.17 6.37 C17.92 6.06 16.76 6.32 15.68 7.17 C14.29 7.19 13.13 7.33 12.2 7.6 C11.13 7.87 10.19 8.31 9.36 8.93 C7.79 8.84 6.35 9.25 5.04 10.16 Z M9.1 2.9 L9.36 8.6 M12.6 2.3 L15.5 6.9 M12.2 7.9 L14.88 18.6 M1.6 20.8 C3.2 19.2 9.65 18.4 12 18.4 C13.2 18.4 14.3 18.5 15.46 18.67 C18.18 19.02 21.34 19.74 22.4 20.8" /></svg>Sand</span></label>
+                <select id="fill-sand" data-area-fill="sandFill" data-area-density="sandDensity" aria-label="Sand pattern"></select>
+                </div>
+                <div class="area-row">
+                <label for="fill-building"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M16.8 6.96 L12 2.9 L3.3 10.25 L20.7 10.25 L19.4 9.15 L19.4 2.6 L16.8 2.6 Z M4.15 13.75 L4.15 21.45 L8.65 21.45 L8.65 16.65 L15.35 16.65 L15.35 21.45 L19.85 21.45 L19.85 13.75 Z" /></svg>Buildings</span></label>
+                <select id="fill-building" data-area-fill="buildingFill" data-area-density="buildingDensity" aria-label="Buildings pattern"></select>
+                </div>
+              </div>
               <label><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20V8.5L10 4l6 4.5V20M16 11h4v9M3 20h18" /></svg>Outlines</span> <span data-value="strokeWidth">1</span></label>
               <input type="range" data-setting="strokeWidth" min="0" max="5" step="0.25" value="1" aria-label="Outlines" />
               <div class="range-ends" aria-hidden="true"><span>None</span><span>Thick</span></div>
@@ -176,8 +203,8 @@
               <div class="range-ends" aria-hidden="true"><span>None</span><span>Thick</span></div>
               <label><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4.5 12 12 4.5M4.5 18 18 4.5M8 19.5 19.5 8M14 19.5l5.5-5.5" /></svg>Hatching</span> <span data-value="fillWeight">1</span></label>
               <input type="range" data-setting="fillWeight" min="0" max="3" step="0.1" value="1" aria-label="Hatching" />
-              <div class="range-ends" aria-hidden="true"><span>None</span><span>Dense</span></div>
-            </details>
+              <div class="range-ends" aria-hidden="true"><span>None</span><span>Thick</span></div>
+              </details>
           </div>
         </section>
 

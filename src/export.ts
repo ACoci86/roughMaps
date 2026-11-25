@@ -6,6 +6,7 @@ import { isFontName } from './fonts';
 import { svgCanvas } from './svg';
 import { imagePdf } from './pdf';
 import { ROUTE_COLOR, type Route } from './routes';
+import { PATTERNS } from './patterns';
 import { TERRAIN_MODES } from './terrain';
 
 export const CUSTOM_SIZE = 'custom';
@@ -190,7 +191,11 @@ export type Config = {
   country?: string;
 };
 
-const FILL_STYLES = ['default', 'hachure', 'solid', 'cross-hatch', 'dashed', 'zigzag', 'zigzag-line', 'dots'];
+const FILL_STYLES = ['default', 'hachure', 'solid', 'cross-hatch', 'dashed', 'zigzag', 'zigzag-line', 'dots', ...Object.keys(PATTERNS)];
+
+function areaFill(value: unknown): string {
+  return value === 'same' || FILL_STYLES.includes(String(value)) ? String(value) : 'same';
+}
 
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -275,7 +280,17 @@ export function parseConfig(text: string): Config {
       strokeWidth: clamp(s.strokeWidth, 0, 5, DEFAULT_SETTINGS.strokeWidth),
       innerStrokeWidth: clamp(s.innerStrokeWidth, 0, 3, DEFAULT_SETTINGS.innerStrokeWidth),
       fillWeight: clamp(s.fillWeight, 0, 3, DEFAULT_SETTINGS.fillWeight),
+      waterDensity: clamp(s.waterDensity, 0.5, 2, DEFAULT_SETTINGS.waterDensity),
+      parkDensity: clamp(s.parkDensity, 0.5, 2, DEFAULT_SETTINGS.parkDensity),
+      woodDensity: clamp(s.woodDensity, 0.5, 2, DEFAULT_SETTINGS.woodDensity),
+      sandDensity: clamp(s.sandDensity, 0.5, 2, DEFAULT_SETTINGS.sandDensity),
+      buildingDensity: clamp(s.buildingDensity, 0.5, 2, DEFAULT_SETTINGS.buildingDensity),
       fillStyle: FILL_STYLES.includes(String(s.fillStyle)) ? String(s.fillStyle) : 'default',
+      waterFill: areaFill(s.waterFill),
+      parkFill: areaFill(s.parkFill),
+      woodFill: areaFill(s.woodFill),
+      sandFill: areaFill(s.sandFill),
+      buildingFill: areaFill(s.buildingFill),
       labels: s.labels !== false,
       doodles: s.doodles !== false,
       poster: s.poster !== false,

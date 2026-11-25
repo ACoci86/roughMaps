@@ -3,7 +3,7 @@ import { createPicker, MIN_ZOOM, MAX_ZOOM, COUNTRY_MIN_ZOOM, COUNTRY_MAX_ZOOM } 
 import { readFeatures } from './features';
 import { loadHouses } from './houses';
 import type { Feature } from 'geojson';
-import { prepareScene, drawSketch, cancelSketch, buildingAt, DEFAULT_SETTINGS, type Scene, type SketchSettings } from './sketch';
+import { prepareScene, drawSketch, cancelSketch, buildingAt, DEFAULT_SETTINGS, type AreaDensity, type AreaFill, type Scene, type SketchSettings } from './sketch';
 import { STYLES, tinted } from './styles';
 import { searchPlaces, suggestPlaces, matchCities, loadCities, samePlace, type Place } from './search';
 import { loadCountries, loadCountryData, loadDetails, matchCountries, findCountry, countryPlace, prepareCountryScene, type Country } from './countries';
@@ -552,6 +552,11 @@ const FILL_NOTES: Record<string, string> = {
   zigzag: 'One continuous zigzag',
   'zigzag-line': 'Rows of small zigzags',
   dots: 'Small dots',
+  'hatch-down': 'Diagonal lines the other way',
+  herringbone: 'Short slants in a chevron weave',
+  waves: 'Rows of smooth waves',
+  bricks: 'A brick wall',
+  stipple: 'Scattered dots',
 };
 
 function svgElement(markup: string): Element {
@@ -572,20 +577,92 @@ function lookIcon(): Element {
   return icon;
 }
 
+const choiceIcon = (value: string): Element => (value === 'default' ? lookIcon() : svgElement(fillIcon(value)));
+
 const fillPicker = dropdown(fillStyleSelect, () =>
   [...fillStyleSelect.options].map((option) => ({
     value: option.value,
     label: option.text,
     note: FILL_NOTES[option.value],
-    icon: () => (option.value === 'default' ? lookIcon() : svgElement(fillIcon(option.value))),
+    icon: () => choiceIcon(option.value),
   })),
 );
 
-styleSelect.addEventListener('change', fillPicker.refresh);
-tintInput.addEventListener('input', fillPicker.refresh);
+function areaMenu(name: string, key: AreaDensity): { menu: HTMLElement; slider: HTMLInputElement; value: HTMLElement; reset: HTMLButtonElement } {
+  const menu = document.createElement('div');
+  menu.className = 'area-menu';
+  menu.innerHTML =
+    '<div class="area-density"><span>Density</span><span class="area-density-value"></span></div>' +
+    `<input type="range" data-setting="${key}" min="0.5" max="2" step="0.1" aria-label="${name} density" />` +
+    '<div class="range-ends" aria-hidden="true"><span>Sparse</span><span>Dense</span></div>' +
+    '<button type="button" class="area-reset">Reset to main pattern</button>';
+  return {
+    menu,
+    slider: menu.querySelector('input')!,
+    value: menu.querySelector('.area-density-value')!,
+    reset: menu.querySelector('button')!,
+  };
+}
+
+const areaFills = [...document.querySelectorAll<HTMLSelectElement>('[data-area-fill]')].map((select) => {
+  const key = select.dataset.areaFill as AreaFill;
+  const densityKey = select.dataset.areaDensity as AreaDensity;
+  const name = (select.getAttribute('aria-label') ?? '').replace(/ pattern$/, '');
+  select.append(new Option('Main pattern', 'same'), ...[...fillStyleSelect.options].map((o) => new Option(o.text, o.value)));
+  select.value = settings[key];
+  const { menu, slider, value, reset } = areaMenu(name, densityKey);
+  const showDensity = () => {
+    slider.value = String(settings[densityKey]);
+    value.textContent = String(settings[densityKey]);
+    showFill(slider);
+  };
+  const picker = dropdown(
+    select,
+    () => [
+      { value: 'same', label: fillStyleSelect.selectedOptions[0]?.text ?? '', icon: () => choiceIcon(settings.fillStyle), hidden: true },
+      ...[...fillStyleSelect.options].map((option) => ({
+        value: option.value,
+        label: option.text,
+        note: FILL_NOTES[option.value],
+        icon: () => choiceIcon(option.value),
+      })),
+    ],
+    undefined,
+    menu,
+  );
+  showDensity();
+  select.addEventListener('change', () => {
+    settings[key] = select.value;
+    redraw();
+  });
+  slider.addEventListener('input', () => {
+    settings[densityKey] = Number(slider.value);
+    showDensity();
+    redrawSoon();
+  });
+  reset.addEventListener('click', () => {
+    select.value = 'same';
+    settings[key] = 'same';
+    settings[densityKey] = 1;
+    showDensity();
+    picker.close();
+    picker.refresh();
+    redraw();
+  });
+  return { select, key, picker, showDensity };
+});
+
+function refreshFills(): void {
+  fillPicker.refresh();
+  areaFills.forEach(({ picker }) => picker.refresh());
+}
+
+styleSelect.addEventListener('change', refreshFills);
+tintInput.addEventListener('input', refreshFills);
 
 fillStyleSelect.addEventListener('change', () => {
   settings.fillStyle = fillStyleSelect.value;
+  areaFills.forEach(({ picker }) => picker.refresh());
   redraw();
 });
 
@@ -1807,7 +1884,11 @@ loadConfigButton.addEventListener('click', () => {
 
 function syncControls(): void {
   fillStyleSelect.value = settings.fillStyle;
-  fillPicker.refresh();
+  areaFills.forEach(({ select, key, showDensity }) => {
+    select.value = settings[key];
+    showDensity();
+  });
+  refreshFills();
   terrainSelect.value = settings.terrain;
   terrainPicker.refresh();
   setFont(titleFont, settings.titleFont);
@@ -2072,7 +2153,17 @@ const SETTING_NAMES: Record<keyof SketchSettings, string> = {
   strokeWidth: 'outlines',
   innerStrokeWidth: 'roads',
   fillWeight: 'hatching',
+  waterDensity: 'water density',
+  parkDensity: 'parks density',
+  woodDensity: 'woods density',
+  sandDensity: 'sand density',
+  buildingDensity: 'buildings density',
   fillStyle: 'fill pattern',
+  waterFill: 'water pattern',
+  parkFill: 'parks pattern',
+  woodFill: 'woods pattern',
+  sandFill: 'sand pattern',
+  buildingFill: 'buildings pattern',
   labels: 'labels',
   doodles: 'doodles',
   poster: 'title',

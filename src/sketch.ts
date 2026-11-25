@@ -505,12 +505,43 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
   };
 }
 
+export type AreaFill = 'waterFill' | 'parkFill' | 'woodFill' | 'sandFill' | 'buildingFill';
+
+const LAYER_FILLS: Record<string, AreaFill> = {
+  water: 'waterFill',
+  lakes: 'waterFill',
+  green: 'parkFill',
+  forest: 'woodFill',
+  sand: 'sandFill',
+  buildings: 'buildingFill',
+};
+
+export type AreaDensity = 'waterDensity' | 'parkDensity' | 'woodDensity' | 'sandDensity' | 'buildingDensity';
+
+const LAYER_DENSITY: Record<AreaFill, AreaDensity> = {
+  waterFill: 'waterDensity',
+  parkFill: 'parkDensity',
+  woodFill: 'woodDensity',
+  sandFill: 'sandDensity',
+  buildingFill: 'buildingDensity',
+};
+
 export type SketchSettings = {
   roughness: number;
   fillStyle: string;
+  waterFill: string;
+  parkFill: string;
+  woodFill: string;
+  sandFill: string;
+  buildingFill: string;
   strokeWidth: number;
   innerStrokeWidth: number;
   fillWeight: number;
+  waterDensity: number;
+  parkDensity: number;
+  woodDensity: number;
+  sandDensity: number;
+  buildingDensity: number;
   labels: boolean;
   doodles: boolean;
   poster: boolean;
@@ -537,9 +568,19 @@ export type SketchSettings = {
 export const DEFAULT_SETTINGS: SketchSettings = {
   roughness: 1,
   fillStyle: 'default',
+  waterFill: 'same',
+  parkFill: 'same',
+  woodFill: 'same',
+  sandFill: 'same',
+  buildingFill: 'same',
   strokeWidth: 1,
   innerStrokeWidth: 1,
   fillWeight: 1,
+  waterDensity: 1,
+  parkDensity: 1,
+  woodDensity: 1,
+  sandDensity: 1,
+  buildingDensity: 1,
   labels: true,
   doodles: true,
   poster: true,
@@ -665,8 +706,8 @@ function fade(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export function patternFill(paint: AreaPaint, forced: string | null, weightScale: number): Options {
-  const gap = paint.gap ?? 5;
+export function patternFill(paint: AreaPaint, forced: string | null, weightScale: number, density = 1): Options {
+  const gap = (paint.gap ?? 5) / density;
   const weight = (paint.weight ?? 0.8) * weightScale;
   if (forced) {
     return { fillStyle: forced, hachureGap: gap, fillWeight: weight, zigzagOffset: gap / 2, dashGap: gap / 2, dashOffset: gap / 2 };
@@ -882,7 +923,15 @@ export async function drawSketch(
   const text = style.text ?? style.ink;
   const outlineWidth = style.outline * settings.strokeWidth;
   const hasOutline = outlineWidth > 0;
-  const forced = settings.fillStyle === 'default' ? null : settings.fillStyle;
+  const densityFor = (layer: string): number => {
+    const key = LAYER_FILLS[layer];
+    return key ? settings[LAYER_DENSITY[key]] : 1;
+  };
+  const forcedFor = (layer: string): string | null => {
+    const own = LAYER_FILLS[layer] ? settings[LAYER_FILLS[layer]] : 'same';
+    const chosen = own === 'same' ? settings.fillStyle : own;
+    return chosen === 'default' ? null : chosen;
+  };
   const steps: Step[] = [];
   const shapeSteps: Step[] = [];
   const sketched = (step: Step) => {
@@ -918,7 +967,6 @@ export async function drawSketch(
     }
     return best < Math.max(width, height) * 0.35 ? angle : undefined;
   };
-  const marker = inked && forced !== 'solid' && !style.flat;
   const prepared = (layer: string, list: Shape[]): Prepared[] => {
     const buildings = layer === 'buildings';
     if (!inked && !buildings) return list.map((shape) => ({ shape, angle: undefined, small: false, size: 0 }));
@@ -952,9 +1000,11 @@ export async function drawSketch(
     return made;
   };
   const smallTone = (p: AreaPaint): string => {
+    const layer = 'buildings';
+    const forced = forcedFor(layer);
     const patterned = forced !== 'solid' && settings.fillWeight > 0 && (forced || (p.pattern && p.patternColor));
     if (!patterned) return p.color;
-    const fill = patternFill(p, forced, settings.fillWeight);
+    const fill = patternFill(p, forced, settings.fillWeight, densityFor(layer));
     const strokes = fill.fillStyle === 'cross-hatch' ? 2 : fill.fillStyle === 'dots' ? 0.5 : 1;
     const cover = Math.min(0.6, Math.max(0.15, (strokes * 1.4 * (fill.fillWeight ?? 1)) / (fill.hachureGap ?? 4)));
     return mix(p.color, p.patternColor ?? mix(p.color, style.ink, 0.45), cover);
@@ -1012,6 +1062,8 @@ export async function drawSketch(
 
   const areas = (layer: string, list: Shape[], look: (i: number) => AreaPaint, parts?: Shape[], turn?: (i: number) => number) => {
     const split = inked && parts !== undefined && parts.length > 0;
+    const forced = forcedFor(layer);
+    const marker = inked && forced !== 'solid' && !style.flat;
     const mode = inked ? 'inked' : 'plain';
     const baseKey = `${layer}|base|${hasOutline}|${roughness}|${mode}`;
     const shapes = prepared(layer, list);
@@ -1057,7 +1109,7 @@ export async function drawSketch(
         }
         const patterned = !split && forced !== 'solid' && settings.fillWeight > 0 && (forced || (p.pattern && p.patternColor));
         if (patterned) {
-          const fill = patternFill(p, forced, settings.fillWeight);
+          const fill = patternFill(p, forced, settings.fillWeight, densityFor(layer));
           if (tilt !== undefined && fill.fillStyle !== 'dots') fill.hachureAngle = hatchAngle(tilt);
           const dotSize = fill.fillStyle === 'dots' ? fill.fillWeight : 0;
           const patternKey = `${layer}|${fill.fillStyle}|${tilt === undefined ? fill.hachureAngle : 'along'}|${fill.hachureGap}|${dotSize}|${roughness}`;
@@ -1077,7 +1129,7 @@ export async function drawSketch(
     const [dx, dy] = fillOffset(layer.length * 101, roughness);
     parts.forEach((part, k) => {
       sketched(() => {
-        const fill = patternFill(p, forced, settings.fillWeight);
+        const fill = patternFill(p, forced, settings.fillWeight, densityFor(layer));
         if (fill.fillStyle !== 'dots') fill.hachureAngle = hatchAngle((flowAngle(part) ?? mainAngle(part)) + ((k * 37) % 11) - 5);
         const overlay = shaped(`${layer}|parts|${fill.fillStyle}|${fill.hachureGap}|${roughness}`, k, part, { ...wobble, ...fill, seed: k + 1, stroke: 'none', fill: '#000' });
         ctx.save();
