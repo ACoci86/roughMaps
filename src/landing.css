@@ -39,8 +39,7 @@ body.landing {
   background: #ffdd00;
 }
 
-.landing .coffee:hover,
-.landing .support:hover {
+.landing .coffee:hover {
   background: #ffdd00;
   filter: brightness(0.96);
 }
@@ -679,68 +678,6 @@ body.landing {
   100% { stroke-dashoffset: 0; opacity: 0; }
 }
 
-.cup {
-  position: relative;
-  display: block;
-  flex: none;
-}
-
-.cup img {
-  display: block;
-  transform-origin: 50% 90%;
-}
-
-.steam {
-  position: absolute;
-  bottom: calc(100% - 3px);
-  left: 50%;
-  width: 12px;
-  height: 9px;
-  overflow: visible;
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.2px;
-  stroke-linecap: round;
-  translate: -50%;
-  pointer-events: none;
-}
-
-.steam path {
-  opacity: 0;
-}
-
-.landing .support:hover .cup img,
-.landing .support:focus-visible .cup img,
-.landing .coffee:hover .cup img,
-.landing .coffee:focus-visible .cup img {
-  animation: cup-sip 1.2s ease-in-out;
-}
-
-.landing .support:hover .steam path,
-.landing .support:focus-visible .steam path,
-.landing .coffee:hover .steam path,
-.landing .coffee:focus-visible .steam path {
-  animation: cup-steam 1.4s ease-out infinite;
-}
-
-.landing .support:hover .steam path + path,
-.landing .support:focus-visible .steam path + path,
-.landing .coffee:hover .steam path + path,
-.landing .coffee:focus-visible .steam path + path {
-  animation-delay: 0.5s;
-}
-
-@keyframes cup-sip {
-  30% { rotate: -8deg; }
-  60% { rotate: 4deg; }
-}
-
-@keyframes cup-steam {
-  0% { opacity: 0; transform: translateY(4px); }
-  35% { opacity: 0.8; }
-  100% { opacity: 0; transform: translate(1.5px, -4px); }
-}
-
 @media (max-width: 960px) {
   .landing .topbar {
     flex-wrap: nowrap;
@@ -915,7 +852,7 @@ body.landing {
     padding: 0 22px 0 16px;
   }
 
-  .closing-actions .support span {
+  .closing-actions .support span:not(.cup) {
     display: inline;
   }
 }
@@ -938,9 +875,7 @@ body.landing {
   }
 
   .bristles,
-  .paint,
-  .cup img,
-  .steam path {
+  .paint {
     animation: none !important;
   }
 }
