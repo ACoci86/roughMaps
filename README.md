@@ -6,7 +6,7 @@
 
 <p align="center">Turn any place into a hand-drawn map, right in your browser.</p>
 
-<p align="center"><b><a href="https://roughmaps.pages.dev">Try it at roughmaps.pages.dev</a></b></p>
+<p align="center"><b><a href="https://roughmaps.pages.dev">roughmaps.pages.dev</a></b> · <a href="https://roughmaps.pages.dev/app">Open the app</a></p>
 
 <p align="center">
   <img src="docs/looks.gif" alt="Twelve of the looks, from a watercolor of Venice to a treasure map of Dubrovnik" width="880" />
@@ -145,7 +145,7 @@ npm install
 npm run dev
 ```
 
-and open the address it prints. `npm run build` makes a version you can put on any static host.
+and open the address it prints. The landing page is at `/` and the app itself at `/app`. `npm run build` makes a version of both that you can put on any static host.
 
 roughMaps is written in TypeScript with [Vite](https://vite.dev). [MapLibre GL](https://maplibre.org) shows the map you move around, and [Rough.js](https://roughjs.com) does the hand-drawn part.
 
