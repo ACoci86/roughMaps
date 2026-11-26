@@ -1744,13 +1744,25 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
 }
 
 .footer p {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
   margin: 0;
   font-size: 13px;
   color: var(--muted);
 }
 
 .footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--accent);
+}
+
+.footer img {
+  width: 18px;
+  height: 18px;
 }
 
 .footer a:hover {
@@ -1792,52 +1804,6 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
 .dialog-card > .note {
   margin-top: 2px;
   font-size: 13px;
-}
-
-.dialog-card.about {
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.about-art {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin: 14px 0 6px;
-  padding: 26px 0 22px;
-  border-radius: var(--radius);
-  background: var(--workspace);
-}
-
-.about-art img {
-  display: block;
-  width: 84px;
-  height: auto;
-}
-
-.about-wordmark,
-.about-wordmark span {
-  font-family: 'Gaegu', cursive;
-}
-
-.about-wordmark {
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.about-wordmark span {
-  color: var(--accent);
-}
-
-.dialog-card.about p {
-  margin: 10px 0 0;
-  color: #3d3a35;
-}
-
-.dialog-card.about a {
-  color: var(--accent);
 }
 
 .dialog-head {

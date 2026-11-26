@@ -1999,11 +1999,10 @@ setupSteps(showNav);
 
 const navLinks = [...document.querySelectorAll<HTMLButtonElement>('.nav-link')];
 const galleryDialog = document.querySelector<HTMLDialogElement>('#gallery-dialog')!;
-const aboutDialog = document.querySelector<HTMLDialogElement>('#about-dialog')!;
 const galleryList = document.querySelector<HTMLUListElement>('#gallery-list')!;
 
 function showNav(): void {
-  const current = galleryDialog.open ? 'gallery' : aboutDialog.open ? 'about' : '';
+  const current = galleryDialog.open ? 'gallery' : '';
   for (const link of navLinks) {
     const on = link.dataset.nav === current;
     link.classList.toggle('active', on);
@@ -2018,14 +2017,12 @@ for (const link of navLinks) {
     if (name === 'gallery') {
       if (!galleryList.childElementCount) buildGallery();
       galleryDialog.showModal();
-    } else if (name === 'about') {
-      aboutDialog.showModal();
     }
     showNav();
   });
 }
 
-for (const dialog of [galleryDialog, aboutDialog]) {
+for (const dialog of [galleryDialog]) {
   dialog.querySelector('.dialog-close')!.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close();

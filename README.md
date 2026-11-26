@@ -8,8 +8,6 @@
 
 <p align="center"><b><a href="https://roughmaps.pages.dev">Try it at roughmaps.pages.dev</a></b></p>
 
-> **Beta:** roughMaps is still being built, so things may change or break.
-
 <p align="center">
   <img src="docs/looks.gif" alt="Twelve of the looks, from a watercolor of Venice to a treasure map of Dubrovnik" width="880" />
 </p>

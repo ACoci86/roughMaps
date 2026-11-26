@@ -3,7 +3,7 @@
   "name": "roughMaps",
   "short_name": "roughMaps",
   "description": "Turn any place into a hand-drawn map, right in your browser.",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
