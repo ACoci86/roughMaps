@@ -857,8 +857,15 @@ body.landing {
   }
 }
 
-@media (max-width: 370px) {
-  .landing .wordmark {
+@media (max-width: 700px) {
+  .cta {
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+
+  .cta span {
     display: none;
   }
 }
