@@ -2456,3 +2456,62 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
     animation: none !important;
   }
 }
+
+.no-map-card {
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 24px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+}
+
+.no-map-card h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.no-map-card p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.no-map-reload {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.no-map-reload:hover:not(:disabled) {
+  border-color: var(--accent-strong);
+  background-color: var(--accent-strong);
+}
+
+.no-map .app {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.no-map .stage {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+
+.no-map .app > :not(.stage),
+.no-map .finder,
+.no-map .nav,
+.no-map .frame,
+.no-map .status-bar {
+  display: none;
+}
+
+.no-map .brand {
+  margin-right: auto;
+}

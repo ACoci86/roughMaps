@@ -76,6 +76,14 @@
             <button id="view-button" type="button">Show plain map</button>
           </div>
         </div>
+        <div id="no-map" class="no-map-card" role="alert" hidden>
+          <h1>The map could not start</h1>
+          <p id="no-map-text"></p>
+          <button id="no-map-reload" class="primary no-map-reload" type="button">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" /></svg>
+            <span>Reload</span>
+          </button>
+        </div>
         <div class="status-bar">
           <span id="sheet-info"></span>
           <span id="export-status" role="status"></span>

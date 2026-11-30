@@ -1,6 +1,7 @@
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { showNoMap } from './nomap';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -12,15 +13,24 @@ export const MAX_ZOOM = 18;
 export const COUNTRY_MIN_ZOOM = 2;
 export const COUNTRY_MAX_ZOOM = 10;
 
+function startMap(container: HTMLElement): maplibregl.Map {
+  try {
+    return new maplibregl.Map({
+      container,
+      style: STYLE_URL,
+      center: START_CENTER,
+      zoom: START_ZOOM,
+      minZoom: MIN_ZOOM,
+      maxZoom: MAX_ZOOM,
+    });
+  } catch (error) {
+    showNoMap(error);
+    throw error;
+  }
+}
+
 export function createPicker(container: HTMLElement): maplibregl.Map {
-  const map = new maplibregl.Map({
-    container,
-    style: STYLE_URL,
-    center: START_CENTER,
-    zoom: START_ZOOM,
-    minZoom: MIN_ZOOM,
-    maxZoom: MAX_ZOOM,
-  });
+  const map = startMap(container);
 
   map.dragRotate.disable();
   map.touchZoomRotate.disableRotation();
