@@ -1,0 +1,126 @@
+export const WIDTH = 480;
+export const HEIGHT = 430;
+
+const ZOOM = 15.2;
+const CENTER = [10, 45];
+const WORLD = 512 * 2 ** ZOOM;
+
+const toWorld = ([lng, lat]) => {
+  const rad = (lat * Math.PI) / 180;
+  return [((lng + 180) / 360) * WORLD, ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * WORLD];
+};
+const [cx, cy] = toWorld(CENTER);
+
+function unproject([x, y]) {
+  const lng = ((x - WIDTH / 2 + cx) / WORLD) * 360 - 180;
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y - HEIGHT / 2 + cy)) / WORLD))) * 180) / Math.PI;
+  return { lng, lat, toArray: () => [lng, lat] };
+}
+
+function project(at) {
+  const [x, y] = toWorld(Array.isArray(at) ? at : [at.lng, at.lat]);
+  return { x: x - cx + WIDTH / 2, y: y - cy + HEIGHT / 2 };
+}
+
+export const map = {
+  project,
+  unproject,
+  getContainer: () => ({ clientWidth: WIDTH, clientHeight: HEIGHT }),
+  getZoom: () => ZOOM,
+  getBearing: () => 0,
+  getCenter: () => ({ lng: CENTER[0], lat: CENTER[1], toArray: () => [...CENTER] }),
+  getBounds: () => {
+    const [west, north] = unproject([0, 0]).toArray();
+    const [east, south] = unproject([WIDTH, HEIGHT]).toArray();
+    return { getWest: () => west, getEast: () => east, getNorth: () => north, getSouth: () => south };
+  },
+};
+
+const at = (p) => unproject(p).toArray();
+const feature = (type, coordinates, properties = {}) => ({ type: 'Feature', geometry: { type, coordinates }, properties });
+const area = (points, ...holes) => feature('Polygon', [points, ...holes].map((ring) => [...ring, ring[0]].map(at)));
+const line = (cls, points, name) => feature('LineString', points.map(at), { class: cls, ...(name ? { name } : {}) });
+const point = (cls, p, name, more = {}) => feature('Point', at(p), { class: cls, name, ...more });
+
+const blob = (x, y, rx, ry) =>
+  Array.from({ length: 16 }, (_, i) => {
+    const a = (i / 16) * Math.PI * 2;
+    const r = 1 + 0.12 * Math.sin(i * 2.4);
+    return [x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r];
+  });
+
+const river = [[-40, 250], [60, 238], [140, 250], [230, 228], [330, 238], [420, 215], [520, 225]];
+const below = river.map(([x, y]) => [x, y + 26]).reverse();
+
+const houses = [];
+for (let row = 0; row < 4; row++) {
+  for (let col = 0; col < 9; col++) {
+    const x = 150 + col * 24 + (row % 2) * 3;
+    const y = 42 + row * 34;
+    const w = 12 + ((row * 5 + col * 3) % 7);
+    const h = 11 + ((row * 3 + col * 5) % 9);
+    houses.push(area([[x, y], [x + w, y], [x + w, y + h], [x + w / 2, y + h], [x + w / 2, y + h - 4], [x, y + h - 4]]));
+  }
+}
+houses.push(area([[392, 60], [450, 64], [446, 112], [388, 108]], [[408, 76], [432, 78], [430, 96], [406, 94]]));
+
+export const features = {
+  water: [area([...river, ...below]), area(blob(60, 150, 34, 24))],
+  green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22))],
+  forest: [area(blob(420, 24, 70, 28)), area([[300, 262], [480, 246], [500, 330], [310, 330]])],
+  fields: [area([[-10, 285], [90, 272], [130, 290], [120, 345], [-10, 345]])],
+  sand: [area([[150, 276], [225, 258], [285, 266], [280, 282], [160, 292]])],
+  ice: [area(blob(20, 200, 24, 16))],
+  rock: [area(blob(110, 205, 22, 14))],
+  lifts: [line('aerialway', [[10, 110], [130, 10]])],
+  buildings: houses,
+  bridges: [area([[250, 222], [262, 221], [266, 258], [254, 260]])],
+  roads: [
+    line('motorway', [[-20, 225], [120, 226], [250, 206], [500, 190]], 'North Road'),
+    line('primary', [[256, -20], [258, 120], [256, 220], [262, 360]], 'Mill Street'),
+    line('secondary', [[140, -10], [142, 100], [150, 220]], 'Castle Lane'),
+    line('tertiary', [[140, 70], [380, 72], [500, 120]], 'Baker Street'),
+    line('minor', [[142, 104], [384, 106]], 'Orchard Way'),
+    line('minor', [[144, 138], [380, 140]], 'Chapel Row'),
+    line('service', [[380, 40], [376, 190]]),
+    line('path', [[20, 40], [60, 70], [100, 62], [138, 80]]),
+    line('track', [[10, 300], [80, 310], [160, 330]]),
+  ],
+  railways: [line('rail', [[-20, 20], [120, 24], [260, 14], [500, 6]])],
+  streetNames: [
+    line('primary', [[256, 10], [258, 120], [256, 215]], 'Mill Street'),
+    line('tertiary', [[140, 70], [380, 72]], 'Baker Street'),
+    line('motorway', [[-20, 225], [120, 226], [250, 206], [500, 190]], 'North Road'),
+  ],
+  places: [point('town', [230, 125], 'Testford'), point('suburb', [400, 140], 'Eastside')],
+  waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), point('lake', [60, 150], 'Round Pond')],
+  pois: [
+    point('cafe', [165, 90], 'Cafe', { rank: 1 }),
+    point('restaurant', [215, 160], 'Restaurant', { rank: 2 }),
+    point('place_of_worship', [320, 90], 'Chapel', { rank: 3 }),
+    point('museum', [420, 86], 'Museum', { rank: 4 }),
+    point('hospital', [350, 160], 'Hospital', { rank: 5 }),
+    point('school', [290, 50], 'School', { rank: 6 }),
+    point('attraction', [60, 64], 'Garden', { rank: 7 }),
+    point('campsite', [190, 270], 'Camp', { rank: 8 }),
+  ],
+  peaks: [point('peak', [100, 205], 'Test Peak', { ele: 812 })],
+};
+
+export function terrain() {
+  const step = 3;
+  const cols = Math.ceil(WIDTH / step) + 1;
+  const rows = Math.ceil(HEIGHT / step) + 1;
+  const heights = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const hill = (x, y, size, tall) => tall * Math.exp(-((c * step - x) ** 2 + (r * step - y) ** 2) / (2 * size * size));
+      heights[r * cols + c] = 200 + hill(100, 190, 70, 300) + hill(400, 40, 90, 220) + c * 0.3 + r * 0.2;
+    }
+  }
+  return { cols, rows, step, heights, metres: (40075016.686 * Math.cos((CENTER[1] * Math.PI) / 180)) / WORLD };
+}
+
+export const pins = [{ point: [330, 190], note: 'Home', color: '#e4572e', icon: 'heart' }];
+export const routes = [{ points: [[20, 320], [90, 250], [180, 215], [300, 205], [330, 190]], color: '#2a6fdb' }];
+export const highlights = [{ point: [398, 70], color: '#f2b134' }];
