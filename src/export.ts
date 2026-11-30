@@ -209,6 +209,10 @@ function validColor(value: unknown, fallback: string): string {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 }
 
+function fontName(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value !== 'undefined' && isFontName(value) ? value : fallback;
+}
+
 function parseRoutes(value: unknown): Route[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((route): Route[] => {
@@ -299,11 +303,11 @@ export function parseConfig(text: string): Config {
       border: s.border === true,
       labelScale: clamp(s.labelScale, 0.5, 2, DEFAULT_SETTINGS.labelScale),
       pinScale: clamp(s.pinScale, 0.5, 3, DEFAULT_SETTINGS.pinScale),
-      labelFont: isFontName(String(s.labelFont)) ? String(s.labelFont) : DEFAULT_SETTINGS.labelFont,
+      labelFont: fontName(s.labelFont, DEFAULT_SETTINGS.labelFont),
       inked: s.inked !== false,
       wobblyLabels: typeof s.wobblyLabels === 'boolean' ? s.wobblyLabels : s.inked !== false,
-      titleFont: isFontName(String(s.titleFont)) ? String(s.titleFont) : DEFAULT_SETTINGS.titleFont,
-      coordsFont: isFontName(String(s.coordsFont)) ? String(s.coordsFont) : DEFAULT_SETTINGS.coordsFont,
+      titleFont: fontName(s.titleFont, DEFAULT_SETTINGS.titleFont),
+      coordsFont: fontName(s.coordsFont, DEFAULT_SETTINGS.coordsFont),
       titleLayout: TITLE_LAYOUTS.find((l) => l.id === s.titleLayout)?.id ?? DEFAULT_SETTINGS.titleLayout,
       terrain: TERRAIN_MODES.find((m) => m.id === s.terrain)?.id ?? DEFAULT_SETTINGS.terrain,
       profile: s.profile !== false,
