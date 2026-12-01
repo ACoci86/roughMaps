@@ -678,6 +678,31 @@ body.landing {
   100% { stroke-dashoffset: 0; opacity: 0; }
 }
 
+body.lost {
+  display: flex;
+  min-height: 100dvh;
+}
+
+.lost main {
+  flex: 1;
+}
+
+.lost .opening {
+  padding-block: 44px;
+}
+
+.lost .lead {
+  text-wrap: balance;
+}
+
+.lost .easel-tile {
+  max-width: 700px;
+}
+
+.lost .ghost {
+  padding: 0 22px;
+}
+
 @media (max-width: 960px) {
   .landing .topbar {
     flex-wrap: nowrap;

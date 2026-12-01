@@ -6,6 +6,7 @@ export default defineConfig({
       input: {
         landing: 'index.html',
         app: 'app.html',
+        notFound: '404.html',
       },
     },
   },
