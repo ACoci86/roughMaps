@@ -8,6 +8,7 @@ import { imagePdf } from './pdf';
 import { ROUTE_COLOR, type Route } from './routes';
 import { PATTERNS } from './patterns';
 import { TERRAIN_MODES } from './terrain';
+import { LABEL_LANGUAGES } from './labels';
 
 export const CUSTOM_SIZE = 'custom';
 
@@ -304,6 +305,7 @@ export function parseConfig(text: string): Config {
       labelScale: clamp(s.labelScale, 0.5, 2, DEFAULT_SETTINGS.labelScale),
       pinScale: clamp(s.pinScale, 0.5, 3, DEFAULT_SETTINGS.pinScale),
       labelFont: fontName(s.labelFont, DEFAULT_SETTINGS.labelFont),
+      labelLanguage: LABEL_LANGUAGES.find((l) => l.id === s.labelLanguage)?.id ?? DEFAULT_SETTINGS.labelLanguage,
       inked: s.inked !== false,
       wobblyLabels: typeof s.wobblyLabels === 'boolean' ? s.wobblyLabels : s.inked !== false,
       titleFont: fontName(s.titleFont, DEFAULT_SETTINGS.titleFont),

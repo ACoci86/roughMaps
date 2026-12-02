@@ -20,7 +20,7 @@ import { pinAt } from './pins';
 import { loadTerrain, sampleHeights, TERRAIN_HINTS, TERRAIN_MODES, type Terrain, type TerrainMode } from './terrain';
 import { densify, distances, type Profile } from './profile';
 import { parseGpx, tripBounds } from './gpx';
-import { formatHeight } from './labels';
+import { formatHeight, LABEL_LANGUAGES } from './labels';
 import { dropdown, type DropdownSearch } from './dropdown';
 import { googleFonts, previewFont } from './fonts';
 import { hersheyName, isHershey, loadHershey } from './hershey';
@@ -112,6 +112,7 @@ type SliderKey = 'roughness' | 'strokeWidth' | 'innerStrokeWidth' | 'fillWeight'
 const titleFont = document.querySelector<HTMLSelectElement>('#title-font')!;
 const labelFont = document.querySelector<HTMLSelectElement>('#label-font')!;
 const coordsFont = document.querySelector<HTMLSelectElement>('#coords-font')!;
+const labelLanguage = document.querySelector<HTMLSelectElement>('#label-language')!;
 const titleLayout = document.querySelector<HTMLSelectElement>('#title-layout')!;
 const framing = document.querySelector<HTMLDivElement>('#framing')!;
 const start = document.querySelector<HTMLDivElement>('#start')!;
@@ -251,7 +252,7 @@ function makeScene(houses: Feature[] | null = null, terrain?: Terrain | null): S
   if (houses) features.buildings = houses;
   const made = countryMode
     ? prepareCountryScene(map, focusCountry, titleInput.value)
-    : prepareScene(map, features, titleInput.value);
+    : prepareScene(map, features, titleInput.value, settings.labelLanguage);
   made.terrain = terrain;
   made.trim = map.getContainer().clientWidth * bleedPart();
   made.pins = placedPins();
@@ -304,6 +305,10 @@ async function redraw(): Promise<void> {
   remember();
   frame.classList.toggle('title-top', settings.poster && settings.titleLayout === 'top' && titleInput.value.trim() !== '');
   if (!scene || stale) return;
+  if (scene.language !== undefined && scene.language !== settings.labelLanguage) {
+    resketch();
+    return;
+  }
   const drawn = scene;
   await ensureLocator(drawn);
   if (drawn !== scene || stale) return;
@@ -475,6 +480,15 @@ labelFont.addEventListener('change', () => {
 
 coordsFont.addEventListener('change', () => {
   settings.coordsFont = coordsFont.value;
+  redraw();
+});
+
+for (const language of LABEL_LANGUAGES) labelLanguage.add(new Option(language.label, language.id));
+labelLanguage.value = settings.labelLanguage;
+const languagePicker = dropdown(labelLanguage, () => LABEL_LANGUAGES.map((language) => ({ value: language.id, label: language.label, note: language.note })));
+
+labelLanguage.addEventListener('change', () => {
+  settings.labelLanguage = labelLanguage.value;
   redraw();
 });
 
@@ -1885,6 +1899,8 @@ function syncControls(): void {
   layoutPicker.refresh();
   labelFontPicker.refresh();
   coordsFontPicker.refresh();
+  labelLanguage.value = settings.labelLanguage;
+  languagePicker.refresh();
   sliders.forEach((slider) => {
     const key = slider.dataset.setting as SliderKey;
     slider.value = String(settings[key]);
@@ -2156,6 +2172,7 @@ const SETTING_NAMES: Record<keyof SketchSettings, string> = {
   labelScale: 'label size',
   pinScale: 'pin size',
   labelFont: 'label font',
+  labelLanguage: 'label language',
   inked: 'hand-drawn touches',
   wobblyLabels: 'hand-drawn letters',
   titleFont: 'title font',

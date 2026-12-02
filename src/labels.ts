@@ -1,6 +1,27 @@
 import type { Label, Peak, Point, Scene } from './sketch';
 import { HERSHEY_FONTS } from './hershey';
 
+export const LABEL_LANGUAGES = [
+  { id: 'local', label: 'Local', note: 'Names as the map gives them' },
+  { id: 'latin', label: 'Latin letters', note: 'Only the A to Z version' },
+  { id: 'nonlatin', label: 'Local script', note: 'Only the local writing' },
+  { id: 'en', label: 'English', note: 'Latin letters where missing' },
+  { id: 'it', label: 'Italian', note: 'Latin letters where missing' },
+  { id: 'fr', label: 'French', note: 'Latin letters where missing' },
+  { id: 'de', label: 'German', note: 'Latin letters where missing' },
+  { id: 'es', label: 'Spanish', note: 'Latin letters where missing' },
+  { id: 'pt', label: 'Portuguese', note: 'Latin letters where missing' },
+];
+
+export function labelName(properties: Record<string, unknown>, language: string): string {
+  const get = (key: string) => String(properties[key] ?? '').trim();
+  const local = get('name');
+  if (language === 'local') return local;
+  if (language === 'nonlatin') return get('name:nonlatin') || local;
+  if (language === 'latin') return get('name:latin') || local;
+  return get(`name:${language}`) || get('name:latin') || local;
+}
+
 const LATIN_FONT = 'Gaegu';
 const FALLBACK = `"${LATIN_FONT}", "Patrick Hand", "LXGW WenKai TC", sans-serif`;
 

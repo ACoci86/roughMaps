@@ -5,7 +5,7 @@ import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
 import { POI_ICONS, type MapFeatures } from './features';
 import type { AreaPaint, StyleSpec } from './styles';
-import { Placer, layoutLabels, drawLabel, loadLabelFonts, loadMapFont } from './labels';
+import { Placer, layoutLabels, drawLabel, labelName, loadLabelFonts, loadMapFont } from './labels';
 import { treeSpots, tree, icon, ICON_RADIUS, type Doodle } from './doodles';
 import { drawPosterTitle, drawBorder, loadTitleFont, posterLayout, type Rect, type TitleLayout } from './poster';
 import { loadFont } from './fonts';
@@ -66,6 +66,7 @@ export type Scene = {
   waterNames: Label[];
   pois: Poi[];
   peaks: Peak[];
+  language?: string;
   terrain?: Terrain | null;
   kmGrid?: KmGrid | null;
   locator?: Locator | null;
@@ -354,7 +355,7 @@ export function buildingAt(scene: Scene, point: Point): number {
   return best;
 }
 
-export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''): Scene {
+export function prepareScene(map: MapLibreMap, features: MapFeatures, title = '', language = 'local'): Scene {
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   const margin = 30;
   const onScreen = (shape: Shape) => {
@@ -423,7 +424,8 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
       .map((f) => ({ shape: toShape(map, f.geometry), kind: roadKind(String(f.properties.class)) }))
       .filter((r) => onScreen(r.shape)),
     railways: shapes(geometries(features.railways)),
-    ...prepareNames(map, features, width, height),
+    ...prepareNames(map, features, width, height, language),
+    language,
     kmGrid: prepareGrid(map, width, height),
     land: [],
     focus: -1,
@@ -441,10 +443,10 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
   return scene;
 }
 
-function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, height: number) {
+function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, height: number, language: string) {
   const margin = 40;
   const visible = ([x, y]: Point) => x > -margin && y > -margin && x < width + margin && y < height + margin;
-  const name = (f: GeoJSONFeature) => String(f.properties.name ?? '').trim();
+  const name = (f: GeoJSONFeature) => labelName(f.properties, language);
   const project = (p: Position): Point => {
     const { x, y } = map.project([p[0], p[1]]);
     return [x, y];
@@ -551,6 +553,7 @@ export type SketchSettings = {
   labelScale: number;
   pinScale: number;
   labelFont: string;
+  labelLanguage: string;
   inked: boolean;
   wobblyLabels: boolean;
   titleFont: string;
@@ -590,6 +593,7 @@ export const DEFAULT_SETTINGS: SketchSettings = {
   labelScale: 1,
   pinScale: 1,
   labelFont: 'Gaegu',
+  labelLanguage: 'local',
   inked: true,
   wobblyLabels: true,
   titleFont: 'Gaegu',

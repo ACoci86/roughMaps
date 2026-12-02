@@ -89,6 +89,7 @@ This tab decides what's on the map.
 
 - **Terrain** adds contour lines, hachures or both. Outdoor looks switch it on for you. **Ridgelines** draw the land as rows of lines that rise over hills and mountains, so the peaks stand up like a silhouette.
 - **Labels and doodles** turn street names, little trees and café or museum icons on and off. You can also change the label size and font, and decide whether the letters wobble like handwriting.
+- **Label language** picks which version of each name to show. Places like Hong Kong write names in two languages at once, such as "中環 Central". You can keep both, show only the Latin letters ("Central") or only the local writing ("中環"), or ask for English, Italian, French, German, Spanish or Portuguese. Where a name has no translation, the map uses the Latin letters.
 - **Shore lines** draw a few wavy lines along coasts and lakes, like on old sea charts.
 - **Patchwork fields** draws the farmland, each field hatched its own way like a hand-drawn countryside. Where farmland is mapped as one big area, it is cut into fields along the roads and farm tracks.
 
