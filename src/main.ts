@@ -19,7 +19,7 @@ import { ROUTE_COLOR, type Route } from './routes';
 import { pinAt } from './pins';
 import { loadTerrain, sampleHeights, TERRAIN_HINTS, TERRAIN_MODES, type Terrain, type TerrainMode } from './terrain';
 import { densify, distances, type Profile } from './profile';
-import { parseGpx, tripBounds } from './gpx';
+import { gpxImportMessage, parseGpx, tripBounds } from './gpx';
 import { formatHeight, LABEL_LANGUAGES } from './labels';
 import { dropdown, type DropdownSearch } from './dropdown';
 import { googleFonts, previewFont } from './fonts';
@@ -938,11 +938,7 @@ gpxFile.addEventListener('change', async () => {
     }
     renderPinList();
     refreshRoutes();
-    const parts = [
-      trip.tracks.length && `${trip.tracks.length} route${trip.tracks.length === 1 ? '' : 's'}`,
-      trip.stops.length && `${trip.stops.length} pin${trip.stops.length === 1 ? '' : 's'}`,
-    ].filter(Boolean);
-    routeStatus.textContent = `Added ${parts.join(' and ')} from ${file.name}.`;
+    routeStatus.textContent = gpxImportMessage(trip, file.name);
     const [[west, south], [east, north]] = tripBounds(trip);
     const place: Place = {
       name: placeName,
