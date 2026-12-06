@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/looks.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "test:update": "UPDATE_LOOKS=1 node --test tests/looks.test.mjs",
     "logo": "node scripts/logo.mjs"
   },
@@ -22,6 +22,7 @@
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
     "@types/geojson": "^7946.0.16",
+    "@xmldom/xmldom": "^0.9.12",
     "typescript": "^7.0.2",
     "vite": "^8.3.7"
   }

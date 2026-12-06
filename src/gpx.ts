@@ -1,6 +1,12 @@
 export type GpxStop = { lngLat: [number, number]; name: string; ele: number | null };
 export type GpxTrack = { points: [number, number][]; ele: number[] | null };
-export type GpxTrip = { tracks: GpxTrack[]; stops: GpxStop[] };
+export type GpxTrip = {
+  tracks: GpxTrack[];
+  stops: GpxStop[];
+  skippedTracks: number;
+  skippedStops: number;
+  simplifiedTracks: number;
+};
 type Fix = { lngLat: [number, number]; ele: number | null };
 
 const MAX_POINTS = 500;
@@ -8,8 +14,11 @@ const MAX_TRACKS = 20;
 const MAX_STOPS = 30;
 
 function coordinate(node: Element): [number, number] | null {
-  const lat = Number(node.getAttribute('lat'));
-  const lng = Number(node.getAttribute('lon'));
+  const latitude = node.getAttribute('lat')?.trim();
+  const longitude = node.getAttribute('lon')?.trim();
+  if (!latitude || !longitude) return null;
+  const lat = Number(latitude);
+  const lng = Number(longitude);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lng) > 180 || Math.abs(lat) > 85) return null;
   return [lng, lat];
 }
@@ -86,23 +95,41 @@ export function parseGpx(text: string): GpxTrip {
     throw new Error('This is not a GPX file');
   }
   const all = (parent: Document | Element, name: string) => [...parent.getElementsByTagNameNS('*', name)];
-  const tracks = [
+  const trackFixes = [
     ...all(doc, 'trkseg').map((segment) => fixes(all(segment, 'trkpt'))),
     ...all(doc, 'rte').map((route) => fixes(all(route, 'rtept'))),
-  ]
-    .filter((list) => list.length >= 2)
-    .slice(0, MAX_TRACKS)
-    .map(track);
-  const stops = all(doc, 'wpt')
-    .flatMap((node): GpxStop[] => {
-      const lngLat = coordinate(node);
-      if (!lngLat) return [];
-      const ele = Number(child(node, 'ele'));
-      return [{ lngLat, name: child(node, 'name'), ele: child(node, 'ele') && Number.isFinite(ele) ? Math.round(ele) : null }];
-    })
-    .slice(0, MAX_STOPS);
-  if (!tracks.length && !stops.length) throw new Error('No track or waypoints found in this GPX file');
-  return { tracks, stops };
+  ].filter((list) => list.length >= 2);
+  const stops = all(doc, 'wpt').flatMap((node): GpxStop[] => {
+    const lngLat = coordinate(node);
+    if (!lngLat) return [];
+    const ele = Number(child(node, 'ele'));
+    return [{ lngLat, name: child(node, 'name'), ele: child(node, 'ele') && Number.isFinite(ele) ? Math.round(ele) : null }];
+  });
+  if (!trackFixes.length && !stops.length) throw new Error('No track or waypoints found in this GPX file');
+  const keptTracks = trackFixes.slice(0, MAX_TRACKS);
+  const keptStops = stops.slice(0, MAX_STOPS);
+  return {
+    tracks: keptTracks.map(track),
+    stops: keptStops,
+    skippedTracks: trackFixes.length - keptTracks.length,
+    skippedStops: stops.length - keptStops.length,
+    simplifiedTracks: keptTracks.filter((list) => list.length > MAX_POINTS).length,
+  };
+}
+
+function countLabel(count: number, label: string): string {
+  return count ? `${count} ${label}${count === 1 ? '' : 's'}` : '';
+}
+
+export function gpxImportMessage(trip: GpxTrip, filename: string): string {
+  const added = [countLabel(trip.tracks.length, 'route'), countLabel(trip.stops.length, 'pin')].filter(Boolean).join(' and ');
+  const skipped = [countLabel(trip.skippedTracks, 'route'), countLabel(trip.skippedStops, 'pin')].filter(Boolean).join(' and ');
+  const messages = [`Added ${added} from ${filename}.`];
+  if (skipped) messages.push(`Skipped ${skipped} (per-file limits: ${MAX_TRACKS} routes and ${MAX_STOPS} pins).`);
+  if (trip.simplifiedTracks) {
+    messages.push(`Simplified ${countLabel(trip.simplifiedTracks, 'route')} to at most ${MAX_POINTS} points.`);
+  }
+  return messages.join(' ');
 }
 
 export function tripBounds(trip: GpxTrip): [[number, number], [number, number]] {
