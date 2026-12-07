@@ -176,7 +176,7 @@ const pinStatus = document.querySelector<HTMLParagraphElement>('#pin-status')!;
 const pinList = document.querySelector<HTMLUListElement>('#pin-list')!;
 const PIN_HINT = pinStatus.textContent ?? '';
 
-type Toggle = 'labels' | 'doodles' | 'poster' | 'compass' | 'border' | 'inked' | 'wobblyLabels' | 'coords' | 'profile' | 'ripples' | 'fields' | 'locator' | 'credit' | 'cleanExtras';
+type Toggle = 'labels' | 'doodles' | 'poster' | 'compass' | 'border' | 'inked' | 'wobblyLabels' | 'coords' | 'profile' | 'ripples' | 'fields' | 'blocks' | 'locator' | 'credit' | 'cleanExtras';
 
 const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 const PHONE_ZOOM_OUT = 0.6;
@@ -703,18 +703,39 @@ sliders.forEach((slider) => {
 const labelOptions = document.querySelector<HTMLDivElement>('#label-options')!;
 const coordsFontRow = document.querySelector<HTMLDivElement>('#coords-font-row')!;
 const profileRow = document.querySelector<HTMLDivElement>('#profile-row')!;
+const tiltRow = document.querySelector<HTMLDivElement>('#tilt-row')!;
+const tiltSlider = document.querySelector<HTMLInputElement>('#tilt')!;
+const tiltValue = document.querySelector<HTMLSpanElement>('#tilt-value')!;
 
 function showDependent(): void {
   labelOptions.hidden = !settings.labels;
   coordsFontRow.hidden = !settings.poster || !settings.coords;
   profileRow.hidden = routes.length === 0;
+  tiltRow.hidden = !settings.blocks;
 }
+
+function showTilt(): void {
+  tiltSlider.value = String(settings.tilt);
+  tiltValue.textContent = `${settings.tilt}°`;
+}
+
+function applyTilt(): void {
+  const pitch = settings.blocks ? settings.tilt : 0;
+  if (Math.round(map.getPitch()) !== pitch) map.jumpTo({ pitch });
+}
+
+tiltSlider.addEventListener('input', () => {
+  settings.tilt = Number(tiltSlider.value);
+  showTilt();
+  applyTilt();
+});
 
 toggles.forEach((toggle) => {
   const key = toggle.dataset.setting as Toggle;
   toggle.checked = settings[key];
   toggle.addEventListener('change', () => {
     settings[key] = toggle.checked;
+    if (key === 'blocks') applyTilt();
     showDependent();
     showSummaries();
     redraw();
@@ -1950,7 +1971,8 @@ async function applyConfig(config: Config): Promise<void> {
   }
   framing.hidden = lastPlace === null;
   home = config.center;
-  map.jumpTo({ center: config.center, zoom: config.zoom, bearing: config.bearing });
+  map.jumpTo({ center: config.center, zoom: config.zoom, bearing: config.bearing, pitch: config.settings.blocks ? config.settings.tilt : 0 });
+  showTilt();
   showRotation();
   sketchWhenReady();
 }
@@ -2178,6 +2200,8 @@ const SETTING_NAMES: Record<keyof SketchSettings, string> = {
   profile: 'elevation profile',
   ripples: 'shore lines',
   fields: 'patchwork fields',
+  blocks: '3D buildings',
+  tilt: 'tilt',
   locator: 'locator map',
   credit: 'map credit',
   cleanExtras: 'clean lines for extras',
@@ -2268,6 +2292,8 @@ function restoreLight(state: Saved): void {
   highlights = state.highlights;
   draft = null;
   syncControls();
+  showTilt();
+  applyTilt();
   renderPinList();
   renderRouteList();
   renderHighlightList();

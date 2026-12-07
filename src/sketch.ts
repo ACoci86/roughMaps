@@ -41,6 +41,8 @@ export type Scene = {
   height: number;
   zoom: number;
   bearing: number;
+  pitch?: number;
+  fov?: number;
   center: [number, number];
   title: string;
   pins: PlacedPin[];
@@ -58,6 +60,7 @@ export type Scene = {
   rock: Shape[];
   lifts: Shape[];
   buildings: Shape[];
+  buildingHeights?: number[];
   bridges: Shape[];
   roads: Road[];
   railways: Shape[];
@@ -319,6 +322,52 @@ function splitPolygons(list: { geometry: Geometry }[]): Polygon[] {
   });
 }
 
+function lowestY(shape: Shape): number {
+  let most = -Infinity;
+  for (const [, y] of shape[0]?.points ?? []) if (y > most) most = y;
+  return most;
+}
+
+function wallQuads(points: Point[], [vx, vy]: Point): { front: Point[][]; side: Point[][] } {
+  const front: Point[][] = [];
+  const side: Point[][] = [];
+  const n = points.length;
+  let turn = 0;
+  for (let k = 0; k < n; k++) {
+    const [ax, ay] = points[k];
+    const [bx, by] = points[(k + 1) % n];
+    turn += ax * by - bx * ay;
+  }
+  const sign = turn > 0 ? 1 : -1;
+  for (let k = 0; k < n; k++) {
+    const a = points[k];
+    const b = points[(k + 1) % n];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const length = Math.hypot(dx, dy);
+    if (length < 0.01) continue;
+    const nx = (sign * dy) / length;
+    const ny = (-sign * dx) / length;
+    if (nx * vx + ny * vy >= 0) continue;
+    const quad: Point[] = [a, b, [b[0] + vx, b[1] + vy], [a[0] + vx, a[1] + vy]];
+    (ny > 0.7 ? front : side).push(quad);
+  }
+  return { front, side };
+}
+
+function wallShapes(ring: Line, lift: Point, key: number): [Shape, Shape] {
+  const { front, side } = wallQuads(ring.points, lift);
+  const lines = (quads: Point[][]): Shape => quads.map((points) => ({ points, closed: true, key }));
+  return [lines(front), lines(side)];
+}
+
+function buildingHeight(properties: { [key: string]: unknown } | null | undefined): number {
+  const top = Number(properties?.render_height);
+  const bottom = Number(properties?.render_min_height);
+  const height = (Number.isFinite(top) && top > 0 ? top : DEFAULT_BLOCK_HEIGHT) - (Number.isFinite(bottom) && bottom > 0 ? bottom : 0);
+  return Math.max(MIN_BLOCK_HEIGHT, height);
+}
+
 function roadKind(cls: string): string {
   const base = cls.replace(/_construction$/, '');
   if (PATH_KINDS.includes(base)) return 'path';
@@ -399,11 +448,20 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     return result;
   };
 
+  const blocks = features.buildings
+    .flatMap((f) => {
+      const height = buildingHeight(f.properties);
+      return splitPolygons([f]).map((g) => ({ shape: toShape(map, g), height }));
+    })
+    .filter((b) => b.shape.length > 0 && onScreen(b.shape));
+
   const scene: Scene = {
     width,
     height,
     zoom: map.getZoom(),
     bearing: map.getBearing(),
+    pitch: map.getPitch(),
+    fov: map.getVerticalFieldOfView(),
     center: map.getCenter().toArray() as [number, number],
     title,
     pins: [],
@@ -418,7 +476,8 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     ice: shapes(merged(features.ice)),
     rock: shapes(merged(features.rock)),
     lifts: shapes(geometries(features.lifts)),
-    buildings: shapes(splitPolygons(features.buildings)),
+    buildings: blocks.map((b) => b.shape),
+    buildingHeights: blocks.map((b) => b.height),
     bridges: shapes(geometries(features.bridges)),
     roads: features.roads
       .map((f) => ({ shape: toShape(map, f.geometry), kind: roadKind(String(f.properties.class)) }))
@@ -563,6 +622,8 @@ export type SketchSettings = {
   profile: boolean;
   ripples: boolean;
   fields: boolean;
+  blocks: boolean;
+  tilt: number;
   locator: boolean;
   credit: boolean;
   cleanExtras: boolean;
@@ -603,6 +664,8 @@ export const DEFAULT_SETTINGS: SketchSettings = {
   profile: true,
   ripples: false,
   fields: false,
+  blocks: false,
+  tilt: 45,
   locator: false,
   credit: true,
   cleanExtras: false,
@@ -742,6 +805,13 @@ const treeCache = new WeakMap<Scene, { green: Point[]; forest: Point[] }>();
 type Prepared = { shape: Shape; angle: number | undefined; small: boolean; size: number };
 const simplifiedCache = new WeakMap<Scene, Map<string, (Prepared | null)[]>>();
 const MIN_BUILDING_AREA = 1;
+const DEFAULT_BLOCK_HEIGHT = 8;
+const MIN_BLOCK_HEIGHT = 3;
+const BLOCK_TILT = 0.65;
+const BLOCK_KNEE = 30;
+const BLOCK_SQUEEZE = 0.45;
+const BLOCK_LEAN = 0.35;
+const BLOCK_MAX = 110;
 const SMALL_BUILDING_AREA = 45;
 const SMALL_BATCH = 1500;
 const TINY_BUILDING_AREA = 22;
@@ -1013,6 +1083,35 @@ export async function drawSketch(
     const cover = Math.min(0.6, Math.max(0.15, (strokes * 1.4 * (fill.fillWeight ?? 1)) / (fill.hachureGap ?? 4)));
     return mix(p.color, p.patternColor ?? mix(p.color, style.ink, 0.45), cover);
   };
+  const drawSmallBlock = (points: Point[], lift: Point, fill: string, pen: number) => {
+    const ring = (list: Point[]) => {
+      ctx.moveTo(list[0][0], list[0][1]);
+      for (let k = 1; k < list.length; k++) ctx.lineTo(list[k][0], list[k][1]);
+      ctx.closePath();
+    };
+    const { front, side } = wallQuads(points, lift);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = style.ink;
+    ctx.lineWidth = pen;
+    for (const [walls, shade] of [
+      [side, 0.42],
+      [front, 0.22],
+    ] as const) {
+      if (!walls.length) continue;
+      ctx.beginPath();
+      walls.forEach(ring);
+      ctx.fillStyle = mix(fill, style.ink, shade);
+      ctx.fill();
+      if (pen > 0) ctx.stroke();
+    }
+    ctx.beginPath();
+    ring(points.map(([x, y]): Point => [x + lift[0], y + lift[1]]));
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (pen > 0) ctx.stroke();
+    ctx.restore();
+  };
   const drawSmall = (batch: SmallBatch) => {
     ctx.save();
     ctx.beginPath();
@@ -1064,22 +1163,37 @@ export async function drawSketch(
     batch.rings.push(points);
   };
 
-  const areas = (layer: string, list: Shape[], look: (i: number) => AreaPaint, parts?: Shape[], turn?: (i: number) => number) => {
+  const areas = (
+    layer: string,
+    list: Shape[],
+    look: (i: number) => AreaPaint,
+    parts?: Shape[],
+    turn?: (i: number) => number,
+    raise?: (i: number, shape: Shape) => Point,
+  ) => {
     const split = inked && parts !== undefined && parts.length > 0;
     const forced = forcedFor(layer);
     const marker = inked && forced !== 'solid' && !style.flat;
     const mode = inked ? 'inked' : 'plain';
     const baseKey = `${layer}|base|${hasOutline}|${roughness}|${mode}`;
     const shapes = prepared(layer, list);
-    shapes.forEach(({ shape, angle, small, size }, i) => {
+    const order = shapes.map((_, i) => i);
+    if (raise) order.sort((a, b) => lowestY(shapes[a].shape) - lowestY(shapes[b].shape));
+    order.forEach((i) => {
+      const { shape, angle, small, size } = shapes[i];
       if (!shape.length) return;
       const id = shape[0]?.key ?? i;
+      const lift = raise?.(i, shape);
+      if (small && lift) {
+        const p = look(id);
+        steps.push(() => drawSmallBlock(shape[0].points, lift, smallFill(p), hasOutline ? Math.max(0.8, outlineWidth * 1.3) * 0.75 : 0));
+        return;
+      }
       if (small) {
         addSmall(shape[0].points, size, look(id));
         return;
       }
-      sketched(() => {
-        const p = look(id);
+      const roof = (p: AreaPaint) => {
         const base = shaped(baseKey, i, shape, {
           ...wobble,
           roughness: 0.8 * roughness,
@@ -1125,6 +1239,49 @@ export async function drawSketch(
         const pen = layer === 'buildings' ? Math.max(0.8, outlineWidth * 1.3) : Math.max(1.1, outlineWidth * 1.9);
         if (inked) ink(base, pen, id + 7);
         else paint(onlyLines(base), { stroke: style.ink, strokeWidth: outlineWidth });
+      };
+      sketched(() => {
+        const p = look(id);
+        if (lift) {
+          const [front, side] = wallShapes(shape[0], lift, id);
+          for (const [walls, tag, shade] of [
+            [side, 'side', 0.3],
+            [front, 'front', 0.15],
+          ] as const) {
+            if (!walls.length) continue;
+            const body = shaped(`${layer}|${tag}|${hasOutline}|${roughness}|${mode}`, i, walls, {
+              ...wobble,
+              roughness: 0.7 * roughness,
+              seed: id + 3,
+              stroke: hasOutline ? '#000' : 'none',
+              disableMultiStroke: true,
+              fill: '#000',
+              fillStyle: 'solid',
+            });
+            paint(onlyFill(body), { stroke: 'none', fill: mix(p.color, style.ink, shade) });
+            if (tag === 'side') {
+              const hatch = shaped(`${layer}|side-hatch|${roughness}`, i, walls, {
+                ...wobble,
+                roughness: Math.min(1.2, 0.5 + 0.4 * roughness),
+                seed: id + 9,
+                stroke: 'none',
+                fill: '#000',
+                fillStyle: 'hachure',
+                hachureAngle: 90,
+                hachureGap: 3.2,
+                fillWeight: 0.8,
+              });
+              paint(hatch, { fill: mix(p.color, style.ink, 0.7), fillWeight: 0.8 });
+            }
+            if (!hasOutline) continue;
+            if (inked) ink(body, Math.max(0.7, outlineWidth * 1.1), id + 5);
+            else paint(onlyLines(body), { stroke: style.ink, strokeWidth: outlineWidth });
+          }
+          ctx.save();
+          ctx.translate(lift[0], lift[1]);
+        }
+        roof(p);
+        if (lift) ctx.restore();
       });
     });
     if (!split) return;
@@ -1393,11 +1550,39 @@ export async function drawSketch(
     }
   }
 
-  areas('buildings', scene.buildings, (i) => ({
-    ...style.buildingPattern,
-    color: style.buildings[i % style.buildings.length],
-  }));
-  if (!scene.land.length) highlightAll();
+  const heights = scene.buildingHeights;
+  const blocks = settings.blocks && !scene.land.length && heights !== undefined && heights.length === scene.buildings.length;
+  const metres = (40075016.686 * Math.cos((scene.center[1] * Math.PI) / 180)) / (512 * 2 ** scene.zoom);
+  const tilt = ((scene.pitch ?? 0) * Math.PI) / 180;
+  const focal = height / 2 / Math.tan(((scene.fov ?? 36.87) * Math.PI) / 360);
+  const nadir: Point = [width / 2, height / 2 + focal * Math.tan(tilt)];
+  const camera = focal * Math.cos(tilt) * metres;
+  const raise = (i: number, shape: Shape): Point => {
+    const real = heights?.[i] ?? 0;
+    const shown = real <= BLOCK_KNEE ? real : BLOCK_KNEE + (real - BLOCK_KNEE) * BLOCK_SQUEEZE;
+    if (tilt < 0.01) {
+      const h = Math.min(BLOCK_MAX, (shown / metres) * BLOCK_TILT);
+      return [h * BLOCK_LEAN, -h];
+    }
+    const points = shape[0]?.points ?? [];
+    const [bx, by] = points.reduce<Point>((sum, [x, y]) => [sum[0] + x / points.length, sum[1] + y / points.length], [0, 0]);
+    const grow = camera / (camera - Math.min(shown, camera * 0.6)) - 1;
+    const lift: Point = [(bx - nadir[0]) * grow, (by - nadir[1]) * grow];
+    const size = Math.hypot(lift[0], lift[1]);
+    return size > BLOCK_MAX ? [(lift[0] * BLOCK_MAX) / size, (lift[1] * BLOCK_MAX) / size] : lift;
+  };
+  const drawBuildings = () => {
+    areas(
+      'buildings',
+      scene.buildings,
+      (i) => ({ ...style.buildingPattern, color: style.buildings[i % style.buildings.length] }),
+      undefined,
+      undefined,
+      blocks ? raise : undefined,
+    );
+    if (!scene.land.length) highlightAll();
+  };
+  if (!blocks) drawBuildings();
 
   areas('bridges', scene.bridges, () => ({ color: style.paper }));
 
@@ -1445,6 +1630,8 @@ export async function drawSketch(
       }),
     );
   }
+
+  if (blocks) drawBuildings();
 
   const gridInk = style.kmGrid;
   const kmGrid = gridInk && scene.kmGrid && !scene.land.length ? scene.kmGrid : null;

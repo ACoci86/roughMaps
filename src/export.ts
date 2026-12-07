@@ -315,6 +315,8 @@ export function parseConfig(text: string): Config {
       profile: s.profile !== false,
       ripples: s.ripples === true,
       fields: s.fields === true,
+      blocks: s.blocks === true,
+      tilt: clamp(s.tilt, 0, 55, DEFAULT_SETTINGS.tilt),
       locator: s.locator === true,
       credit: s.credit !== false,
       cleanExtras: s.cleanExtras === true,
