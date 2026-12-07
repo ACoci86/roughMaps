@@ -322,6 +322,22 @@ function splitPolygons(list: { geometry: Geometry }[]): Polygon[] {
   });
 }
 
+function clipPolygons(list: Polygon[], box: [number, number, number, number]): Polygon[] {
+  return list.flatMap((g): Polygon[] => {
+    const [outer, ...holes] = g.coordinates.map((ring) => clipRing(ring, box));
+    if (!outer || outer.length < 4) return [];
+    return [{ type: 'Polygon', coordinates: [outer, ...holes.filter((ring) => ring.length >= 4)] }];
+  });
+}
+
+function clipShape(shape: Shape, width: number, height: number): Shape {
+  const margin = 60;
+  const box: [number, number, number, number] = [-margin, -margin, width + margin, height + margin];
+  const [outer, ...holes] = shape.map((line) => ({ ...line, points: clipRing(line.points, box) as Point[] }));
+  if (!outer || outer.points.length < 4) return [];
+  return [outer, ...holes.filter((line) => line.points.length >= 4)];
+}
+
 function lowestY(shape: Shape): number {
   let most = -Infinity;
   for (const [, y] of shape[0]?.points ?? []) if (y > most) most = y;
@@ -441,6 +457,8 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     pixel: 360 / (512 * 2 ** map.getZoom()),
     tolerance: Number(((mergeDetail(map.getZoom()) * 360 * squeeze) / (512 * 2 ** map.getZoom())).toPrecision(3)),
   };
+  // A tilted view reaches far-off tiles whose raw water pieces project thousands of pixels past the screen.
+  const tilted = map.getPitch() > 0;
   const merged = (list: GeoJSONFeature[]) => {
     const from = performance.now();
     const result = mergeAreas(list, view);
@@ -468,7 +486,9 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     routes: [],
     highlights: [],
     water: shapes(merged(features.water)),
-    waterParts: shapes(splitPolygons(features.water)),
+    waterParts: tilted
+      ? shapes(clipPolygons(splitPolygons(features.water), view.box)).map((shape) => clipShape(shape, width, height)).filter((shape) => shape.length > 0)
+      : shapes(splitPolygons(features.water)),
     green: shapes(merged(features.green), MIN_GREEN_AREA),
     forest: shapes(merged(features.forest), MIN_GREEN_AREA),
     fields: shapes(splitPolygons(merged(features.fields).map((geometry) => ({ geometry }))), MIN_GREEN_AREA),
