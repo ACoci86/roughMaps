@@ -28,6 +28,8 @@ export const map = {
   getContainer: () => ({ clientWidth: WIDTH, clientHeight: HEIGHT }),
   getZoom: () => ZOOM,
   getBearing: () => 0,
+  getPitch: () => 0,
+  getVerticalFieldOfView: () => 36.87,
   getCenter: () => ({ lng: CENTER[0], lat: CENTER[1], toArray: () => [...CENTER] }),
   getBounds: () => {
     const [west, north] = unproject([0, 0]).toArray();
