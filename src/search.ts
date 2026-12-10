@@ -118,11 +118,12 @@ export function loadCities(): Promise<City[]> {
   return cityList;
 }
 
-function fold(text: string): string {
+export function fold(text: string): string {
   return text
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
-    .toLowerCase();
+    .toLowerCase()
+    .trim();
 }
 
 function cityPlace([name, , region, country, lng, lat, pop]: City): Place {
@@ -142,7 +143,7 @@ function cityPlace([name, , region, country, lng, lat, pop]: City): Place {
 }
 
 export async function matchCities(query: string, limit = 5): Promise<Place[]> {
-  const q = fold(query.trim());
+  const q = fold(query);
   if (q.length < 2) return [];
   const cities = await loadCities();
   const starts: City[] = [];

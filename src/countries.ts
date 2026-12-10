@@ -1,7 +1,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Label, Point, Scene } from './sketch';
-import { loadCities, type City, type Place } from './search';
-import { simplifyShape } from './shapes';
+import { fold, loadCities, type City, type Place } from './search';
+import { insideShape, simplifyShape } from './shapes';
 
 type Ring = [number, number][];
 type Polygon = Ring[];
@@ -104,14 +104,6 @@ export async function loadCountryData(): Promise<void> {
   ready = { countries, nature, cities };
 }
 
-function fold(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
-}
-
 export function countryPlace(country: Country): Place {
   const [w, s, e, n] = country.bounds;
   const name = country.names[0];
@@ -201,18 +193,6 @@ function around([x, y]: Point, name: string, gap: number): Point[] {
   ];
 }
 
-function inside([x, y]: Point, shape: Shape): boolean {
-  let hit = false;
-  for (const { points } of shape) {
-    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-      const [xi, yi] = points[i];
-      const [xj, yj] = points[j];
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-    }
-  }
-  return hit;
-}
-
 function freeSpot(start: Point, name: string, shape: Shape, towns: Town[]): Point {
   const halfWidth = name.length * 11 + 10;
   const halfHeight = 24;
@@ -223,7 +203,7 @@ function freeSpot(start: Point, name: string, shape: Shape, towns: Town[]): Poin
       for (let k = 0; k < Math.max(1, r / 5); k++) {
         const a = (k / Math.max(1, r / 5)) * Math.PI * 2;
         const point: Point = [start[0] + Math.cos(a) * r * 1.6, start[1] + Math.sin(a) * r];
-        if ((!onLand || inside(point, shape)) && clearOfTowns(point)) return point;
+        if ((!onLand || insideShape(point, shape)) && clearOfTowns(point)) return point;
       }
     }
   }

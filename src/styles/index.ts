@@ -55,7 +55,7 @@ export type StyleSpec = {
 const files = import.meta.glob('./roughmaps/*.json', { eager: true, import: 'default' });
 
 
-function mix(a: string, b: string, t: number): string {
+export function mix(a: string, b: string, t: number): string {
   const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const [x, y] = [channels(a), channels(b)];
   return '#' + x.map((c, i) => Math.round(c + (y[i] - c) * t).toString(16).padStart(2, '0')).join('');

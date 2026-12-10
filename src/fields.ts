@@ -1,6 +1,6 @@
 import type { Point } from './sketch';
 import { outlines, smoothLine } from './terrain';
-import { ringArea } from './shapes';
+import { insideRing, ringArea } from './shapes';
 
 type Line = { points: Point[]; closed: boolean; key?: number };
 type Shape = Line[];
@@ -10,16 +10,6 @@ const BIG = 0.015;
 const CUT = 3;
 const MIN_PIECE = 60;
 const KEY_GRID = 40;
-
-function inside([x, y]: Point, ring: Point[]): boolean {
-  let hit = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i];
-    const [xj, yj] = ring[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-  }
-  return hit;
-}
 
 export type FieldView = { width: number; height: number; zoom: number; bearing: number; center: [number, number] };
 
@@ -92,7 +82,7 @@ export function splitFields(fields: Shape[], cuts: Point[][], view: FieldView): 
   const key = keyMaker(view);
   const pieces: { outer: Point[]; holes: Point[][] }[] = [];
   for (const ring of rings) {
-    const around = pieces.filter((piece) => inside(ring.points[0], piece.outer));
+    const around = pieces.filter((piece) => insideRing(ring.points[0], piece.outer));
     const owner = around[around.length - 1];
     if (owner && around.length % 2 === 1) owner.holes.push(ring.points);
     else pieces.push({ outer: ring.points, holes: [] });

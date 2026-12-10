@@ -1,5 +1,6 @@
 import type { Label, Peak, Point, Scene } from './sketch';
 import { HERSHEY_FONTS } from './hershey';
+import { lineLength } from './shapes';
 
 export const LABEL_LANGUAGES = [
   { id: 'local', label: 'Local', note: 'Names as the map gives them' },
@@ -249,14 +250,6 @@ function along(ctx: CanvasRenderingContext2D, text: string, points: Point[], siz
     cursor += widths[i];
   }
   return glyphs;
-}
-
-function lineLength(points: Point[]): number {
-  let total = 0;
-  for (let i = 1; i < points.length; i++) {
-    total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
-  }
-  return total;
 }
 
 export function layoutLabels(

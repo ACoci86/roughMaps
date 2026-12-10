@@ -1,0 +1,127 @@
+import type { AreaPaint } from '../styles';
+import { bandColor, type Hachure } from '../terrain';
+import type { Areas } from './areas';
+import type { Drawing } from './context';
+import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sceneRipples } from './layers';
+import { mix } from './settings';
+
+const RIPPLE_WIDTHS = [1.1, 0.85, 0.6];
+
+function drawBands(d: Drawing): void {
+  const { scene, style, ctx, width, height, steps } = d;
+  const stops = style.bands;
+  const banded = d.relief !== 'none' && stops?.length ? sceneBands(scene) : null;
+  if (!banded || !stops) return;
+  steps.push(() => {
+    ctx.save();
+    ctx.fillStyle = bandColor(stops, banded.base + banded.interval / 2);
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  });
+  for (const { level, top, rings } of banded.bands) {
+    steps.push(() => {
+      ctx.save();
+      ctx.beginPath();
+      for (const ring of rings) {
+        ctx.moveTo(ring[0][0], ring[0][1]);
+        for (let k = 1; k < ring.length; k++) ctx.lineTo(ring[k][0], ring[k][1]);
+        ctx.closePath();
+      }
+      ctx.fillStyle = bandColor(stops, (level + top) / 2);
+      ctx.fill('evenodd');
+      ctx.restore();
+    });
+  }
+}
+
+function drawFields(d: Drawing, areas: Areas): void {
+  const { style } = d;
+  const tones = [mix(style.paper, style.park.color, 0.7), mix(style.paper, style.sand.color, 0.9), mix(style.park.color, style.sand.color, 0.5)];
+  const fieldPaint = tones.map((color, k): AreaPaint => ({
+    color,
+    pattern: 'lines',
+    patternColor: mix(color, style.ink, 0.4),
+    gap: 3.5 + k,
+    weight: 0.7,
+  }));
+  const pick = (id: number) => Math.imul(id + 1, 2654435761) >>> 0;
+  areas('fields', sceneFields(d.scene), (id) => fieldPaint[pick(id) % 3], { turn: (id) => ((pick(id) >>> 3) % 2) * 90 });
+}
+
+export function drawRipples(d: Drawing): void {
+  const { style, sketched, paint, line } = d;
+  if (!d.settings.ripples) return;
+  const rippleInk = mix(style.water.patternColor ?? style.water.color, style.ink, 0.5);
+  sceneRipples(d.scene).forEach(({ points, closed, ring }, i) => {
+    sketched(() => paint(line('ripple', [{ points, closed }], i), { stroke: rippleInk, strokeWidth: RIPPLE_WIDTHS[ring - 1] ?? 0.6 }));
+  });
+}
+
+function drawHachures(d: Drawing): void {
+  const { ctx, steps, relief, reliefInk } = d;
+  const buckets = new Map<number, Hachure[]>();
+  for (const stroke of sceneHachures(d.scene)) {
+    const weight = Math.round(stroke.weight * 4) / 4;
+    const list = buckets.get(weight);
+    if (list) list.push(stroke);
+    else buckets.set(weight, [stroke]);
+  }
+  const thinner = relief === 'both' ? 0.7 : 1;
+  for (const [weight, list] of buckets) {
+    steps.push(() => {
+      ctx.save();
+      ctx.strokeStyle = reliefInk;
+      ctx.lineWidth = weight * thinner;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const { from, to } of list) {
+        ctx.moveTo(from[0], from[1]);
+        ctx.lineTo(to[0], to[1]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+}
+
+function drawReliefLines(d: Drawing): void {
+  const { scene, relief, reliefInk, sketched, paint, line } = d;
+  if (relief === 'hachures' || relief === 'both') drawHachures(d);
+  if (relief === 'ridges') {
+    sceneRidges(scene).forEach((points, i) => {
+      sketched(() => paint(line('ridge', [{ points, closed: false }], i), { stroke: reliefInk, strokeWidth: 1 }));
+    });
+  }
+  if (relief === 'contours' || relief === 'both') {
+    sceneContours(scene).forEach((contour, i) => {
+      sketched(() =>
+        paint(line('contour', [{ points: contour.points, closed: contour.closed }], i), {
+          stroke: reliefInk,
+          strokeWidth: contour.major ? 1.1 : 0.55,
+        }),
+      );
+    });
+  }
+}
+
+export function drawGround(d: Drawing, areas: Areas): void {
+  const { scene, style, settings } = d;
+  drawBands(d);
+  const icePaint: AreaPaint = style.ice ?? {
+    color: mix(style.paper, '#ffffff', 0.5),
+    pattern: 'lines',
+    patternColor: mix(style.water.patternColor ?? style.water.color, style.paper, 0.35),
+    gap: 7,
+    weight: 0.6,
+  };
+  const rockPaint = style.rock;
+  if (rockPaint) areas('rock', scene.rock, () => rockPaint);
+  if (settings.fields) drawFields(d, areas);
+  areas('sand', scene.sand, () => style.sand);
+  areas('green', scene.green, () => style.park);
+  areas('forest', scene.forest, () => style.wood);
+  areas('ice', scene.ice, () => icePaint);
+  areas('water', scene.water, () => style.water, { parts: scene.waterParts });
+  if (!scene.land.length) drawRipples(d);
+  drawReliefLines(d);
+}

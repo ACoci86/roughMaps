@@ -2,7 +2,7 @@ import type { RoughCanvas } from 'roughjs/bin/canvas';
 import type { Options } from 'roughjs/bin/core';
 import { loadCountries } from './countries';
 import type { Rect } from './poster';
-import { simplifyShape } from './shapes';
+import { ringArea, simplifyShape } from './shapes';
 
 type Ring = [number, number][];
 type Polygon = Ring[];
@@ -44,12 +44,6 @@ function extent(polygons: Polygon[]): Box {
     }
   }
   return [w, s, e, n];
-}
-
-function ringArea(ring: Ring): number {
-  let sum = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) sum += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
-  return Math.abs(sum) / 2;
 }
 
 function ringDistance([x, y]: Pt, ring: Ring): number {

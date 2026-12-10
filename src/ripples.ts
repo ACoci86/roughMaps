@@ -1,5 +1,6 @@
 import type { Point } from './sketch';
 import { smoothLine, trace } from './terrain';
+import { lineLength } from './shapes';
 
 export type Ripple = { points: Point[]; closed: boolean; ring: number };
 
@@ -85,12 +86,6 @@ function ringIndex(d: number): number {
     from = RINGS[k];
   }
   return RINGS.length + 0.5;
-}
-
-function lineLength(points: Point[]): number {
-  let total = 0;
-  for (let i = 1; i < points.length; i++) total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
-  return total;
 }
 
 export function rippleLines(shapes: Point[][][], width: number, height: number, sea = false): Ripple[] {

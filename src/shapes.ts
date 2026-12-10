@@ -11,6 +11,28 @@ export function ringArea(points: Pt[]): number {
   return Math.abs(sum) / 2;
 }
 
+export function lineLength(points: Pt[]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  return total;
+}
+
+export function insideRing([x, y]: Pt, ring: Pt[]): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+export function insideShape(point: Pt, shape: Line[]): boolean {
+  let hit = false;
+  for (const { points } of shape) if (insideRing(point, points)) hit = !hit;
+  return hit;
+}
+
 function distanceToSegment([px, py]: Pt, [ax, ay]: Pt, [bx, by]: Pt): number {
   const dx = bx - ax;
   const dy = by - ay;

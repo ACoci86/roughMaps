@@ -1,6 +1,7 @@
 import rough from 'roughjs';
 import type { Drawable, Options } from 'roughjs/bin/core';
 import type { Point } from './sketch';
+import { insideRing } from './shapes';
 
 export type Role = 'badge' | 'line' | 'accent' | 'canopy';
 export type Doodle = { drawable: Drawable; role: Role };
@@ -37,15 +38,12 @@ function boxed(rings: Ring[]): BoxedRing[] {
   return rings.map((ring) => ({ ring, box: boxOf(ring) }));
 }
 
-function inside([x, y]: Point, rings: BoxedRing[]): boolean {
+function inside(point: Point, rings: BoxedRing[]): boolean {
+  const [x, y] = point;
   let hit = false;
   for (const { ring, box } of rings) {
     if (x < box[0] || x > box[2] || y < box[1] || y > box[3]) continue;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [xi, yi] = ring[i];
-      const [xj, yj] = ring[j];
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-    }
+    if (insideRing(point, ring)) hit = !hit;
   }
   return hit;
 }
