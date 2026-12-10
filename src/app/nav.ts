@@ -3,30 +3,30 @@ import { PRESETS, type Preset } from '../presets';
 import { setupSteps } from '../panel';
 import { styleSwatch } from '../swatch';
 import { slug } from '../export';
-import { $, closeOnBackdrop, exportStatus, phone, preset, presetSettings, presetView, state } from './state';
+import { find, closeOnBackdrop, exportStatus, phone, preset, presetSettings, presetView, state } from './state';
 import { applyConfig } from './download';
 import { paperConfig } from './paper';
 
 const TEXT_FIELD = 'input[type="search"], input[type="text"]';
 
-const panel = $('#panel');
-const navLinks = [...document.querySelectorAll<HTMLButtonElement>('.nav-link')];
-const galleryDialog = $<HTMLDialogElement>('#gallery-dialog');
-const galleryList = $<HTMLUListElement>('#gallery-list');
-const tryPlaces = $<HTMLDivElement>('#try-places');
+const panel = find('#panel');
+const navigationLinks = [...document.querySelectorAll<HTMLButtonElement>('.nav-link')];
+const galleryDialog = find<HTMLDialogElement>('#gallery-dialog');
+const galleryList = find<HTMLUListElement>('#gallery-list');
+const tryPlaces = find<HTMLDivElement>('#try-places');
 
-function showNav(): void {
+function showNavigation(): void {
   const current = galleryDialog.open ? 'gallery' : '';
-  for (const link of navLinks) {
-    const on = link.dataset.nav === current;
-    link.classList.toggle('active', on);
-    if (on) link.setAttribute('aria-current', 'page');
+  for (const link of navigationLinks) {
+    const active = link.dataset.nav === current;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
 }
 
 function presetStyle(chosen: Preset) {
-  const style = STYLES.find((s) => s.id === chosen.style) ?? STYLES[0];
+  const style = STYLES.find((look) => look.id === chosen.style) ?? STYLES[0];
   return style.tint ? tinted(style, chosen.tint ?? style.tint) : style;
 }
 
@@ -84,31 +84,31 @@ async function openPreset(chosen: Preset): Promise<void> {
   exportStatus.textContent = `Opened ${chosen.place}`;
 }
 
-export function setupNav(): void {
-  setupSteps(showNav);
+export function setupNavigation(): void {
+  setupSteps(showNavigation);
 
-  for (const link of navLinks) {
+  for (const link of navigationLinks) {
     link.addEventListener('click', () => {
       if (link.dataset.nav === 'gallery') {
         if (!galleryList.childElementCount) buildGallery();
         galleryDialog.showModal();
       }
-      showNav();
+      showNavigation();
     });
   }
   closeOnBackdrop(galleryDialog);
-  galleryDialog.addEventListener('close', showNav);
+  galleryDialog.addEventListener('close', showNavigation);
 
   tryPlaces.replaceChildren(
-    ...PRESETS.filter((p) => p !== preset)
+    ...PRESETS.filter((choice) => choice !== preset)
       .sort(() => Math.random() - 0.5)
       .slice(0, 4)
-      .map((p) => {
+      .map((choice) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'kind';
-        button.textContent = p.place;
-        button.addEventListener('click', () => openPreset(p));
+        button.textContent = choice.place;
+        button.addEventListener('click', () => openPreset(choice));
         return button;
       }),
   );

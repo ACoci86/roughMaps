@@ -8,34 +8,34 @@ import { LABEL_LANGUAGES } from '../labels';
 import { dropdown, type DropdownSearch } from '../dropdown';
 import { googleFonts, previewFont } from '../fonts';
 import { hersheyName, isHershey, loadHershey } from '../hershey';
-import { $, map, preset, settings, state, titleInput } from './state';
+import { find, map, preset, settings, state, titleInput } from './state';
 import { redraw, redrawSoon, showTerrain } from './redraw';
 
 type SliderKey = 'roughness' | 'strokeWidth' | 'innerStrokeWidth' | 'fillWeight' | 'labelScale' | 'pinScale';
 type Toggle = 'labels' | 'doodles' | 'poster' | 'compass' | 'border' | 'inked' | 'wobblyLabels' | 'coords' | 'profile' | 'ripples' | 'fields' | 'blocks' | 'locator' | 'credit' | 'cleanExtras';
 type Picker = ReturnType<typeof dropdown>;
 
-export const styleSelect = $<HTMLSelectElement>('#style');
-export const tintInput = $<HTMLInputElement>('#tint');
-const styleNote = $<HTMLParagraphElement>('#style-note');
-const styleGrid = $('#style-grid');
-const tintRow = $<HTMLDivElement>('#tint-row');
-const fillStyleSelect = $<HTMLSelectElement>('#fill-style');
+export const styleSelect = find<HTMLSelectElement>('#style');
+export const tintInput = find<HTMLInputElement>('#tint');
+const styleNote = find<HTMLParagraphElement>('#style-note');
+const styleGrid = find('#style-grid');
+const tintRow = find<HTMLDivElement>('#tint-row');
+const fillStyleSelect = find<HTMLSelectElement>('#fill-style');
 const sliders = document.querySelectorAll<HTMLInputElement>('input[type="range"][data-setting]');
 const toggles = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"][data-setting]');
-const terrainSelect = $<HTMLSelectElement>('#terrain');
-const terrainNote = $<HTMLParagraphElement>('#terrain-note');
-const titleFont = $<HTMLSelectElement>('#title-font');
-const labelFont = $<HTMLSelectElement>('#label-font');
-const coordsFont = $<HTMLSelectElement>('#coords-font');
-const labelLanguage = $<HTMLSelectElement>('#label-language');
-const titleLayout = $<HTMLSelectElement>('#title-layout');
-const labelOptions = $<HTMLDivElement>('#label-options');
-const coordsFontRow = $<HTMLDivElement>('#coords-font-row');
-const profileRow = $<HTMLDivElement>('#profile-row');
-const tiltRow = $<HTMLDivElement>('#tilt-row');
-const tiltSlider = $<HTMLInputElement>('#tilt');
-const tiltValue = $<HTMLSpanElement>('#tilt-value');
+const terrainSelect = find<HTMLSelectElement>('#terrain');
+const terrainNote = find<HTMLParagraphElement>('#terrain-note');
+const titleFont = find<HTMLSelectElement>('#title-font');
+const labelFont = find<HTMLSelectElement>('#label-font');
+const coordinatesFont = find<HTMLSelectElement>('#coords-font');
+const labelLanguage = find<HTMLSelectElement>('#label-language');
+const titleLayout = find<HTMLSelectElement>('#title-layout');
+const labelOptions = find<HTMLDivElement>('#label-options');
+const coordinatesFontRow = find<HTMLDivElement>('#coords-font-row');
+const profileRow = find<HTMLDivElement>('#profile-row');
+const tiltRow = find<HTMLDivElement>('#tilt-row');
+const tiltSlider = find<HTMLInputElement>('#tilt');
+const tiltValue = find<HTMLSpanElement>('#tilt-value');
 
 const FILL_NOTES: Record<string, string> = {
   default: "Each look's own patterns",
@@ -55,7 +55,7 @@ const FILL_NOTES: Record<string, string> = {
 
 let fontPicker: Picker;
 let labelFontPicker: Picker;
-let coordsFontPicker: Picker;
+let coordinatesFontPicker: Picker;
 let layoutPicker: Picker;
 let languagePicker: Picker;
 let terrainPicker: Picker;
@@ -80,11 +80,11 @@ const fontSearch: DropdownSearch = {
   placeholder: 'Search Google Fonts',
   empty: 'No fonts found',
   find: async (query) => {
-    const q = query.toLowerCase();
-    const starts = (name: string) => (name.toLowerCase() === q ? 0 : name.toLowerCase().startsWith(q) ? 1 : 2);
+    const typed = query.toLowerCase();
+    const rank = (name: string) => (name.toLowerCase() === typed ? 0 : name.toLowerCase().startsWith(typed) ? 1 : 2);
     const hits = (await googleFonts())
-      .filter(([name]) => name.toLowerCase().includes(q))
-      .sort((a, b) => starts(a[0]) - starts(b[0]))
+      .filter(([name]) => name.toLowerCase().includes(typed))
+      .sort((first, second) => rank(first[0]) - rank(second[0]))
       .slice(0, 40);
     hits.forEach(([name]) => previewFont(name));
     return hits.map(([name, category]) => ({ value: name, label: name, font: name, note: fontNote(name, category) }));
@@ -100,11 +100,11 @@ function showFonts(): void {
   setFont(titleFont, settings.titleFont);
   titleLayout.value = settings.titleLayout;
   setFont(labelFont, settings.labelFont);
-  setFont(coordsFont, settings.coordsFont);
+  setFont(coordinatesFont, settings.coordsFont);
   fontPicker.refresh();
   layoutPicker.refresh();
   labelFontPicker.refresh();
-  coordsFontPicker.refresh();
+  coordinatesFontPicker.refresh();
 }
 
 function showTerrainMode(): void {
@@ -113,7 +113,7 @@ function showTerrainMode(): void {
 }
 
 export function currentStyle() {
-  const style = STYLES.find((s) => s.id === styleSelect.value) ?? STYLES[0];
+  const style = STYLES.find((look) => look.id === styleSelect.value) ?? STYLES[0];
   return style.tint ? tinted(style, tintInput.value) : style;
 }
 
@@ -127,7 +127,7 @@ export function showNote(): void {
 export function showSummaries(): void {
   const { pins, routes } = state;
   setSummary('place', state.placeName);
-  const terrainName = settings.terrain === 'none' ? '' : TERRAIN_MODES.find((m) => m.id === settings.terrain)?.label;
+  const terrainName = settings.terrain === 'none' ? '' : TERRAIN_MODES.find((mode) => mode.id === settings.terrain)?.label;
   terrainNote.textContent = TERRAIN_HINTS[settings.terrain];
   setSummary('map', [terrainName, pins.length && `${pins.length} pin${pins.length === 1 ? '' : 's'}`, routes.length && `${routes.length} route${routes.length === 1 ? '' : 's'}`].filter(Boolean).join(', '));
 }
@@ -216,7 +216,7 @@ function areaFill(select: HTMLSelectElement) {
   const key = select.dataset.areaFill as AreaFill;
   const densityKey = select.dataset.areaDensity as AreaDensity;
   const name = (select.getAttribute('aria-label') ?? '').replace(/ pattern$/, '');
-  select.append(new Option('Main pattern', 'same'), ...[...fillStyleSelect.options].map((o) => new Option(o.text, o.value)));
+  select.append(new Option('Main pattern', 'same'), ...[...fillStyleSelect.options].map((option) => new Option(option.text, option.value)));
   select.value = settings[key];
   const { menu, slider, value, reset } = areaMenu(name, densityKey);
   const showDensity = () => {
@@ -261,21 +261,21 @@ function refreshFills(): void {
 }
 
 function showFill(slider: HTMLInputElement): void {
-  const min = Number(slider.min);
-  const max = Number(slider.max);
-  slider.style.setProperty('--fill', String((Number(slider.value) - min) / (max - min || 1)));
+  const minimum = Number(slider.min);
+  const maximum = Number(slider.max);
+  slider.style.setProperty('--fill', String((Number(slider.value) - minimum) / (maximum - minimum || 1)));
 }
 
 function showSlider(slider: HTMLInputElement, moved = false): void {
   const key = slider.dataset.setting as SliderKey;
   if (!moved) slider.value = String(settings[key]);
-  $(`[data-value="${key}"]`).textContent = String(settings[key]);
+  find(`[data-value="${key}"]`).textContent = String(settings[key]);
   showFill(slider);
 }
 
 export function showDependent(): void {
   labelOptions.hidden = !settings.labels;
-  coordsFontRow.hidden = !settings.poster || !settings.coords;
+  coordinatesFontRow.hidden = !settings.poster || !settings.coords;
   profileRow.hidden = state.routes.length === 0;
   tiltRow.hidden = !settings.blocks;
 }
@@ -307,18 +307,18 @@ export function syncControls(): void {
 }
 
 export function setupLook(): void {
-  for (const select of [titleFont, labelFont, coordsFont]) for (const font of TITLE_FONTS) select.add(new Option(font, font));
+  for (const select of [titleFont, labelFont, coordinatesFont]) for (const font of TITLE_FONTS) select.add(new Option(font, font));
   for (const layout of TITLE_LAYOUTS) titleLayout.add(new Option(layout.label, layout.id));
-  [fontPicker, labelFontPicker, coordsFontPicker] = [titleFont, labelFont, coordsFont].map((select) =>
+  [fontPicker, labelFontPicker, coordinatesFontPicker] = [titleFont, labelFont, coordinatesFont].map((select) =>
     dropdown(select, fontChoices(select), fontSearch),
   );
-  void loadHershey().then(() => [fontPicker, labelFontPicker, coordsFontPicker].forEach((picker) => picker.refresh()));
+  void loadHershey().then(() => [fontPicker, labelFontPicker, coordinatesFontPicker].forEach((picker) => picker.refresh()));
   layoutPicker = dropdown(titleLayout, () =>
     TITLE_LAYOUTS.map((layout) => ({ value: layout.id, label: layout.label, note: layout.note, icon: () => layoutIcon(layout.id) })),
   );
 
   for (const style of STYLES) styleSelect.add(new Option(style.name, style.id));
-  if (STYLES.some((s) => s.id === preset.style)) styleSelect.value = preset.style;
+  if (STYLES.some((style) => style.id === preset.style)) styleSelect.value = preset.style;
   if (preset.tint) tintInput.value = preset.tint;
   buildSwatches(styleGrid, STYLES, (id) => {
     styleSelect.value = id;
@@ -347,8 +347,8 @@ export function setupLook(): void {
     settings.labelFont = labelFont.value;
     redraw();
   });
-  coordsFont.addEventListener('change', () => {
-    settings.coordsFont = coordsFont.value;
+  coordinatesFont.addEventListener('change', () => {
+    settings.coordsFont = coordinatesFont.value;
     redraw();
   });
 

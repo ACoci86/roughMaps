@@ -55,16 +55,16 @@ export type StyleSpec = {
 const files = import.meta.glob('./roughmaps/*.json', { eager: true, import: 'default' });
 
 
-export function mix(a: string, b: string, t: number): string {
-  const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const [x, y] = [channels(a), channels(b)];
-  return '#' + x.map((c, i) => Math.round(c + (y[i] - c) * t).toString(16).padStart(2, '0')).join('');
+export function mix(from: string, to: string, amount: number): string {
+  const channels = (hex: string) => [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
+  const [start, end] = [channels(from), channels(to)];
+  return '#' + start.map((channel, index) => Math.round(channel + (end[index] - channel) * amount).toString(16).padStart(2, '0')).join('');
 }
 
 const tintedCache = new Map<string, StyleSpec>();
 
-export function tinted(style: StyleSpec, colour: string): StyleSpec {
-  const tint = /^#[0-9a-f]{6}$/i.test(colour) ? colour.toLowerCase() : style.tint;
+export function tinted(style: StyleSpec, color: string): StyleSpec {
+  const tint = /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : style.tint;
   if (!tint) return style;
   const key = `${style.id}|${tint}`;
   const cached = tintedCache.get(key);
@@ -89,5 +89,5 @@ export function tinted(style: StyleSpec, colour: string): StyleSpec {
 }
 
 export const STYLES: StyleSpec[] = (Object.values(files) as StyleSpec[])
-  .sort((a, b) => a.order - b.order)
+  .sort((first, second) => first.order - second.order)
   .map((style) => (style.tint ? tinted(style, style.tint) : style));

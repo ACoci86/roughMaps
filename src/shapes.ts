@@ -1,47 +1,47 @@
-type Pt = [number, number];
-type Line = { points: Pt[]; closed: boolean; key?: number };
+type Point = [number, number];
+type Line = { points: Point[]; closed: boolean; key?: number };
 
-export function ringArea(points: Pt[]): number {
+export function ringArea(points: Point[]): number {
   let sum = 0;
-  for (let i = 0; i < points.length; i++) {
-    const [x1, y1] = points[i];
-    const [x2, y2] = points[(i + 1) % points.length];
-    sum += x1 * y2 - x2 * y1;
+  for (let index = 0; index < points.length; index++) {
+    const [currentX, currentY] = points[index];
+    const [nextX, nextY] = points[(index + 1) % points.length];
+    sum += currentX * nextY - nextX * currentY;
   }
   return Math.abs(sum) / 2;
 }
 
-export function lineLength(points: Pt[]): number {
+export function lineLength(points: Point[]): number {
   let total = 0;
-  for (let i = 1; i < points.length; i++) total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  for (let index = 1; index < points.length; index++) total += Math.hypot(points[index][0] - points[index - 1][0], points[index][1] - points[index - 1][1]);
   return total;
 }
 
-export function insideRing([x, y]: Pt, ring: Pt[]): boolean {
+export function insideRing([pointX, pointY]: Point, ring: Point[]): boolean {
   let hit = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i];
-    const [xj, yj] = ring[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  for (let current = 0, previous = ring.length - 1; current < ring.length; previous = current++) {
+    const [currentX, currentY] = ring[current];
+    const [previousX, previousY] = ring[previous];
+    if (currentY > pointY !== previousY > pointY && pointX < ((previousX - currentX) * (pointY - currentY)) / (previousY - currentY) + currentX) hit = !hit;
   }
   return hit;
 }
 
-export function insideShape(point: Pt, shape: Line[]): boolean {
+export function insideShape(point: Point, shape: Line[]): boolean {
   let hit = false;
   for (const { points } of shape) if (insideRing(point, points)) hit = !hit;
   return hit;
 }
 
-function distanceToSegment([px, py]: Pt, [ax, ay]: Pt, [bx, by]: Pt): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len = dx * dx + dy * dy;
-  const t = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+function distanceToSegment([pointX, pointY]: Point, [startX, startY]: Point, [endX, endY]: Point): number {
+  const deltaX = endX - startX;
+  const deltaY = endY - startY;
+  const lengthSquared = deltaX * deltaX + deltaY * deltaY;
+  const along = lengthSquared ? Math.max(0, Math.min(1, ((pointX - startX) * deltaX + (pointY - startY) * deltaY) / lengthSquared)) : 0;
+  return Math.hypot(pointX - (startX + along * deltaX), pointY - (startY + along * deltaY));
 }
 
-function simplifyPoints(points: Pt[], tolerance: number): Pt[] {
+function simplifyPoints(points: Point[], tolerance: number): Point[] {
   if (points.length < 4) return points;
   const keep = new Uint8Array(points.length);
   keep[0] = 1;
@@ -51,11 +51,11 @@ function simplifyPoints(points: Pt[], tolerance: number): Pt[] {
     const [first, last] = stack.pop()!;
     let worst = 0;
     let index = -1;
-    for (let i = first + 1; i < last; i++) {
-      const d = distanceToSegment(points[i], points[first], points[last]);
-      if (d > worst) {
-        worst = d;
-        index = i;
+    for (let pointIndex = first + 1; pointIndex < last; pointIndex++) {
+      const distance = distanceToSegment(points[pointIndex], points[first], points[last]);
+      if (distance > worst) {
+        worst = distance;
+        index = pointIndex;
       }
     }
     if (index >= 0 && worst > tolerance) {
@@ -63,7 +63,7 @@ function simplifyPoints(points: Pt[], tolerance: number): Pt[] {
       stack.push([first, index], [index, last]);
     }
   }
-  return points.filter((_, i) => keep[i]);
+  return points.filter((_, index) => keep[index]);
 }
 
 export function simplifyShape(shape: Line[], tolerance: number): Line[] {
@@ -76,44 +76,44 @@ export function simplifyShape(shape: Line[], tolerance: number): Line[] {
 }
 
 export function mainAngle(shape: Line[]): number {
-  let n = 0;
-  let mx = 0;
-  let my = 0;
+  let count = 0;
+  let meanX = 0;
+  let meanY = 0;
   for (const { points } of shape) {
-    for (const [x, y] of points) {
-      mx += x;
-      my += y;
-      n++;
+    for (const [pointX, pointY] of points) {
+      meanX += pointX;
+      meanY += pointY;
+      count++;
     }
   }
-  if (n < 3) return 0;
-  mx /= n;
-  my /= n;
-  let sxx = 0;
-  let syy = 0;
-  let sxy = 0;
+  if (count < 3) return 0;
+  meanX /= count;
+  meanY /= count;
+  let spreadX = 0;
+  let spreadY = 0;
+  let spreadXY = 0;
   for (const { points } of shape) {
-    for (const [x, y] of points) {
-      sxx += (x - mx) ** 2;
-      syy += (y - my) ** 2;
-      sxy += (x - mx) * (y - my);
+    for (const [pointX, pointY] of points) {
+      spreadX += (pointX - meanX) ** 2;
+      spreadY += (pointY - meanY) ** 2;
+      spreadXY += (pointX - meanX) * (pointY - meanY);
     }
   }
-  return (0.5 * Math.atan2(2 * sxy, sxx - syy) * 180) / Math.PI;
+  return (0.5 * Math.atan2(2 * spreadXY, spreadX - spreadY) * 180) / Math.PI;
 }
 
-function signedArea(points: Pt[]): number {
+function signedArea(points: Point[]): number {
   let sum = 0;
-  for (let i = 0; i < points.length; i++) {
-    const [x1, y1] = points[i];
-    const [x2, y2] = points[(i + 1) % points.length];
-    sum += x1 * y2 - x2 * y1;
+  for (let index = 0; index < points.length; index++) {
+    const [currentX, currentY] = points[index];
+    const [nextX, nextY] = points[(index + 1) % points.length];
+    sum += currentX * nextY - nextX * currentY;
   }
   return sum / 2;
 }
 
 export function splitPieces(shape: Line[]): Line[][] {
-  if (shape.length < 2 || !shape.every((l) => l.closed)) return [shape];
+  if (shape.length < 2 || !shape.every((line) => line.closed)) return [shape];
   const outer = Math.sign(signedArea(shape[0].points));
   const pieces: Line[][] = [];
   for (const ring of shape) {

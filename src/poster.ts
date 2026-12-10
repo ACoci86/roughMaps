@@ -5,7 +5,7 @@ import { HERSHEY_FONTS, HERSHEY_NOTES } from './hershey';
 
 export type PosterColors = { paper: string; ink: string };
 export type TitleLayout = 'bottom' | 'top' | 'corner';
-export type Rect = { x0: number; y0: number; x1: number; y1: number };
+export type Rect = { left: number; top: number; right: number; bottom: number };
 type Box = [number, number, number, number];
 
 export const TITLE_FONTS = ['Gaegu', 'Kalam', 'Patrick Hand', 'Pangolin', 'Itim', 'Arima', 'Arimo', 'Tinos', 'Montserrat', 'Roboto', 'Open Sans', 'Lato', 'Playfair Display', 'Merriweather', 'Stardos Stencil', ...HERSHEY_FONTS];
@@ -35,21 +35,21 @@ export const TITLE_LAYOUTS: { id: TitleLayout; label: string; note: string }[] =
 ];
 
 export function layoutIcon(layout: TitleLayout): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
+  const namespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(namespace, 'svg');
   svg.setAttribute('viewBox', '0 0 28 20');
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('layout-icon');
-  const rect = (x: number, y: number, w: number, h: number, kind: string) => {
-    const r = document.createElementNS(ns, 'rect');
-    for (const [k, v] of Object.entries({ x, y, width: w, height: h, rx: 1 })) r.setAttribute(k, String(v));
-    r.classList.add(kind);
-    svg.append(r);
+  const rectangle = (left: number, top: number, width: number, height: number, kind: string) => {
+    const element = document.createElementNS(namespace, 'rect');
+    for (const [key, value] of Object.entries({ x: left, y: top, width, height, rx: 1 })) element.setAttribute(key, String(value));
+    element.classList.add(kind);
+    svg.append(element);
   };
-  rect(0.75, 0.75, 26.5, 18.5, 'sheet');
-  if (layout === 'bottom') rect(2.5, 13.5, 23, 4, 'band');
-  else if (layout === 'top') rect(2.5, 2.5, 23, 4, 'band');
-  else rect(2.5, 2.5, 11, 4.5, 'band');
+  rectangle(0.75, 0.75, 26.5, 18.5, 'sheet');
+  if (layout === 'bottom') rectangle(2.5, 13.5, 23, 4, 'band');
+  else if (layout === 'top') rectangle(2.5, 2.5, 23, 4, 'band');
+  else rectangle(2.5, 2.5, 11, 4.5, 'band');
   return svg;
 }
 
@@ -69,10 +69,10 @@ export type PosterLayout = {
   reserved: Box[];
 };
 
-export function formatCoordinates([lng, lat]: [number, number]): string {
-  const ns = lat >= 0 ? 'N' : 'S';
-  const ew = lng >= 0 ? 'E' : 'W';
-  return `${Math.abs(lat).toFixed(4)}° ${ns}   ${Math.abs(lng).toFixed(4)}° ${ew}`;
+export function formatCoordinates([longitude, latitude]: [number, number]): string {
+  const northSouth = latitude >= 0 ? 'N' : 'S';
+  const eastWest = longitude >= 0 ? 'E' : 'W';
+  return `${Math.abs(latitude).toFixed(4)}° ${northSouth}   ${Math.abs(longitude).toFixed(4)}° ${eastWest}`;
 }
 
 function bandHeight(height: number): number {
@@ -84,43 +84,43 @@ export function borderWidth(width: number, height: number): number {
 }
 
 export function posterLayout(width: number, height: number, border: boolean, title: PosterOptions | null): PosterLayout {
-  const m = border ? borderWidth(width, height) : 0;
-  const inner: Rect = { x0: m, y0: m, x1: width - m, y1: height - m };
-  const reserved: Box[] = m
+  const margin = border ? borderWidth(width, height) : 0;
+  const inner: Rect = { left: margin, top: margin, right: width - margin, bottom: height - margin };
+  const reserved: Box[] = margin
     ? [
-        [0, 0, width, m],
-        [0, height - m, width, height],
-        [0, 0, m, height],
-        [width - m, 0, width, height],
+        [0, 0, width, margin],
+        [0, height - margin, width, height],
+        [0, 0, margin, height],
+        [width - margin, 0, width, height],
       ]
     : [];
   const map = { ...inner };
   if (!title) return { inner, map, title: null, band: null, reserved };
 
-  const innerHeight = inner.y1 - inner.y0;
-  const innerWidth = inner.x1 - inner.x0;
+  const innerHeight = inner.bottom - inner.top;
+  const innerWidth = inner.right - inner.left;
   const band = bandHeight(innerHeight);
   const inset = Math.max(10, band * 0.12);
   let box: Rect;
   let paper: Rect | null = null;
 
   if (title.layout === 'top') {
-    box = { x0: inner.x0 + inset, y0: inner.y0 + inset, x1: inner.x1 - inset, y1: inner.y0 + band };
-    paper = { x0: inner.x0, y0: inner.y0, x1: inner.x1, y1: inner.y0 + band + inset * 0.5 };
-    map.y0 = inner.y0 + band;
+    box = { left: inner.left + inset, top: inner.top + inset, right: inner.right - inset, bottom: inner.top + band };
+    paper = { left: inner.left, top: inner.top, right: inner.right, bottom: inner.top + band + inset * 0.5 };
+    map.top = inner.top + band;
   } else if (title.layout === 'corner') {
-    const w = Math.min(innerWidth * 0.55, Math.max(220, innerWidth * 0.36));
-    const h = band * 0.85;
-    const x0 = inner.x0 + inset * 1.5;
-    const y0 = inner.y0 + inset * 1.5;
-    box = { x0, y0, x1: x0 + w, y1: y0 + h };
+    const boxWidth = Math.min(innerWidth * 0.55, Math.max(220, innerWidth * 0.36));
+    const boxHeight = band * 0.85;
+    const left = inner.left + inset * 1.5;
+    const top = inner.top + inset * 1.5;
+    box = { left, top, right: left + boxWidth, bottom: top + boxHeight };
   } else {
-    box = { x0: inner.x0 + inset, y0: inner.y1 - band, x1: inner.x1 - inset, y1: inner.y1 - inset };
-    paper = { x0: inner.x0, y0: inner.y1 - band - inset * 0.5, x1: inner.x1, y1: inner.y1 };
-    map.y1 = inner.y1 - band;
+    box = { left: inner.left + inset, top: inner.bottom - band, right: inner.right - inset, bottom: inner.bottom - inset };
+    paper = { left: inner.left, top: inner.bottom - band - inset * 0.5, right: inner.right, bottom: inner.bottom };
+    map.bottom = inner.bottom - band;
   }
   const keep = paper ?? box;
-  reserved.push([keep.x0 - 4, keep.y0 - 4, keep.x1 + 4, keep.y1 + 4]);
+  reserved.push([keep.left - 4, keep.top - 4, keep.right + 4, keep.bottom + 4]);
   return { inner, map, title: box, band: paper, reserved };
 }
 
@@ -138,41 +138,41 @@ export async function loadTitleFont(options: PosterOptions, center: [number, num
   ]);
 }
 
-function setTitleFont(ctx: CanvasRenderingContext2D, family: string, size: number): void {
-  ctx.font = `700 ${size}px "${family}", "Gaegu", sans-serif`;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(size * 0.08)}px`;
+function setTitleFont(context: CanvasRenderingContext2D, family: string, size: number): void {
+  context.font = `700 ${size}px "${family}", "Gaegu", sans-serif`;
+  if ('letterSpacing' in context) context.letterSpacing = `${Math.round(size * 0.08)}px`;
 }
 
-function fitFont(ctx: CanvasRenderingContext2D, text: string, family: string, start: number, maxWidth: number): number {
+function fitFont(context: CanvasRenderingContext2D, text: string, family: string, start: number, maximumWidth: number): number {
   let size = Math.round(start);
-  setTitleFont(ctx, family, size);
-  while (size > 6 && ctx.measureText(text).width > maxWidth) {
+  setTitleFont(context, family, size);
+  while (size > 6 && context.measureText(text).width > maximumWidth) {
     size -= 2;
-    setTitleFont(ctx, family, size);
+    setTitleFont(context, family, size);
   }
   return size;
 }
 
 export function drawBorder(
-  ctx: CanvasRenderingContext2D,
-  rc: RoughCanvas,
+  context: CanvasRenderingContext2D,
+  roughCanvas: RoughCanvas,
   width: number,
   height: number,
   layout: PosterLayout,
   colors: PosterColors,
   wobble: Options,
 ): void {
-  const m = layout.inner.x0;
-  if (!m) return;
-  ctx.save();
-  ctx.fillStyle = colors.paper;
-  ctx.fillRect(0, 0, width, m);
-  ctx.fillRect(0, height - m, width, m);
-  ctx.fillRect(0, 0, m, height);
-  ctx.fillRect(width - m, 0, m, height);
-  ctx.restore();
-  rc.rectangle(m, m, width - m * 2, height - m * 2, { ...wobble, seed: 51, stroke: colors.ink, strokeWidth: 1.6 });
-  rc.rectangle(m * 0.45, m * 0.45, width - m * 0.9, height - m * 0.9, {
+  const margin = layout.inner.left;
+  if (!margin) return;
+  context.save();
+  context.fillStyle = colors.paper;
+  context.fillRect(0, 0, width, margin);
+  context.fillRect(0, height - margin, width, margin);
+  context.fillRect(0, 0, margin, height);
+  context.fillRect(width - margin, 0, margin, height);
+  context.restore();
+  roughCanvas.rectangle(margin, margin, width - margin * 2, height - margin * 2, { ...wobble, seed: 51, stroke: colors.ink, strokeWidth: 1.6 });
+  roughCanvas.rectangle(margin * 0.45, margin * 0.45, width - margin * 0.9, height - margin * 0.9, {
     ...wobble,
     seed: 52,
     stroke: colors.ink,
@@ -181,29 +181,29 @@ export function drawBorder(
 }
 
 export function drawPosterTitle(
-  ctx: CanvasRenderingContext2D,
-  rc: RoughCanvas,
+  context: CanvasRenderingContext2D,
+  roughCanvas: RoughCanvas,
   options: PosterOptions,
   center: [number, number],
   layout: PosterLayout,
   colors: PosterColors,
   wobble: Options,
-  coords = true,
+  showCoordinates = true,
 ): void {
   const box = layout.title;
   if (!box) return;
-  const w = box.x1 - box.x0;
-  const h = box.y1 - box.y0;
+  const boxWidth = box.right - box.left;
+  const boxHeight = box.bottom - box.top;
 
   if (layout.band) {
-    const b = layout.band;
-    ctx.save();
-    ctx.fillStyle = colors.paper;
-    ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    ctx.restore();
+    const band = layout.band;
+    context.save();
+    context.fillStyle = colors.paper;
+    context.fillRect(band.left, band.top, band.right - band.left, band.bottom - band.top);
+    context.restore();
   }
 
-  rc.rectangle(box.x0, box.y0, w, h, {
+  roughCanvas.rectangle(box.left, box.top, boxWidth, boxHeight, {
     ...wobble,
     seed: 7,
     stroke: colors.ink,
@@ -214,38 +214,38 @@ export function drawPosterTitle(
 
   const family = chosenFamily(options.title, center, options.font);
   const name = titleText(options.title);
-  const cx = (box.x0 + box.x1) / 2;
-  const nameY = box.y0 + h * (coords ? 0.56 : 0.64);
+  const centerX = (box.left + box.right) / 2;
+  const nameY = box.top + boxHeight * (showCoordinates ? 0.56 : 0.64);
 
-  ctx.save();
-  const nameSize = fitFont(ctx, name, family, h * 0.46, w * 0.86);
-  ctx.fillStyle = colors.ink;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(name, cx, nameY);
-  const nameWidth = Math.min(ctx.measureText(name).width, w * 0.86);
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  context.save();
+  const nameSize = fitFont(context, name, family, boxHeight * 0.46, boxWidth * 0.86);
+  context.fillStyle = colors.ink;
+  context.textAlign = 'center';
+  context.textBaseline = 'alphabetic';
+  context.fillText(name, centerX, nameY);
+  const nameWidth = Math.min(context.measureText(name).width, boxWidth * 0.86);
+  if ('letterSpacing' in context) context.letterSpacing = '0px';
 
   const lineY = nameY + nameSize * 0.22;
-  rc.line(cx - nameWidth / 2, lineY, cx + nameWidth / 2, lineY, {
+  roughCanvas.line(centerX - nameWidth / 2, lineY, centerX + nameWidth / 2, lineY, {
     ...wobble,
     seed: 11,
     stroke: colors.ink,
     strokeWidth: 1.5,
   });
 
-  if (!coords) {
-    ctx.restore();
+  if (!showCoordinates) {
+    context.restore();
     return;
   }
-  const coordText = formatCoordinates(center);
-  const coordFamily = options.coordsFont ?? 'Gaegu';
-  let coordSize = Math.max(Math.min(11, h * 0.2), Math.round(h * 0.16));
-  ctx.font = `400 ${coordSize}px "${coordFamily}", "Gaegu", sans-serif`;
-  while (coordSize > 5 && ctx.measureText(coordText).width > w * 0.9) {
-    coordSize -= 1;
-    ctx.font = `400 ${coordSize}px "${coordFamily}", "Gaegu", sans-serif`;
+  const coordinatesText = formatCoordinates(center);
+  const coordinatesFamily = options.coordsFont ?? 'Gaegu';
+  let coordinatesSize = Math.max(Math.min(11, boxHeight * 0.2), Math.round(boxHeight * 0.16));
+  context.font = `400 ${coordinatesSize}px "${coordinatesFamily}", "Gaegu", sans-serif`;
+  while (coordinatesSize > 5 && context.measureText(coordinatesText).width > boxWidth * 0.9) {
+    coordinatesSize -= 1;
+    context.font = `400 ${coordinatesSize}px "${coordinatesFamily}", "Gaegu", sans-serif`;
   }
-  ctx.fillText(coordText, cx, Math.min(lineY + coordSize * 1.25, box.y1 - 4));
-  ctx.restore();
+  context.fillText(coordinatesText, centerX, Math.min(lineY + coordinatesSize * 1.25, box.bottom - 4));
+  context.restore();
 }

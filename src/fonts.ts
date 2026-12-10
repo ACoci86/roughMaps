@@ -2,7 +2,7 @@ import { isHershey, loadHershey } from './hershey';
 
 export type WebFont = [family: string, category: string, weights: number[]];
 
-const CSS = 'https://fonts.googleapis.com/css2';
+const GOOGLE_FONTS_CSS = 'https://fonts.googleapis.com/css2';
 const loading = new Map<string, Promise<void>>();
 const previewed = new Set<string>();
 let catalog: Promise<WebFont[]> | null = null;
@@ -22,7 +22,7 @@ function builtInFonts(): Set<string> {
 
 export function googleFonts(): Promise<WebFont[]> {
   catalog ??= fetch('/google-fonts.json')
-    .then((res) => (res.ok ? (res.json() as Promise<WebFont[]>) : Promise.reject(new Error(String(res.status)))))
+    .then((response) => (response.ok ? (response.json() as Promise<WebFont[]>) : Promise.reject(new Error(String(response.status)))))
     .catch(() => {
       catalog = null;
       return [];
@@ -45,7 +45,7 @@ function stylesheet(href: string, preview: boolean): Promise<boolean> {
   });
 }
 
-const param = (family: string) => family.replace(/ /g, '+');
+const familyParameter = (family: string) => family.replace(/ /g, '+');
 
 export function loadFont(family: string): Promise<void> {
   if (isHershey(family)) return loadHershey();
@@ -56,7 +56,7 @@ export function loadFont(family: string): Promise<void> {
       const weights = fonts.find((font) => font[0] === family)?.[2];
       if (!weights) return void loading.delete(family);
       const axis = weights.length === 1 && weights[0] === 400 ? '' : `:wght@${weights.join(';')}`;
-      if (!(await stylesheet(`${CSS}?family=${param(family)}${axis}&display=swap`, false))) loading.delete(family);
+      if (!(await stylesheet(`${GOOGLE_FONTS_CSS}?family=${familyParameter(family)}${axis}&display=swap`, false))) loading.delete(family);
     });
     loading.set(family, job);
   }
@@ -66,5 +66,5 @@ export function loadFont(family: string): Promise<void> {
 export function previewFont(family: string): void {
   if (!isFontName(family) || isHershey(family) || builtInFonts().has(family) || loading.has(family) || previewed.has(family)) return;
   previewed.add(family);
-  void stylesheet(`${CSS}?family=${param(family)}&text=${encodeURIComponent(family)}&display=swap`, true);
+  void stylesheet(`${GOOGLE_FONTS_CSS}?family=${familyParameter(family)}&text=${encodeURIComponent(family)}&display=swap`, true);
 }

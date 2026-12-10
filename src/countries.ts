@@ -30,7 +30,7 @@ let ready: { countries: Country[]; nature: Nature; cities: City[] } | null = nul
 
 export function loadCountries(): Promise<Country[]> {
   countryList ??= fetch('/countries.json')
-    .then((r) => (r.ok ? (r.json() as Promise<CountryRow[]>) : []))
+    .then((response) => (response.ok ? (response.json() as Promise<CountryRow[]>) : []))
     .then((rows) =>
       rows.map(([names, short, capital, label, bounds, shapes], index) => ({
         index,
@@ -49,50 +49,50 @@ export function loadCountries(): Promise<Country[]> {
 
 function loadNature(): Promise<Nature> {
   natureData ??= fetch('/nature.json')
-    .then((r) => (r.ok ? (r.json() as Promise<Nature>) : { lakes: [], rivers: [] }))
+    .then((response) => (response.ok ? (response.json() as Promise<Nature>) : { lakes: [], rivers: [] }))
     .catch(() => ({ lakes: [], rivers: [] }));
   return natureData;
 }
 
 function extentOf(shapes: Polygon[]): [number, number, number, number] {
-  let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const rings of shapes) {
-    for (const [x, y] of rings[0]) {
-      w = Math.min(w, x);
-      s = Math.min(s, y);
-      e = Math.max(e, x);
-      n = Math.max(n, y);
+    for (const [longitude, latitude] of rings[0]) {
+      west = Math.min(west, longitude);
+      south = Math.min(south, latitude);
+      east = Math.max(east, longitude);
+      north = Math.max(north, latitude);
     }
   }
-  return [w, s, e, n];
+  return [west, south, east, north];
 }
 
 const DETAIL_ZOOM = 5.5;
-const MAX_DETAIL_FILES = 40;
+const MAXIMUM_DETAIL_FILES = 40;
 const details = new Map<number, Promise<Polygon[] | null>>();
 const loadedDetails = new Map<number, Polygon[]>();
 
-function inBounds(map: MapLibreMap, [w, s, e, n]: Country['extent']): boolean {
-  const b = map.getBounds();
-  if (n < b.getSouth() || s > b.getNorth()) return false;
-  return [-360, 0, 360].some((shift) => e + shift >= b.getWest() && w + shift <= b.getEast());
+function inBounds(map: MapLibreMap, [west, south, east, north]: Country['extent']): boolean {
+  const view = map.getBounds();
+  if (north < view.getSouth() || south > view.getNorth()) return false;
+  return [-360, 0, 360].some((shift) => east + shift >= view.getWest() && west + shift <= view.getEast());
 }
 
 export async function loadDetails(map: MapLibreMap): Promise<void> {
   if (!ready || map.getZoom() < DETAIL_ZOOM) return;
-  const wanted = ready.countries.filter((c) => inBounds(map, c.extent)).slice(0, MAX_DETAIL_FILES);
+  const wanted = ready.countries.filter((country) => inBounds(map, country.extent)).slice(0, MAXIMUM_DETAIL_FILES);
   await Promise.all(
-    wanted.map((c) => {
-      let request = details.get(c.index);
+    wanted.map((country) => {
+      let request = details.get(country.index);
       if (!request) {
-        request = fetch(`/detail/${c.index}.json`)
-          .then((r) => (r.ok ? (r.json() as Promise<Polygon[]>) : null))
+        request = fetch(`/detail/${country.index}.json`)
+          .then((response) => (response.ok ? (response.json() as Promise<Polygon[]>) : null))
           .then((shapes) => {
-            if (shapes) loadedDetails.set(c.index, shapes);
+            if (shapes) loadedDetails.set(country.index, shapes);
             return shapes;
           })
           .catch(() => null);
-        details.set(c.index, request);
+        details.set(country.index, request);
       }
       return request;
     }),
@@ -105,104 +105,104 @@ export async function loadCountryData(): Promise<void> {
 }
 
 export function countryPlace(country: Country): Place {
-  const [w, s, e, n] = country.bounds;
+  const [west, south, east, north] = country.bounds;
   const name = country.names[0];
   return {
     name,
     label: `${name} (whole country)`,
-    center: [(w + e) / 2, (s + n) / 2],
+    center: [(west + east) / 2, (south + north) / 2],
     bounds: [
-      [w, s],
-      [e, n],
+      [west, south],
+      [east, north],
     ],
     country: name,
   };
 }
 
 export async function matchCountries(query: string, limit = 3): Promise<Place[]> {
-  const q = fold(query);
-  if (q.length < 2) return [];
+  const search = fold(query);
+  if (search.length < 2) return [];
   const countries = await loadCountries();
   const starts: Country[] = [];
   const words: Country[] = [];
   for (const country of countries) {
     const names = country.names.map(fold);
-    if (names.some((n) => n.startsWith(q))) starts.push(country);
-    else if (q.length > 2 && names.some((n) => n.includes(` ${q}`))) words.push(country);
+    if (names.some((name) => name.startsWith(search))) starts.push(country);
+    else if (search.length > 2 && names.some((name) => name.includes(` ${search}`))) words.push(country);
   }
   return [...starts, ...words].slice(0, limit).map(countryPlace);
 }
 
 export async function findCountry(name: string): Promise<Country | null> {
-  const q = fold(name);
-  if (!q) return null;
+  const search = fold(name);
+  if (!search) return null;
   const countries = await loadCountries();
-  return countries.find((c) => c.names.some((n) => fold(n) === q)) ?? null;
+  return countries.find((country) => country.names.some((countryName) => fold(countryName) === search)) ?? null;
 }
 
 function facing(center: [number, number], limit: number) {
-  const rad = Math.PI / 180;
-  const [lng0, lat0] = center;
-  const sin0 = Math.sin(lat0 * rad);
-  const cos0 = Math.cos(lat0 * rad);
-  return (lng: number, lat: number) =>
-    sin0 * Math.sin(lat * rad) + cos0 * Math.cos(lat * rad) * Math.cos((lng - lng0) * rad) > limit;
+  const radiansPerDegree = Math.PI / 180;
+  const [centerLongitude, centerLatitude] = center;
+  const centerSine = Math.sin(centerLatitude * radiansPerDegree);
+  const centerCosine = Math.cos(centerLatitude * radiansPerDegree);
+  return (longitude: number, latitude: number) =>
+    centerSine * Math.sin(latitude * radiansPerDegree) + centerCosine * Math.cos(latitude * radiansPerDegree) * Math.cos((longitude - centerLongitude) * radiansPerDegree) > limit;
 }
 
 const FOCUS_SIZE = 'nation-focus';
 
 function findHorizon(
-  [lng0, lat0]: [number, number],
-  project: (lng: number, lat: number) => Point,
-  [mx, my]: Point,
+  [centerLongitude, centerLatitude]: [number, number],
+  project: (longitude: number, latitude: number) => Point,
+  [middleX, middleY]: Point,
 ): { angle: number; radius: number } {
-  const rad = Math.PI / 180;
-  const phi = lat0 * rad;
+  const radiansPerDegree = Math.PI / 180;
+  const centerRadians = centerLatitude * radiansPerDegree;
   let best = { angle: Math.PI / 2, radius: 0 };
-  for (let deg = 0.1; deg <= 90; deg = Math.min(deg * 1.04, deg + 0.5)) {
-    const d = deg * rad;
-    const lat = Math.asin(Math.sin(phi) * Math.cos(d) + Math.cos(phi) * Math.sin(d) * 0);
-    const lng = lng0 * rad + Math.atan2(Math.sin(d) * Math.cos(phi), Math.cos(d) - Math.sin(phi) * Math.sin(lat));
-    const [x, y] = project(lng / rad, lat / rad);
-    const r = Math.hypot(x - mx, y - my);
-    if (r < best.radius) break;
-    best = { angle: d, radius: r };
+  for (let degrees = 0.1; degrees <= 90; degrees = Math.min(degrees * 1.04, degrees + 0.5)) {
+    const distance = degrees * radiansPerDegree;
+    const latitude = Math.asin(Math.sin(centerRadians) * Math.cos(distance) + Math.cos(centerRadians) * Math.sin(distance) * 0);
+    const longitude = centerLongitude * radiansPerDegree + Math.atan2(Math.sin(distance) * Math.cos(centerRadians), Math.cos(distance) - Math.sin(centerRadians) * Math.sin(latitude));
+    const [pointX, pointY] = project(longitude / radiansPerDegree, latitude / radiansPerDegree);
+    const reach = Math.hypot(pointX - middleX, pointY - middleY);
+    if (reach < best.radius) break;
+    best = { angle: distance, radius: reach };
   }
   return best;
 }
 
 function pieceSizes(shape: Shape): { point: Point; size: number }[] {
   return shape.map(({ points }) => {
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const [x, y] of points) {
-      x0 = Math.min(x0, x);
-      y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x);
-      y1 = Math.max(y1, y);
+    let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [pointX, pointY] of points) {
+      left = Math.min(left, pointX);
+      top = Math.min(top, pointY);
+      right = Math.max(right, pointX);
+      bottom = Math.max(bottom, pointY);
     }
-    return { point: [(x0 + x1) / 2, (y0 + y1) / 2], size: Math.max(x1 - x0, y1 - y0) };
+    return { point: [(left + right) / 2, (top + bottom) / 2], size: Math.max(right - left, bottom - top) };
   });
 }
 
-function around([x, y]: Point, name: string, gap: number): Point[] {
+function around([pointX, pointY]: Point, name: string, gap: number): Point[] {
   const half = name.length * 4.6 + 12;
   return [
-    [x, y + gap],
-    [x + half, y],
-    [x - half, y],
+    [pointX, pointY + gap],
+    [pointX + half, pointY],
+    [pointX - half, pointY],
   ];
 }
 
 function freeSpot(start: Point, name: string, shape: Shape, towns: Town[]): Point {
   const halfWidth = name.length * 11 + 10;
   const halfHeight = 24;
-  const clearOfTowns = ([x, y]: Point) =>
-    towns.every(({ point: [tx, ty] }) => Math.abs(tx - x) > halfWidth + 8 || Math.abs(ty - y) > halfHeight + 8);
+  const clearOfTowns = ([spotX, spotY]: Point) =>
+    towns.every(({ point: [townX, townY] }) => Math.abs(townX - spotX) > halfWidth + 8 || Math.abs(townY - spotY) > halfHeight + 8);
   for (const onLand of [true, false]) {
-    for (let r = 0; r <= 160; r += 20) {
-      for (let k = 0; k < Math.max(1, r / 5); k++) {
-        const a = (k / Math.max(1, r / 5)) * Math.PI * 2;
-        const point: Point = [start[0] + Math.cos(a) * r * 1.6, start[1] + Math.sin(a) * r];
+    for (let radius = 0; radius <= 160; radius += 20) {
+      for (let step = 0; step < Math.max(1, radius / 5); step++) {
+        const angle = (step / Math.max(1, radius / 5)) * Math.PI * 2;
+        const point: Point = [start[0] + Math.cos(angle) * radius * 1.6, start[1] + Math.sin(angle) * radius];
         if ((!onLand || insideShape(point, shape)) && clearOfTowns(point)) return point;
       }
     }
@@ -215,39 +215,39 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
   const center = map.getCenter().toArray() as [number, number];
   const zoom = map.getZoom();
   const margin = 40;
-  const onScreen = ([x, y]: Point) => x > -margin && y > -margin && x < width + margin && y < height + margin;
-  const project = (lng: number, lat: number): Point => {
-    const { x, y } = map.project([lng, lat]);
-    return [x, y];
+  const onScreen = ([pointX, pointY]: Point) => pointX > -margin && pointY > -margin && pointX < width + margin && pointY < height + margin;
+  const project = (longitude: number, latitude: number): Point => {
+    const projected = map.project([longitude, latitude]);
+    return [projected.x, projected.y];
   };
-  const [mx, my] = project(center[0], center[1]);
-  const { angle: horizon, radius } = findHorizon(center, project, [mx, my]);
+  const [middleX, middleY] = project(center[0], center[1]);
+  const { angle: horizon, radius } = findHorizon(center, project, [middleX, middleY]);
   const visible = facing(center, Math.cos(horizon * 0.995));
   const clear = facing(center, Math.cos(horizon * 0.75));
   const projectRing = (ring: Ring, closed: boolean): Line | null => {
-    const points = ring.filter(([lng, lat]) => visible(lng, lat)).map(([lng, lat]) => project(lng, lat));
+    const points = ring.filter(([longitude, latitude]) => visible(longitude, latitude)).map(([longitude, latitude]) => project(longitude, latitude));
     return points.length >= (closed ? 3 : 2) ? { points, closed } : null;
   };
-  const inView = (shape: Shape) => shape.some((l) => l.points.some(onScreen)) || covers(shape);
+  const inView = (shape: Shape) => shape.some((line) => line.points.some(onScreen)) || covers(shape);
   const covers = (shape: Shape) => {
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const { points } of shape) {
-      for (const [x, y] of points) {
-        x0 = Math.min(x0, x);
-        y0 = Math.min(y0, y);
-        x1 = Math.max(x1, x);
-        y1 = Math.max(y1, y);
+      for (const [pointX, pointY] of points) {
+        left = Math.min(left, pointX);
+        top = Math.min(top, pointY);
+        right = Math.max(right, pointX);
+        bottom = Math.max(bottom, pointY);
       }
     }
-    return x0 < width && x1 > 0 && y0 < height && y1 > 0;
+    return left < width && right > 0 && top < height && bottom > 0;
   };
   const toShape = (polygons: Polygon[]): Shape =>
     simplifyShape(
-      polygons.flatMap((rings) => rings.map((r) => projectRing(r, true)).filter((l): l is Line => l !== null)),
+      polygons.flatMap((rings) => rings.map((ring) => projectRing(ring, true)).filter((line): line is Line => line !== null)),
       0.5,
     );
 
-  const data = ready ?? { countries: [], nature: { lakes: [], rivers: [] }, cities: [] };
+  const loaded = ready ?? { countries: [], nature: { lakes: [], rivers: [] }, cities: [] };
   const land: Shape[] = [];
   const places: Label[] = [];
   const towns: Town[] = [];
@@ -255,39 +255,39 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
   let focusIndex = -1;
 
   const detailed = zoom >= DETAIL_ZOOM;
-  for (const country of data.countries) {
+  for (const country of loaded.countries) {
     const shape = toShape((detailed && loadedDetails.get(country.index)) || country.shapes);
     if (!shape.length || !inView(shape)) continue;
     const isFocus = focus !== null && country.names[0] === focus;
     if (isFocus) focusIndex = land.length;
     land.push(shape);
-    const [lng, lat] = country.label;
-    const point = clear(lng, lat) ? project(lng, lat) : null;
+    const [labelLongitude, labelLatitude] = country.label;
+    const point = clear(labelLongitude, labelLatitude) ? project(labelLongitude, labelLatitude) : null;
     if (point && onScreen(point)) places.push({ name: isFocus ? country.names[0] : country.short, kind: isFocus ? FOCUS_SIZE : 'nation', points: [point] });
     else if (isFocus) places.push({ name: country.names[0], kind: FOCUS_SIZE, points: [[width / 2, height / 2]] });
     if (country.capital) {
-      const [name, clng, clat] = country.capital;
-      const point = clear(clng, clat) ? project(clng, clat) : null;
+      const [name, capitalLongitude, capitalLatitude] = country.capital;
+      const point = clear(capitalLongitude, capitalLatitude) ? project(capitalLongitude, capitalLatitude) : null;
       if (point && point[0] > 10 && point[1] > 10 && point[0] < width - 10 && point[1] < height - 10) {
         capitals.push({ name, point, focus: isFocus });
       }
     }
   }
 
-  const crowded = ([x, y]: Point) => towns.some((t) => Math.hypot(t.point[0] - x, t.point[1] - y) < 36);
-  capitals.sort((a, b) => Number(b.focus) - Number(a.focus));
+  const crowded = ([pointX, pointY]: Point) => towns.some((town) => Math.hypot(town.point[0] - pointX, town.point[1] - pointY) < 36);
+  capitals.sort((first, second) => Number(second.focus) - Number(first.focus));
   for (const { name, point, focus: isFocus } of capitals) {
     if (!isFocus && crowded(point)) continue;
     towns.push({ point, capital: true });
     places.push({ name, kind: 'capital', points: [[point[0], point[1] - 16]], spots: around(point, name, 16) });
   }
 
-  const maxCities = Math.round(Math.min(40, Math.max(6, 6 + (zoom - 3.5) * 8)));
+  const maximumCities = Math.round(Math.min(40, Math.max(6, 6 + (zoom - 3.5) * 8)));
   let added = 0;
-  for (const [name, , , , lng, lat] of data.cities) {
-    if (added >= maxCities) break;
-    if (!clear(lng, lat)) continue;
-    const point = project(lng, lat);
+  for (const [name, , , , longitude, latitude] of loaded.cities) {
+    if (added >= maximumCities) break;
+    if (!clear(longitude, latitude)) continue;
+    const point = project(longitude, latitude);
     if (point[0] < 20 || point[1] < 20 || point[0] > width - 20 || point[1] > height - 20) continue;
     if (crowded(point)) continue;
     towns.push({ point, capital: false });
@@ -295,73 +295,73 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     added++;
   }
 
-  const focusLabel = places.find((p) => p.kind === FOCUS_SIZE);
+  const focusLabel = places.find((place) => place.kind === FOCUS_SIZE);
   if (focusLabel && focusIndex >= 0) {
     const half = focusLabel.name.length * 11 + 16;
-    const [x, y] = freeSpot(focusLabel.points[0], focusLabel.name, land[focusIndex], towns);
-    focusLabel.points = [[Math.min(width - half, Math.max(half, x)), Math.min(height * 0.72, Math.max(50, y))]];
+    const [spotX, spotY] = freeSpot(focusLabel.points[0], focusLabel.name, land[focusIndex], towns);
+    focusLabel.points = [[Math.min(width - half, Math.max(half, spotX)), Math.min(height * 0.72, Math.max(50, spotY))]];
   }
 
   const islets: Point[] = [];
   const pieces = focusIndex >= 0 ? pieceSizes(land[focusIndex]) : [];
-  if (pieces.length && Math.max(...pieces.map((p) => p.size)) < 60) {
+  if (pieces.length && Math.max(...pieces.map((piece) => piece.size)) < 60) {
     for (const { point, size } of pieces) {
       if (size >= 7 || !onScreen(point) || islets.length >= 60) continue;
-      if (islets.some(([ix, iy]) => Math.hypot(ix - point[0], iy - point[1]) < 14)) continue;
+      if (islets.some(([isletX, isletY]) => Math.hypot(isletX - point[0], isletY - point[1]) < 14)) continue;
       islets.push(point);
     }
   }
 
   const lakes: Shape[] = [];
   const waterNames: Label[] = [];
-  for (const [name, polygons] of data.nature.lakes) {
+  for (const [name, polygons] of loaded.nature.lakes) {
     const shape = toShape(polygons);
     if (!shape.length || !inView(shape)) continue;
     lakes.push(shape);
     const outer = shape[0].points;
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const [x, y] of outer) {
-      x0 = Math.min(x0, x);
-      y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x);
-      y1 = Math.max(y1, y);
+    let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [pointX, pointY] of outer) {
+      left = Math.min(left, pointX);
+      top = Math.min(top, pointY);
+      right = Math.max(right, pointX);
+      bottom = Math.max(bottom, pointY);
     }
-    if (name && (x1 - x0) * (y1 - y0) > 4000) waterNames.push({ name, kind: 'lake', points: [[(x0 + x1) / 2, (y0 + y1) / 2]] });
+    if (name && (right - left) * (bottom - top) > 4000) waterNames.push({ name, kind: 'lake', points: [[(left + right) / 2, (top + bottom) / 2]] });
   }
 
   const rivers: { shape: Shape; rank: number }[] = [];
-  const minRank = zoom < 4 ? 4 : zoom < 5.5 ? 6 : 9;
-  for (const [name, rank, parts] of data.nature.rivers) {
-    if (rank > minRank) continue;
+  const minimumRank = zoom < 4 ? 4 : zoom < 5.5 ? 6 : 9;
+  for (const [name, rank, parts] of loaded.nature.rivers) {
+    if (rank > minimumRank) continue;
     const shape = simplifyShape(
-      parts.map((p) => projectRing(p, false)).filter((l): l is Line => l !== null),
+      parts.map((part) => projectRing(part, false)).filter((line): line is Line => line !== null),
       0.5,
     );
-    if (!shape.length || !shape.some((l) => l.points.some(onScreen))) continue;
+    if (!shape.length || !shape.some((line) => line.points.some(onScreen))) continue;
     rivers.push({ shape, rank });
-    if (name && rank <= 5) for (const l of shape) waterNames.push({ name, kind: 'river', points: l.points });
+    if (name && rank <= 5) for (const line of shape) waterNames.push({ name, kind: 'river', points: line.points });
   }
 
-  const pad = 30;
+  const padding = 30;
   const corners = [
     [0, 0],
     [width, 0],
     [0, height],
     [width, height],
-  ].map(([x, y]) => Math.hypot(x - mx, y - my));
+  ].map(([cornerX, cornerY]) => Math.hypot(cornerX - middleX, cornerY - middleY));
   const globe = radius < Math.max(...corners);
   const sea: Shape = [
     {
       points: globe
-        ? Array.from({ length: 96 }, (_, i): Point => {
-            const a = (i / 96) * Math.PI * 2;
-            return [mx + Math.cos(a) * radius, my + Math.sin(a) * radius];
+        ? Array.from({ length: 96 }, (_, step): Point => {
+            const angle = (step / 96) * Math.PI * 2;
+            return [middleX + Math.cos(angle) * radius, middleY + Math.sin(angle) * radius];
           })
         : [
-            [-pad, -pad],
-            [width + pad, -pad],
-            [width + pad, height + pad],
-            [-pad, height + pad],
+            [-padding, -padding],
+            [width + padding, -padding],
+            [width + padding, height + padding],
+            [-padding, height + padding],
           ],
       closed: true,
     },

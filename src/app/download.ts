@@ -2,7 +2,7 @@ import { STYLES } from '../styles';
 import { PIN_COLOR, pinIconSvg } from '../pins';
 import { loadTerrain } from '../terrain';
 import { renderPng, renderSvg, renderPdf, download, slug, parseConfig, type Config } from '../export';
-import { $, closeOnBackdrop, exportStatus, map, phone, settings, state, titleInput } from './state';
+import { find, closeOnBackdrop, exportStatus, map, phone, settings, state, titleInput } from './state';
 import { ensureLocator, makeScene, sceneData, sketchWhenReady, wantsTerrain } from './redraw';
 import { currentStyle, showNote, showSummaries, showTilt, styleSelect, syncControls, tintInput, trackLook } from './look';
 import { loadExtras, stopPlacing } from './extras';
@@ -11,22 +11,22 @@ import { applyPaper, currentSize, bleedPart, fitPreview, outputPixels, paperConf
 
 type Format = 'png' | 'svg' | 'svgz' | 'pdf' | 'laser';
 
-const downloadButton = $<HTMLButtonElement>('#download');
-const saveConfigButton = $<HTMLButtonElement>('#save-config');
-const loadConfigButton = $<HTMLButtonElement>('#load-config');
-const configFile = $<HTMLInputElement>('#config-file');
-const downloadOpen = $<HTMLButtonElement>('#download-open');
-const downloadMenu = $<HTMLDivElement>('#download-menu');
-const readyDialog = $<HTMLDialogElement>('#ready-dialog');
-const readyImage = $<HTMLImageElement>('#ready-image');
-const readyName = $<HTMLParagraphElement>('#ready-name');
-const thanks = $<HTMLDialogElement>('#thanks');
+const downloadButton = find<HTMLButtonElement>('#download');
+const saveConfigButton = find<HTMLButtonElement>('#save-config');
+const loadConfigButton = find<HTMLButtonElement>('#load-config');
+const configFile = find<HTMLInputElement>('#config-file');
+const downloadOpen = find<HTMLButtonElement>('#download-open');
+const downloadMenu = find<HTMLDivElement>('#download-menu');
+const readyDialog = find<HTMLDialogElement>('#ready-dialog');
+const readyImage = find<HTMLImageElement>('#ready-image');
+const readyName = find<HTMLParagraphElement>('#ready-name');
+const thanks = find<HTMLDialogElement>('#thanks');
 const exportButtons: [HTMLButtonElement, Format][] = [
   [downloadButton, 'png'],
-  [$<HTMLButtonElement>('#download-svg'), 'svg'],
-  [$<HTMLButtonElement>('#download-svgz'), 'svgz'],
-  [$<HTMLButtonElement>('#download-pdf'), 'pdf'],
-  [$<HTMLButtonElement>('#download-laser'), 'laser'],
+  [find<HTMLButtonElement>('#download-svg'), 'svg'],
+  [find<HTMLButtonElement>('#download-svgz'), 'svgz'],
+  [find<HTMLButtonElement>('#download-pdf'), 'pdf'],
+  [find<HTMLButtonElement>('#download-laser'), 'laser'],
 ];
 const THANKS_SEEN = 'roughmaps-thanks-seen';
 
@@ -81,25 +81,25 @@ async function exportFile(format: Format): Promise<void> {
   if (wantsTerrain() && state.scene.terrain === undefined) state.scene.terrain = await loadTerrain(map);
   await ensureLocator(state.scene);
   const output = outputPixels();
-  exportButtons.forEach(([b]) => (b.disabled = true));
+  exportButtons.forEach(([button]) => (button.disabled = true));
   exportStatus.textContent = 'Drawing...';
   const started = performance.now();
   try {
-    const name = `${slug(state.placeName)}-${currentStyle().id}`;
+    const baseName = `${slug(state.placeName)}-${currentStyle().id}`;
     let blob: Blob;
     let filename: string;
     if (format === 'png') {
       blob = await renderPng(state.scene, currentStyle(), settings, output);
-      filename = `${name}-${output.width}x${output.height}.png`;
+      filename = `${baseName}-${output.width}x${output.height}.png`;
     } else if (format === 'pdf') {
       blob = await renderPdf(state.scene, currentStyle(), settings, currentSize(), output, titleInput.value || state.placeName, bleedPart());
-      filename = `${name}-${currentSize().id}.pdf`;
+      filename = `${baseName}-${currentSize().id}.pdf`;
     } else if (format === 'laser') {
       blob = await renderSvg(state.scene, currentStyle(), settings, currentSize(), false, true);
-      filename = `${name}-${currentSize().id}-laser.svg`;
+      filename = `${baseName}-${currentSize().id}-laser.svg`;
     } else {
       blob = await renderSvg(state.scene, currentStyle(), settings, currentSize(), format === 'svgz');
-      filename = `${name}-${currentSize().id}.${format}`;
+      filename = `${baseName}-${currentSize().id}.${format}`;
     }
     deliver(blob, filename);
     exportStatus.textContent = `Done in ${seconds(started)} s (${(blob.size / 1e6).toFixed(1)} MB)`;
@@ -107,7 +107,7 @@ async function exportFile(format: Format): Promise<void> {
   } catch (error) {
     exportStatus.textContent = `Export failed: ${(error as Error).message}`;
   } finally {
-    exportButtons.forEach(([b]) => (b.disabled = false));
+    exportButtons.forEach(([button]) => (button.disabled = false));
   }
 }
 
@@ -117,7 +117,7 @@ function showDownloadMenu(open: boolean): void {
 }
 
 export function currentConfig(): Config {
-  const { lng, lat } = map.getCenter();
+  const { lng: longitude, lat: latitude } = map.getCenter();
   const style = currentStyle();
   return {
     app: 'roughMaps',
@@ -125,9 +125,9 @@ export function currentConfig(): Config {
     place: state.placeName,
     title: titleInput.value,
     pins: state.pins.map((pin) => ({ ...pin })),
-    routes: state.routes.map((route) => ({ ...route, points: route.points.map((p) => [...p] as [number, number]) })),
-    highlights: state.highlights.map((h) => ({ ...h, lngLat: [...h.lngLat] as [number, number] })),
-    center: [lng, lat],
+    routes: state.routes.map((route) => ({ ...route, points: route.points.map((point) => [...point] as [number, number]) })),
+    highlights: state.highlights.map((highlight) => ({ ...highlight, lngLat: [...highlight.lngLat] as [number, number] })),
+    center: [longitude, latitude],
     zoom: map.getZoom(),
     bearing: Math.round(map.getBearing()),
     style: style.id,
@@ -140,7 +140,7 @@ export function currentConfig(): Config {
 
 export async function applyConfig(config: Config): Promise<void> {
   Object.assign(settings, config.settings);
-  styleSelect.value = STYLES.some((s) => s.id === config.style) ? config.style : STYLES[0].id;
+  styleSelect.value = STYLES.some((style) => style.id === config.style) ? config.style : STYLES[0].id;
   if (config.tint) tintInput.value = config.tint;
   syncControls();
   applyPaper(config);
@@ -162,7 +162,7 @@ export async function applyConfig(config: Config): Promise<void> {
 }
 
 function setupReady(): void {
-  $('#ready-share').addEventListener('click', async () => {
+  find('#ready-share').addEventListener('click', async () => {
     if (!readyFile) return;
     try {
       await navigator.share({ files: [readyFile] });
@@ -173,7 +173,7 @@ function setupReady(): void {
       readyDialog.close();
     }
   });
-  $('#ready-download').addEventListener('click', () => {
+  find('#ready-download').addEventListener('click', () => {
     if (readyFile) download(readyFile, readyFile.name);
     readyDialog.close();
   });
@@ -186,9 +186,9 @@ function setupReady(): void {
 }
 
 function setupThanks(): void {
-  $('#thanks-heart').append(pinIconSvg('heart', PIN_COLOR));
-  for (const close of thanks.querySelectorAll('.dialog-close, #thanks-later, #thanks-coffee')) {
-    close.addEventListener('click', () => thanks.close());
+  find('#thanks-heart').append(pinIconSvg('heart', PIN_COLOR));
+  for (const closer of thanks.querySelectorAll('.dialog-close, #thanks-later, #thanks-coffee')) {
+    closer.addEventListener('click', () => thanks.close());
   }
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && thanks.open) thanks.close();
@@ -210,10 +210,10 @@ function setupMenu(): void {
       downloadOpen.focus();
     }
   });
-  for (const [button, kind] of exportButtons) {
+  for (const [button, format] of exportButtons) {
     button.addEventListener('click', () => {
       showDownloadMenu(false);
-      exportFile(kind);
+      exportFile(format);
     });
   }
 }

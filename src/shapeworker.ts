@@ -22,19 +22,19 @@ function sketchAll(request: Request): Float64Array {
 
 function practice(): void {
   const jobs: ShapeJob[] = [];
-  for (let k = 0; k < 300; k++) {
-    const sides = 4 + (k % 7);
+  for (let sample = 0; sample < 300; sample++) {
+    const sides = 4 + (sample % 7);
     const points: [number, number][] = [];
-    for (let p = 0; p < sides; p++) {
-      const angle = (p / sides) * Math.PI * 2;
-      points.push([200 + Math.cos(angle) * (12 + (k % 9)), 200 + Math.sin(angle) * (10 + (k % 13))]);
+    for (let side = 0; side < sides; side++) {
+      const angle = (side / sides) * Math.PI * 2;
+      points.push([200 + Math.cos(angle) * (12 + (sample % 9)), 200 + Math.sin(angle) * (10 + (sample % 13))]);
     }
     points.push([points[0][0], points[0][1]]);
-    const wobble = { roughness: 1, bowing: 1, seed: k + 1 };
+    const wobble = { roughness: 1, bowing: 1, seed: sample + 1 };
     const ring = [{ points, closed: true }];
     jobs.push(
       { lines: ring, options: { ...wobble, stroke: '#000', disableMultiStroke: true, fill: '#000', fillStyle: 'solid' } },
-      { lines: ring, options: { ...wobble, stroke: 'none', fill: '#000', fillStyle: 'hachure', hachureGap: 3, hachureAngle: k * 7 } },
+      { lines: ring, options: { ...wobble, stroke: 'none', fill: '#000', fillStyle: 'hachure', hachureGap: 3, hachureAngle: sample * 7 } },
       { lines: [{ points, closed: false }], options: { ...wobble, stroke: '#000', disableMultiStroke: true, preserveVertices: true } },
     );
   }

@@ -2,8 +2,8 @@ import rough from 'roughjs';
 import type { Drawable, Op, OpSet, Options, ResolvedOptions } from 'roughjs/bin/core';
 import { isPattern, patternSketch } from './patterns';
 
-type Pt = [number, number];
-export type PathLine = { points: Pt[]; closed: boolean };
+type Point = [number, number];
+export type PathLine = { points: Point[]; closed: boolean };
 
 const generator = rough.generator();
 
@@ -25,7 +25,7 @@ class Dice {
 
   skip(count: number): void {
     if (!this.seed) return;
-    for (let i = 0; i < count; i++) this.seed = Math.imul(48271, this.seed);
+    for (let step = 0; step < count; step++) this.seed = Math.imul(48271, this.seed);
   }
 
   rest(count: number): void {
@@ -66,37 +66,37 @@ function drawsPerEdge(options: ResolvedOptions): number {
 export function toPath(lines: PathLine[]): string {
   return lines
     .map(({ points, closed }) => {
-      const d = points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L');
-      return 'M' + d + (closed ? 'Z' : '');
+      const coordinates = points.map(([pointX, pointY]) => `${pointX.toFixed(1)} ${pointY.toFixed(1)}`).join('L');
+      return 'M' + coordinates + (closed ? 'Z' : '');
     })
     .join('');
 }
 
-function rounded(points: Pt[]): Pt[] {
-  return points.map(([x, y]) => [+x.toFixed(1), +y.toFixed(1)]);
+function rounded(points: Point[]): Point[] {
+  return points.map(([pointX, pointY]) => [+pointX.toFixed(1), +pointY.toFixed(1)]);
 }
 
-function squared(a: Pt, b: Pt): number {
-  return Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2);
+function squared(from: Point, to: Point): number {
+  return Math.pow(from[0] - to[0], 2) + Math.pow(from[1] - to[1], 2);
 }
 
-function offLine(p: Pt, a: Pt, b: Pt): number {
-  const span = squared(a, b);
-  if (span === 0) return squared(p, a);
-  const along = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / span));
-  return squared(p, [a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along]);
+function offLine(point: Point, start: Point, end: Point): number {
+  const span = squared(start, end);
+  if (span === 0) return squared(point, start);
+  const along = Math.max(0, Math.min(1, ((point[0] - start[0]) * (end[0] - start[0]) + (point[1] - start[1]) * (end[1] - start[1])) / span));
+  return squared(point, [start[0] + (end[0] - start[0]) * along, start[1] + (end[1] - start[1]) * along]);
 }
 
-function simplified(points: Pt[], tolerance: number, from = 0, to = points.length, kept: Pt[] = []): Pt[] {
+function simplified(points: Point[], tolerance: number, from = 0, to = points.length, kept: Point[] = []): Point[] {
   const first = points[from];
   const last = points[to - 1];
   let far = 0;
   let split = 1;
-  for (let i = from + 1; i < to - 1; i++) {
-    const distance = offLine(points[i], first, last);
+  for (let index = from + 1; index < to - 1; index++) {
+    const distance = offLine(points[index], first, last);
     if (distance > far) {
       far = distance;
-      split = i;
+      split = index;
     }
   }
   if (Math.sqrt(far) > tolerance) {
@@ -114,7 +114,7 @@ function fits(lines: PathLine[], filled: boolean): boolean {
   return lines.length > 0 && lines.every(({ points, closed }) => points.length >= (closed ? 3 : 1));
 }
 
-function edgeOps(points: Pt[], closed: boolean, options: Options): Op[] {
+function edgeOperations(points: Point[], closed: boolean, options: Options): Op[] {
   return (closed ? generator.polygon(points, options) : generator.linearPath(points, options)).sets[0].ops;
 }
 
@@ -142,7 +142,7 @@ export function roughPath(lines: PathLine[], options: Options): Drawable {
 
   if (stroked) {
     for (const { points, closed } of rings) {
-      for (const op of edgeOps(points, closed, pen)) outline.push(op);
+      for (const operation of edgeOperations(points, closed, pen)) outline.push(operation);
     }
   } else {
     const edges = rings.reduce((sum, { points, closed }) => sum + (closed ? points.length : points.length - 1), 0);
@@ -152,15 +152,15 @@ export function roughPath(lines: PathLine[], options: Options): Drawable {
   if (filled) {
     const ring = rings[0].points;
     if (resolved.fillStyle === 'solid') {
-      const ops = edgeOps(ring, true, {
+      const operations = edgeOperations(ring, true, {
         ...pen,
         disableMultiStroke: true,
         roughness: resolved.roughness ? resolved.roughness + resolved.fillShapeRoughnessGain : 0,
       });
-      sets.push({ type: 'fillPath', ops: ops.filter((op, i) => i === 0 || op.op !== 'move') });
+      sets.push({ type: 'fillPath', ops: operations.filter((operation, index) => index === 0 || operation.op !== 'move') });
     } else {
-      const closing: Pt = [ring[0][0], ring[0][1]];
-      const loop = simplified([...ring.map(([x, y]): Pt => [x, y]), closing], (1 + resolved.roughness) / 2);
+      const closing: Point = [ring[0][0], ring[0][1]];
+      const loop = simplified([...ring.map(([pointX, pointY]): Point => [pointX, pointY]), closing], (1 + resolved.roughness) / 2);
       const edges = loop.length > 2 ? loop.length : loop.length === 2 ? 1 : 0;
       dice.rest(edges * drawsPerEdge(resolved));
       sets.push(generator.polygon(loop, { ...shared, stroke: 'none' }).sets[0]);

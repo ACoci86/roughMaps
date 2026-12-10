@@ -15,18 +15,18 @@ import { drawGround } from './sketch/ground';
 import type { Point, Scene, Shape } from './sketch/scene';
 import { DEFAULT_SETTINGS, terrainInk, type SketchSettings } from './sketch/settings';
 import { drawStreets } from './sketch/streets';
-import { DEV, ms } from './sketch/timing';
+import { DEVELOPMENT, milliseconds } from './sketch/timing';
 
 export { prepareScene, buildingAt, highlightShapes, type Point, type Label, type Poi, type Peak, type Scene } from './sketch/scene';
 export { DEFAULT_SETTINGS, patternFill, terrainInk, type AreaFill, type AreaDensity, type SketchSettings } from './sketch/settings';
 export { sceneContours } from './sketch/layers';
 export type { SketchPart } from './sketch/context';
 
-type Wanted = { key: string; i: number; shape: Shape; options: Options };
+type Wanted = { key: string; index: number; shape: Shape; options: Options };
 type Kept = { shape: Shape; drawable: Drawable; used: number };
 
 const BLANK: Placed = { shape: 'path', sets: [], options: resolveOptions({}) };
-const HELPER_MIN = 250;
+const HELPER_MINIMUM = 250;
 const KEEP_SCENES = 2;
 const KEEP_PER_SHAPE = 4;
 const SAME_SPOT = 0.01;
@@ -65,17 +65,21 @@ function offsetBetween(from: Shape, to: Shape): Point | null {
   const start = from[0]?.points[0];
   const end = to[0]?.points[0];
   if (!start || !end || from.length !== to.length) return null;
-  const dx = end[0] - start[0];
-  const dy = end[1] - start[1];
-  for (let r = 0; r < from.length; r++) {
-    const a = from[r].points;
-    const b = to[r].points;
-    if (a.length !== b.length || from[r].closed !== to[r].closed) return null;
-    for (let k = 0; k < a.length; k++) {
-      if (Math.abs(b[k][0] - a[k][0] - dx) > SAME_SPOT || Math.abs(b[k][1] - a[k][1] - dy) > SAME_SPOT) return null;
+  const offsetX = end[0] - start[0];
+  const offsetY = end[1] - start[1];
+  for (let lineIndex = 0; lineIndex < from.length; lineIndex++) {
+    const fromPoints = from[lineIndex].points;
+    const toPoints = to[lineIndex].points;
+    if (fromPoints.length !== toPoints.length || from[lineIndex].closed !== to[lineIndex].closed) return null;
+    for (let pointIndex = 0; pointIndex < fromPoints.length; pointIndex++) {
+      if (
+        Math.abs(toPoints[pointIndex][0] - fromPoints[pointIndex][0] - offsetX) > SAME_SPOT ||
+        Math.abs(toPoints[pointIndex][1] - fromPoints[pointIndex][1] - offsetY) > SAME_SPOT
+      )
+        return null;
     }
   }
-  return [dx, dy];
+  return [offsetX, offsetY];
 }
 
 function reuse(key: string, shape: Shape, number: number): Placed | undefined {
@@ -107,12 +111,12 @@ function pause(): Promise<void> {
   const scheduler = (globalThis as { scheduler?: Yielding }).scheduler;
   if (scheduler?.yield) return scheduler.yield();
   return new Promise((resolve) => {
-    const { port1, port2 } = new MessageChannel();
-    port1.onmessage = () => {
-      port1.close();
+    const { port1: receiver, port2: sender } = new MessageChannel();
+    receiver.onmessage = () => {
+      receiver.close();
       resolve();
     };
-    port2.postMessage(null);
+    sender.postMessage(null);
   });
 }
 
@@ -135,14 +139,14 @@ export async function drawSketch(
   canvas.width = output ? output.width : Math.round(width * ratio);
   canvas.height = output ? output.height : Math.round(height * ratio);
 
-  const rc = rough.canvas(canvas);
-  const ctx = canvas.getContext('2d')!;
-  strokeFonts(ctx);
+  const roughCanvas = rough.canvas(canvas);
+  const context = canvas.getContext('2d')!;
+  strokeFonts(context);
   if (part !== 'frame') {
-    ctx.fillStyle = style.paper;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = style.paper;
+    context.fillRect(0, 0, canvas.width, canvas.height);
   }
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
   const cache = shapeCache.get(scene) ?? new Map<string, Placed[]>();
   shapeCache.set(scene, cache);
@@ -155,21 +159,21 @@ export async function drawSketch(
   let planning = false;
   const wanted: Wanted[] = [];
   const asked = new Set<string>();
-  const shaped = (key: string, i: number, shape: Shape, options: Options): Placed => {
+  const shaped = (key: string, index: number, shape: Shape, options: Options): Placed => {
     let list = cache.get(key);
     if (!list) cache.set(key, (list = []));
-    const ready = list[i];
+    const ready = list[index];
     if (ready) return ready;
     const known = reuse(key, shape, number);
     if (known) {
       reused++;
-      return (list[i] = known);
+      return (list[index] = known);
     }
     if (planning) {
-      const mark = `${key}#${i}`;
+      const mark = `${key}#${index}`;
       if (!asked.has(mark)) {
         asked.add(mark);
-        wanted.push({ key, i, shape, options });
+        wanted.push({ key, index, shape, options });
       }
       return BLANK;
     }
@@ -178,16 +182,16 @@ export async function drawSketch(
     shapeTime += performance.now() - from;
     made++;
     remember(key, shape, drawable, number);
-    return (list[i] = drawable);
+    return (list[index] = drawable);
   };
   const moved = (drawable: Placed, draw: () => void) => {
     if (planning) return;
     const shift = drawable.shift;
     if (!shift) return draw();
-    ctx.save();
-    ctx.translate(shift[0], shift[1]);
+    context.save();
+    context.translate(shift[0], shift[1]);
     draw();
-    ctx.restore();
+    context.restore();
   };
   const wobble = { roughness, bowing: roughness };
   const steps: Step[] = [];
@@ -195,13 +199,13 @@ export async function drawSketch(
   const fixedSteps = new Set<Step>();
   const outlineWidth = style.outline * settings.strokeWidth;
   const gridInk = style.kmGrid;
-  const d: Drawing = {
+  const drawing: Drawing = {
     scene,
     style,
     settings,
     part,
-    ctx,
-    rc,
+    context,
+    roughCanvas,
     width,
     height,
     roughness,
@@ -227,23 +231,23 @@ export async function drawSketch(
       steps.push(step);
     },
     shaped,
-    paint: (drawable, options) => moved(drawable, () => rc.draw({ ...drawable, options: { ...drawable.options, ...options } })),
-    ink: (drawable, pen, seed) => moved(drawable, () => inkLines(ctx, onlyLines(drawable), style.ink, pen, seed)),
-    line: (layer, shape, i) =>
-      shaped(`${layer}|line|${roughness}`, i, shape, {
+    paint: (drawable, options) => moved(drawable, () => roughCanvas.draw({ ...drawable, options: { ...drawable.options, ...options } })),
+    ink: (drawable, pen, seed) => moved(drawable, () => inkLines(context, onlyLines(drawable), style.ink, pen, seed)),
+    line: (layer, shape, index) =>
+      shaped(`${layer}|line|${roughness}`, index, shape, {
         ...wobble,
-        seed: (shape[0]?.key ?? i) + 1,
+        seed: (shape[0]?.key ?? index) + 1,
         stroke: '#000',
         disableMultiStroke: true,
         preserveVertices: true,
       }),
   };
 
-  const areas = areaPainter(d);
-  drawGround(d, areas);
-  if (scene.land.length) drawCountry(d, areas);
-  if (settings.doodles) drawTrees(d);
-  drawStreets(d, areas);
+  const areas = areaPainter(drawing);
+  drawGround(drawing, areas);
+  if (scene.land.length) drawCountry(drawing, areas);
+  if (settings.doodles) drawTrees(drawing);
+  drawStreets(drawing, areas);
 
   let helpers: Promise<void> | null = null;
   if (part !== 'frame') {
@@ -253,13 +257,13 @@ export async function drawSketch(
     } finally {
       planning = false;
     }
-    if (wanted.length >= HELPER_MIN) {
+    if (wanted.length >= HELPER_MINIMUM) {
       const sent = performance.now();
       helpers = makeShapes(
         wanted.map(({ shape, options }) => ({ lines: shape, options })),
-        (index, drawable) => {
-          const { key, i, shape } = wanted[index];
-          cache.get(key)![i] = drawable;
+        (wantedIndex, drawable) => {
+          const { key, index, shape } = wanted[wantedIndex];
+          cache.get(key)![index] = drawable;
           remember(key, shape, drawable, number);
           helped++;
         },
@@ -269,7 +273,7 @@ export async function drawSketch(
     }
   }
 
-  if (!(await drawExtras(d, !output, cancelled))) return false;
+  if (!(await drawExtras(drawing, !output, cancelled))) return false;
   if (helpers) {
     await helpers;
     if (cancelled()) return false;
@@ -278,24 +282,24 @@ export async function drawSketch(
   const todo = part === 'frame' ? steps.filter((step) => fixedSteps.has(step)) : steps;
   const looping = performance.now();
   let working = 0;
-  let i = 0;
-  while (i < todo.length) {
+  let stepIndex = 0;
+  while (stepIndex < todo.length) {
     const from = performance.now();
     const until = from + 12;
-    while (i < todo.length && performance.now() < until) todo[i++]();
+    while (stepIndex < todo.length && performance.now() < until) todo[stepIndex++]();
     working += performance.now() - from;
-    if (i < todo.length) {
+    if (stepIndex < todo.length) {
       await pause();
       if (cancelled()) return false;
     }
   }
-  if (DEV && part !== 'frame') {
+  if (DEVELOPMENT && part !== 'frame') {
     const ended = performance.now();
     console.info(
-      `[sketch] ${output ? 'export' : 'preview'} took ${ms(ended - started)}: ` +
-        `setup ${ms(looping - started)}, helpers ${ms(helperTime)} (${helped} shapes), ` +
-        `shapes here ${ms(shapeTime)} (${made} made, ${reused} reused), ` +
-        `painting ${ms(working - shapeTime)}, waiting ${ms(ended - looping - working)}`,
+      `[sketch] ${output ? 'export' : 'preview'} took ${milliseconds(ended - started)}: ` +
+        `setup ${milliseconds(looping - started)}, helpers ${milliseconds(helperTime)} (${helped} shapes), ` +
+        `shapes here ${milliseconds(shapeTime)} (${made} made, ${reused} reused), ` +
+        `painting ${milliseconds(working - shapeTime)}, waiting ${milliseconds(ended - looping - working)}`,
     );
   }
   return true;

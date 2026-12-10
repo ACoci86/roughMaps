@@ -111,16 +111,16 @@ export const features = {
 
 export function terrain() {
   const step = 3;
-  const cols = Math.ceil(WIDTH / step) + 1;
+  const columns = Math.ceil(WIDTH / step) + 1;
   const rows = Math.ceil(HEIGHT / step) + 1;
-  const heights = new Float32Array(cols * rows);
+  const heights = new Float32Array(columns * rows);
   for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
+    for (let c = 0; c < columns; c++) {
       const hill = (x, y, size, tall) => tall * Math.exp(-((c * step - x) ** 2 + (r * step - y) ** 2) / (2 * size * size));
-      heights[r * cols + c] = 200 + hill(100, 190, 70, 300) + hill(400, 40, 90, 220) + c * 0.3 + r * 0.2;
+      heights[r * columns + c] = 200 + hill(100, 190, 70, 300) + hill(400, 40, 90, 220) + c * 0.3 + r * 0.2;
     }
   }
-  return { cols, rows, step, heights, metres: (40075016.686 * Math.cos((CENTER[1] * Math.PI) / 180)) / WORLD };
+  return { columns, rows, step, heights, metres: (40075016.686 * Math.cos((CENTER[1] * Math.PI) / 180)) / WORLD };
 }
 
 export const pins = [{ point: [330, 190], note: 'Home', color: '#e4572e', icon: 'heart' }];

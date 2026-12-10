@@ -70,8 +70,8 @@ export function oriented(size: OutputSize, orientation: Orientation): OutputSize
 }
 
 export function customSize(custom: CustomSize): OutputSize {
-  const [min, max] = CUSTOM_LIMITS[custom.unit];
-  const fit = (v: number) => Math.min(max, Math.max(min, Number.isFinite(v) ? v : min));
+  const [minimum, maximum] = CUSTOM_LIMITS[custom.unit];
+  const fit = (value: number) => Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : minimum));
   const width = fit(custom.width);
   const height = fit(custom.height);
   return { id: `${CUSTOM_SIZE}-${width}x${height}${custom.unit}`, label: `${width} × ${height} ${custom.unit}`, width, height, unit: custom.unit, group: 'Custom' };
@@ -82,7 +82,7 @@ export const BLEED_MM = 3;
 export function withBleed(size: OutputSize): OutputSize {
   if (size.unit === 'px') return size;
   const extra = size.unit === 'in' ? (BLEED_MM * 2) / 25.4 : BLEED_MM * 2;
-  const round = (v: number) => Math.round(v * 1000) / 1000;
+  const round = (value: number) => Math.round(value * 1000) / 1000;
   return { ...size, id: `${size.id}-bleed`, label: `${size.label} + bleed`, width: round(size.width + extra), height: round(size.height + extra) };
 }
 
@@ -202,8 +202,8 @@ function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function clamp(value: unknown, min: number, max: number, fallback: number): number {
-  return isNumber(value) ? Math.min(max, Math.max(min, value)) : fallback;
+function clamp(value: unknown, minimum: number, maximum: number, fallback: number): number {
+  return isNumber(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
 }
 
 function validColor(value: unknown, fallback: string): string {
@@ -219,25 +219,25 @@ function parseRoutes(value: unknown): Route[] {
   return value.flatMap((route): Route[] => {
     if (!Array.isArray(route?.points)) return [];
     const points = route.points.filter(
-      (p: unknown): p is [number, number] =>
-        Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 85,
+      (point: unknown): point is [number, number] =>
+        Array.isArray(point) && isNumber(point[0]) && isNumber(point[1]) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85,
     );
     if (points.length < 2) return [];
-    const kept = points.slice(0, 500).map(([lng, lat]: [number, number]): [number, number] => [lng, lat]);
-    const ele =
+    const kept = points.slice(0, 500).map(([longitude, latitude]: [number, number]): [number, number] => [longitude, latitude]);
+    const elevation =
       Array.isArray(route.ele) && route.ele.length === route.points.length && route.ele.every(isNumber) && points.length === route.points.length
-        ? { ele: route.ele.slice(0, 500).map((v: number) => Math.round(v)) }
+        ? { ele: route.ele.slice(0, 500).map((height: number) => Math.round(height)) }
         : {};
-    return [{ points: kept, color: validColor(route.color, ROUTE_COLOR), ...ele }];
+    return [{ points: kept, color: validColor(route.color, ROUTE_COLOR), ...elevation }];
   });
 }
 
 function parseHighlights(value: unknown): { lngLat: [number, number]; color: string }[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((h) => {
-    const [lng, lat] = Array.isArray(h?.lngLat) ? h.lngLat : [];
-    if (!isNumber(lng) || !isNumber(lat) || Math.abs(lng) > 180 || Math.abs(lat) > 85) return [];
-    return [{ lngLat: [lng, lat] as [number, number], color: validColor(h.color, HIGHLIGHT_COLOR) }];
+  return value.flatMap((highlight) => {
+    const [longitude, latitude] = Array.isArray(highlight?.lngLat) ? highlight.lngLat : [];
+    if (!isNumber(longitude) || !isNumber(latitude) || Math.abs(longitude) > 180 || Math.abs(latitude) > 85) return [];
+    return [{ lngLat: [longitude, latitude] as [number, number], color: validColor(highlight.color, HIGHLIGHT_COLOR) }];
   });
 }
 
@@ -246,88 +246,88 @@ export const HIGHLIGHT_COLOR = '#f2b134';
 function parsePins(value: unknown): Pin[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((pin): Pin[] => {
-    const [lng, lat] = Array.isArray(pin?.lngLat) ? pin.lngLat : [];
-    if (!isNumber(lng) || !isNumber(lat) || Math.abs(lng) > 180 || Math.abs(lat) > 85) return [];
+    const [longitude, latitude] = Array.isArray(pin?.lngLat) ? pin.lngLat : [];
+    if (!isNumber(longitude) || !isNumber(latitude) || Math.abs(longitude) > 180 || Math.abs(latitude) > 85) return [];
     const color = validColor(pin.color, PIN_COLOR);
-    const icon = PIN_ICONS.find((i) => i.id === pin.icon)?.id ?? 'pin';
-    return [{ lngLat: [lng, lat], note: typeof pin.note === 'string' ? pin.note.slice(0, 40) : '', color, icon }];
+    const icon = PIN_ICONS.find((option) => option.id === pin.icon)?.id ?? 'pin';
+    return [{ lngLat: [longitude, latitude], note: typeof pin.note === 'string' ? pin.note.slice(0, 40) : '', color, icon }];
   });
 }
 
 export function parseConfig(text: string): Config {
-  let data: Partial<Config> | null;
+  let config: Partial<Config> | null;
   try {
-    data = JSON.parse(text);
+    config = JSON.parse(text);
   } catch {
     throw new Error('This file is not a config file');
   }
-  if (data?.app !== 'roughMaps' || data.version !== 1) throw new Error('This is not a roughMaps config file');
-  const [lng, lat] = Array.isArray(data.center) ? data.center : [];
-  if (!isNumber(lng) || !isNumber(lat) || !isNumber(data.zoom) || Math.abs(lng) > 180 || Math.abs(lat) > 85) {
+  if (config?.app !== 'roughMaps' || config.version !== 1) throw new Error('This is not a roughMaps config file');
+  const [longitude, latitude] = Array.isArray(config.center) ? config.center : [];
+  if (!isNumber(longitude) || !isNumber(latitude) || !isNumber(config.zoom) || Math.abs(longitude) > 180 || Math.abs(latitude) > 85) {
     throw new Error('This config file is incomplete');
   }
-  const s: Partial<SketchSettings> = data.settings ?? {};
+  const settings: Partial<SketchSettings> = config.settings ?? {};
   return {
     app: 'roughMaps',
     version: 1,
-    place: typeof data.place === 'string' ? data.place : '',
-    title: typeof data.title === 'string' ? data.title.slice(0, 80) : typeof data.place === 'string' ? data.place : '',
-    pins: parsePins(data.pins),
-    routes: parseRoutes(data.routes),
-    highlights: parseHighlights(data.highlights),
-    center: [lng, lat],
-    zoom: data.zoom,
-    bearing: isNumber(data.bearing) ? Math.max(-180, Math.min(180, data.bearing)) : 0,
-    style: String(data.style ?? ''),
-    ...(typeof data.tint === 'string' && /^#[0-9a-f]{6}$/i.test(data.tint) ? { tint: data.tint } : {}),
+    place: typeof config.place === 'string' ? config.place : '',
+    title: typeof config.title === 'string' ? config.title.slice(0, 80) : typeof config.place === 'string' ? config.place : '',
+    pins: parsePins(config.pins),
+    routes: parseRoutes(config.routes),
+    highlights: parseHighlights(config.highlights),
+    center: [longitude, latitude],
+    zoom: config.zoom,
+    bearing: isNumber(config.bearing) ? Math.max(-180, Math.min(180, config.bearing)) : 0,
+    style: String(config.style ?? ''),
+    ...(typeof config.tint === 'string' && /^#[0-9a-f]{6}$/i.test(config.tint) ? { tint: config.tint } : {}),
     settings: {
-      roughness: clamp(s.roughness, 0, 5, DEFAULT_SETTINGS.roughness),
-      strokeWidth: clamp(s.strokeWidth, 0, 5, DEFAULT_SETTINGS.strokeWidth),
-      innerStrokeWidth: clamp(s.innerStrokeWidth, 0, 3, DEFAULT_SETTINGS.innerStrokeWidth),
-      fillWeight: clamp(s.fillWeight, 0, 3, DEFAULT_SETTINGS.fillWeight),
-      waterDensity: clamp(s.waterDensity, 0.5, 2, DEFAULT_SETTINGS.waterDensity),
-      parkDensity: clamp(s.parkDensity, 0.5, 2, DEFAULT_SETTINGS.parkDensity),
-      woodDensity: clamp(s.woodDensity, 0.5, 2, DEFAULT_SETTINGS.woodDensity),
-      sandDensity: clamp(s.sandDensity, 0.5, 2, DEFAULT_SETTINGS.sandDensity),
-      buildingDensity: clamp(s.buildingDensity, 0.5, 2, DEFAULT_SETTINGS.buildingDensity),
-      fillStyle: FILL_STYLES.includes(String(s.fillStyle)) ? String(s.fillStyle) : 'default',
-      waterFill: areaFill(s.waterFill),
-      parkFill: areaFill(s.parkFill),
-      woodFill: areaFill(s.woodFill),
-      sandFill: areaFill(s.sandFill),
-      buildingFill: areaFill(s.buildingFill),
-      labels: s.labels !== false,
-      doodles: s.doodles !== false,
-      poster: s.poster !== false,
-      compass: s.compass !== false,
-      coords: s.coords !== false,
-      border: s.border === true,
-      labelScale: clamp(s.labelScale, 0.5, 2, DEFAULT_SETTINGS.labelScale),
-      pinScale: clamp(s.pinScale, 0.5, 3, DEFAULT_SETTINGS.pinScale),
-      labelFont: fontName(s.labelFont, DEFAULT_SETTINGS.labelFont),
-      labelLanguage: LABEL_LANGUAGES.find((l) => l.id === s.labelLanguage)?.id ?? DEFAULT_SETTINGS.labelLanguage,
-      inked: s.inked !== false,
-      wobblyLabels: typeof s.wobblyLabels === 'boolean' ? s.wobblyLabels : s.inked !== false,
-      titleFont: fontName(s.titleFont, DEFAULT_SETTINGS.titleFont),
-      coordsFont: fontName(s.coordsFont, DEFAULT_SETTINGS.coordsFont),
-      titleLayout: TITLE_LAYOUTS.find((l) => l.id === s.titleLayout)?.id ?? DEFAULT_SETTINGS.titleLayout,
-      terrain: TERRAIN_MODES.find((m) => m.id === s.terrain)?.id ?? DEFAULT_SETTINGS.terrain,
-      profile: s.profile !== false,
-      ripples: s.ripples === true,
-      fields: s.fields === true,
-      blocks: s.blocks === true,
-      tilt: clamp(s.tilt, 0, 55, DEFAULT_SETTINGS.tilt),
-      locator: s.locator === true,
-      credit: s.credit !== false,
-      cleanExtras: s.cleanExtras === true,
+      roughness: clamp(settings.roughness, 0, 5, DEFAULT_SETTINGS.roughness),
+      strokeWidth: clamp(settings.strokeWidth, 0, 5, DEFAULT_SETTINGS.strokeWidth),
+      innerStrokeWidth: clamp(settings.innerStrokeWidth, 0, 3, DEFAULT_SETTINGS.innerStrokeWidth),
+      fillWeight: clamp(settings.fillWeight, 0, 3, DEFAULT_SETTINGS.fillWeight),
+      waterDensity: clamp(settings.waterDensity, 0.5, 2, DEFAULT_SETTINGS.waterDensity),
+      parkDensity: clamp(settings.parkDensity, 0.5, 2, DEFAULT_SETTINGS.parkDensity),
+      woodDensity: clamp(settings.woodDensity, 0.5, 2, DEFAULT_SETTINGS.woodDensity),
+      sandDensity: clamp(settings.sandDensity, 0.5, 2, DEFAULT_SETTINGS.sandDensity),
+      buildingDensity: clamp(settings.buildingDensity, 0.5, 2, DEFAULT_SETTINGS.buildingDensity),
+      fillStyle: FILL_STYLES.includes(String(settings.fillStyle)) ? String(settings.fillStyle) : 'default',
+      waterFill: areaFill(settings.waterFill),
+      parkFill: areaFill(settings.parkFill),
+      woodFill: areaFill(settings.woodFill),
+      sandFill: areaFill(settings.sandFill),
+      buildingFill: areaFill(settings.buildingFill),
+      labels: settings.labels !== false,
+      doodles: settings.doodles !== false,
+      poster: settings.poster !== false,
+      compass: settings.compass !== false,
+      coords: settings.coords !== false,
+      border: settings.border === true,
+      labelScale: clamp(settings.labelScale, 0.5, 2, DEFAULT_SETTINGS.labelScale),
+      pinScale: clamp(settings.pinScale, 0.5, 3, DEFAULT_SETTINGS.pinScale),
+      labelFont: fontName(settings.labelFont, DEFAULT_SETTINGS.labelFont),
+      labelLanguage: LABEL_LANGUAGES.find((language) => language.id === settings.labelLanguage)?.id ?? DEFAULT_SETTINGS.labelLanguage,
+      inked: settings.inked !== false,
+      wobblyLabels: typeof settings.wobblyLabels === 'boolean' ? settings.wobblyLabels : settings.inked !== false,
+      titleFont: fontName(settings.titleFont, DEFAULT_SETTINGS.titleFont),
+      coordsFont: fontName(settings.coordsFont, DEFAULT_SETTINGS.coordsFont),
+      titleLayout: TITLE_LAYOUTS.find((layout) => layout.id === settings.titleLayout)?.id ?? DEFAULT_SETTINGS.titleLayout,
+      terrain: TERRAIN_MODES.find((mode) => mode.id === settings.terrain)?.id ?? DEFAULT_SETTINGS.terrain,
+      profile: settings.profile !== false,
+      ripples: settings.ripples === true,
+      fields: settings.fields === true,
+      blocks: settings.blocks === true,
+      tilt: clamp(settings.tilt, 0, 55, DEFAULT_SETTINGS.tilt),
+      locator: settings.locator === true,
+      credit: settings.credit !== false,
+      cleanExtras: settings.cleanExtras === true,
     },
-    size: String(data.size ?? ''),
-    dpi: Number(data.dpi),
-    ...(data.orientation === 'landscape' || data.orientation === 'portrait' ? { orientation: data.orientation } : {}),
-    ...(data.bleed === true ? { bleed: true } : {}),
-    ...(data.custom && isNumber(data.custom.width) && isNumber(data.custom.height) && (data.custom.unit === 'mm' || data.custom.unit === 'in')
-      ? { custom: { width: data.custom.width, height: data.custom.height, unit: data.custom.unit } }
+    size: String(config.size ?? ''),
+    dpi: Number(config.dpi),
+    ...(config.orientation === 'landscape' || config.orientation === 'portrait' ? { orientation: config.orientation } : {}),
+    ...(config.bleed === true ? { bleed: true } : {}),
+    ...(config.custom && isNumber(config.custom.width) && isNumber(config.custom.height) && (config.custom.unit === 'mm' || config.custom.unit === 'in')
+      ? { custom: { width: config.custom.width, height: config.custom.height, unit: config.custom.unit } }
       : {}),
-    ...(typeof data.country === 'string' ? { country: data.country.slice(0, 80) } : {}),
+    ...(typeof config.country === 'string' ? { country: config.country.slice(0, 80) } : {}),
   };
 }

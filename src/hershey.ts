@@ -29,22 +29,36 @@ const SWAP: Record<string, string> = {
   '′': "'", '″': '"', ς: 'σ', І: 'I', і: 'i', Ј: 'J', ј: 'j', Ѕ: 'S', ѕ: 's', Ґ: 'Г', ґ: 'г', ' ': ' ', ' ': ' ',
 };
 
-const dot = (x: number, y: number) => [x, y - 1, x - 1, y, x, y + 1, x + 1, y, x, y - 1];
-const ring = (x: number, y: number, r: number) =>
-  Array.from({ length: 9 }, (_, i) => [x + Math.cos((i * Math.PI) / 4) * r, y + Math.sin((i * Math.PI) / 4) * r]).flat();
+const dot = (centerX: number, centerY: number) => [
+  centerX,
+  centerY - 1,
+  centerX - 1,
+  centerY,
+  centerX,
+  centerY + 1,
+  centerX + 1,
+  centerY,
+  centerX,
+  centerY - 1,
+];
+const ring = (centerX: number, centerY: number, radius: number) =>
+  Array.from({ length: 9 }, (_slot, step) => [
+    centerX + Math.cos((step * Math.PI) / 4) * radius,
+    centerY + Math.sin((step * Math.PI) / 4) * radius,
+  ]).flat();
 
-const ABOVE: Record<string, (t: number) => number[][]> = {
-  '̀': (t) => [[1, t + 1, -2, t - 3]],
-  '́': (t) => [[-1, t + 1, 2, t - 3]],
-  '̂': (t) => [[-3, t + 1, 0, t - 2, 3, t + 1]],
-  '̃': (t) => [[-4, t, -3, t - 1.5, -1.5, t - 1.5, 1.5, t, 3, t, 4, t - 1.5]],
-  '̄': (t) => [[-3, t - 0.5, 3, t - 0.5]],
-  '̆': (t) => [[-3, t - 2, -2, t, 0, t + 0.7, 2, t, 3, t - 2]],
-  '̇': (t) => [dot(0, t - 0.5)],
-  '̈': (t) => [dot(-2.5, t - 0.5), dot(2.5, t - 0.5)],
-  '̊': (t) => [ring(0, t - 1, 1.6)],
-  '̋': (t) => [[-3, t + 1, -1, t - 3], [1, t + 1, 3, t - 3]],
-  '̌': (t) => [[-3, t - 2, 0, t + 1, 3, t - 2]],
+const ABOVE: Record<string, (top: number) => number[][]> = {
+  '̀': (top) => [[1, top + 1, -2, top - 3]],
+  '́': (top) => [[-1, top + 1, 2, top - 3]],
+  '̂': (top) => [[-3, top + 1, 0, top - 2, 3, top + 1]],
+  '̃': (top) => [[-4, top, -3, top - 1.5, -1.5, top - 1.5, 1.5, top, 3, top, 4, top - 1.5]],
+  '̄': (top) => [[-3, top - 0.5, 3, top - 0.5]],
+  '̆': (top) => [[-3, top - 2, -2, top, 0, top + 0.7, 2, top, 3, top - 2]],
+  '̇': (top) => [dot(0, top - 0.5)],
+  '̈': (top) => [dot(-2.5, top - 0.5), dot(2.5, top - 0.5)],
+  '̊': (top) => [ring(0, top - 1, 1.6)],
+  '̋': (top) => [[-3, top + 1, -1, top - 3], [1, top + 1, 3, top - 3]],
+  '̌': (top) => [[-3, top - 2, 0, top + 1, 3, top - 2]],
 };
 
 const BELOW: Record<string, number[][]> = {
@@ -55,39 +69,39 @@ const BELOW: Record<string, number[][]> = {
 };
 
 const BARRED: Record<string, [string, (strokes: number[][]) => number[]]> = {
-  ø: ['o', (s) => ((b) => [b.x0 - 1, 10, b.x1 + 1, -6])(box(s))],
-  Ø: ['O', (s) => ((b) => [b.x0 - 1, 10, b.x1 + 1, -14])(box(s))],
-  ł: ['l', (s) => ((x) => [x - 3, 1, x + 3, -3])(crossing(s, -1, Math.min))],
-  Ł: ['L', (s) => ((x) => [x - 3, 1, x + 3, -3])(crossing(s, -1, Math.min))],
-  đ: ['d', (s) => ((x) => [x - 3, -9, x + 2, -9])(crossing(s, -9, Math.max))],
-  Đ: ['D', (s) => ((x) => [x - 3, -1, x + 4, -1])(crossing(s, -1, Math.min))],
+  ø: ['o', (strokes) => ((bounds) => [bounds.left - 1, 10, bounds.right + 1, -6])(box(strokes))],
+  Ø: ['O', (strokes) => ((bounds) => [bounds.left - 1, 10, bounds.right + 1, -14])(box(strokes))],
+  ł: ['l', (strokes) => ((stemX) => [stemX - 3, 1, stemX + 3, -3])(crossing(strokes, -1, Math.min))],
+  Ł: ['L', (strokes) => ((stemX) => [stemX - 3, 1, stemX + 3, -3])(crossing(strokes, -1, Math.min))],
+  đ: ['d', (strokes) => ((stemX) => [stemX - 3, -9, stemX + 2, -9])(crossing(strokes, -9, Math.max))],
+  Đ: ['D', (strokes) => ((stemX) => [stemX - 3, -1, stemX + 4, -1])(crossing(strokes, -1, Math.min))],
 };
 
-function crossing(strokes: number[][], y: number, pick: (...xs: number[]) => number): number {
-  const xs: number[] = [];
-  for (const s of strokes) {
-    for (let i = 2; i < s.length; i += 2) {
-      const [x0, y0, x1, y1] = [s[i - 2], s[i - 1], s[i], s[i + 1]];
-      if ((y0 - y) * (y1 - y) > 0 || y0 === y1) continue;
-      xs.push(x0 + ((y - y0) / (y1 - y0)) * (x1 - x0));
+function crossing(strokes: number[][], lineY: number, pick: (...values: number[]) => number): number {
+  const crossings: number[] = [];
+  for (const stroke of strokes) {
+    for (let index = 2; index < stroke.length; index += 2) {
+      const [startX, startY, endX, endY] = [stroke[index - 2], stroke[index - 1], stroke[index], stroke[index + 1]];
+      if ((startY - lineY) * (endY - lineY) > 0 || startY === endY) continue;
+      crossings.push(startX + ((lineY - startY) / (endY - startY)) * (endX - startX));
     }
   }
-  return xs.length ? pick(...xs) : 0;
+  return crossings.length ? pick(...crossings) : 0;
 }
 
-type Box = { x0: number; x1: number; y0: number; y1: number };
+type Box = { left: number; right: number; top: number; bottom: number };
 
 function box(strokes: number[][]): Box {
-  const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
-  for (const s of strokes) {
-    for (let i = 0; i < s.length; i += 2) {
-      b.x0 = Math.min(b.x0, s[i]);
-      b.x1 = Math.max(b.x1, s[i]);
-      b.y0 = Math.min(b.y0, s[i + 1]);
-      b.y1 = Math.max(b.y1, s[i + 1]);
+  const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  for (const stroke of strokes) {
+    for (let index = 0; index < stroke.length; index += 2) {
+      bounds.left = Math.min(bounds.left, stroke[index]);
+      bounds.right = Math.max(bounds.right, stroke[index]);
+      bounds.top = Math.min(bounds.top, stroke[index + 1]);
+      bounds.bottom = Math.max(bounds.bottom, stroke[index + 1]);
     }
   }
-  return b;
+  return bounds;
 }
 
 function parseGlyph(code: string): Glyph {
@@ -95,39 +109,39 @@ function parseGlyph(code: string): Glyph {
   const right = code.charCodeAt(1) - 82;
   const strokes: number[][] = [];
   let stroke: number[] = [];
-  for (let i = 2; i < code.length; i += 2) {
-    if (code[i] === ' ' && code[i + 1] === 'R') {
+  for (let index = 2; index < code.length; index += 2) {
+    if (code[index] === ' ' && code[index + 1] === 'R') {
       if (stroke.length) strokes.push(stroke);
       stroke = [];
-    } else stroke.push(code.charCodeAt(i) - 82 - left, code.charCodeAt(i + 1) - 82);
+    } else stroke.push(code.charCodeAt(index) - 82 - left, code.charCodeAt(index + 1) - 82);
   }
   if (stroke.length) strokes.push(stroke);
   return { left: 0, right: right - left, strokes };
 }
 
-function compose(face: Face, char: string): Shaped | null {
-  const plain = face.glyphs.get(char);
+function compose(face: Face, character: string): Shaped | null {
+  const plain = face.glyphs.get(character);
   if (plain) return { width: plain.right, strokes: plain.strokes };
-  if (char === '°') return { width: 8, strokes: [ring(4, -10, 2.2)] };
-  const barred = BARRED[char];
+  if (character === '°') return { width: 8, strokes: [ring(4, -10, 2.2)] };
+  const barred = BARRED[character];
   if (barred) {
     const base = face.glyphs.get(barred[0]);
     if (!base) return null;
     return { width: base.right, strokes: [...base.strokes, barred[1](base.strokes)] };
   }
-  const [first, ...marks] = [...char.normalize('NFD')];
+  const [first, ...marks] = [...character.normalize('NFD')];
   const base = SWAP[first] ?? first;
   const glyph = face.glyphs.get(base);
-  if (!glyph || !marks.length || marks.some((m) => !ABOVE[m] && !BELOW[m])) return null;
+  if (!glyph || !marks.length || marks.some((mark) => !ABOVE[mark] && !BELOW[mark])) return null;
   const dotless = base === 'i' || base === 'j';
-  const strokes = dotless ? glyph.strokes.filter((s) => box([s]).y1 > -6) : glyph.strokes;
-  const b = box(glyph.strokes);
-  const middle = (b.x0 + b.x1) / 2;
+  const strokes = dotless ? glyph.strokes.filter((stroke) => box([stroke]).bottom > -6) : glyph.strokes;
+  const bounds = box(glyph.strokes);
+  const middle = (bounds.left + bounds.right) / 2;
   let top = base !== base.toLowerCase() || /[bdfhklt]/.test(base) ? -15 : -8;
   const added: number[][] = [];
   for (const mark of marks) {
     const shapes = ABOVE[mark]?.(top) ?? BELOW[mark];
-    added.push(...shapes.map((s) => s.map((v, i) => (i % 2 ? v : v + middle))));
+    added.push(...shapes.map((stroke) => stroke.map((value, index) => (index % 2 ? value : value + middle))));
     if (ABOVE[mark]) top -= 4;
   }
   return { width: glyph.right, strokes: [...strokes, ...added] };
@@ -142,7 +156,7 @@ function faceFor(names: string[]): Face | null {
   let face = merged.get(key);
   if (!face) {
     const glyphs = new Map<string, Glyph>();
-    for (const name of [...names, ...SHARED]) for (const [char, glyph] of sources.get(name) ?? []) if (!glyphs.has(char)) glyphs.set(char, glyph);
+    for (const name of [...names, ...SHARED]) for (const [character, glyph] of sources.get(name) ?? []) if (!glyphs.has(character)) glyphs.set(character, glyph);
     face = { glyphs, shaped: new Map() };
     merged.set(key, face);
   }
@@ -156,10 +170,10 @@ export function isHershey(family: string): boolean {
 
 export function loadHershey(): Promise<void> {
   loading ??= fetch('/hershey.json')
-    .then((res) => (res.ok ? (res.json() as Promise<{ fonts: Record<string, Record<string, string>> }>) : Promise.reject(new Error(String(res.status)))))
+    .then((response) => (response.ok ? (response.json() as Promise<{ fonts: Record<string, Record<string, string>> }>) : Promise.reject(new Error(String(response.status)))))
     .then(({ fonts }) => {
       sources = new Map(
-        Object.entries(fonts).map(([name, codes]) => [name, new Map(Object.entries(codes).map(([char, code]) => [char, parseGlyph(code)]))]),
+        Object.entries(fonts).map(([name, codes]) => [name, new Map(Object.entries(codes).map(([character, code]) => [character, parseGlyph(code)]))]),
       );
     })
     .catch(() => {
@@ -170,26 +184,26 @@ export function loadHershey(): Promise<void> {
 
 export function hersheyName(family: string): SVGSVGElement | null {
   const face = isHershey(family) ? faceFor(FAMILIES[family].regular) : null;
-  const chars = face && shape(face, family);
-  if (!chars) return null;
+  const letters = face && shape(face, family);
+  if (!letters) return null;
   let cursor = 0;
-  let d = '';
-  for (const char of chars) {
-    for (const s of char.strokes) {
-      d += `M${s[0] + cursor} ${s[1]}`;
-      for (let i = 2; i < s.length; i += 2) d += `L${s[i] + cursor} ${s[i + 1]}`;
+  let pathData = '';
+  for (const letter of letters) {
+    for (const stroke of letter.strokes) {
+      pathData += `M${stroke[0] + cursor} ${stroke[1]}`;
+      for (let index = 2; index < stroke.length; index += 2) pathData += `L${stroke[index] + cursor} ${stroke[index + 1]}`;
     }
-    cursor += char.width;
+    cursor += letter.width;
   }
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
+  const svgNamespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNamespace, 'svg');
   svg.setAttribute('viewBox', `-1 -14 ${cursor + 2} 31`);
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', family);
   svg.style.height = '1.05em';
   svg.style.verticalAlign = 'middle';
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', d);
+  const path = document.createElementNS(svgNamespace, 'path');
+  path.setAttribute('d', pathData);
   path.setAttribute('fill', 'none');
   path.setAttribute('stroke', 'currentColor');
   path.setAttribute('stroke-width', '2.2');
@@ -201,7 +215,7 @@ export function hersheyName(family: string): SVGSVGElement | null {
 
 type Pen = { family: string; size: number; heavy: boolean; face: Face };
 
-function pen(font: string): Pen | null {
+function penFor(font: string): Pen | null {
   const match = font.match(/(?:^|\s)(\d*\.?\d+)px(?:\s*\/\s*\S+)?\s+["']?([^"',]+?)["']?\s*(?:,|$)/);
   if (!match || !isHershey(match[2])) return null;
   const family = FAMILIES[match[2]];
@@ -211,44 +225,44 @@ function pen(font: string): Pen | null {
 }
 
 function shape(face: Face, text: string): Shaped[] | null {
-  const chars = [...[...text].map((c) => SWAP[c] ?? c).join('')];
-  const out: Shaped[] = [];
-  for (const char of chars) {
-    if (!face.shaped.has(char)) face.shaped.set(char, compose(face, char));
-    const shaped = face.shaped.get(char);
+  const characters = [...[...text].map((character) => SWAP[character] ?? character).join('')];
+  const letters: Shaped[] = [];
+  for (const character of characters) {
+    if (!face.shaped.has(character)) face.shaped.set(character, compose(face, character));
+    const shaped = face.shaped.get(character);
     if (!shaped) return null;
-    out.push(shaped);
+    letters.push(shaped);
   }
-  return out;
+  return letters;
 }
 
-function spacing(ctx: CanvasRenderingContext2D): number {
-  return 'letterSpacing' in ctx ? parseFloat(ctx.letterSpacing) || 0 : 0;
+function spacing(context: CanvasRenderingContext2D): number {
+  return 'letterSpacing' in context ? parseFloat(context.letterSpacing) || 0 : 0;
 }
 
-function measure(ctx: CanvasRenderingContext2D, p: Pen, chars: Shaped[]): number {
-  return chars.reduce((sum, c) => sum + c.width, 0) * (p.size / EM) + spacing(ctx) * chars.length;
+function measure(context: CanvasRenderingContext2D, pen: Pen, letters: Shaped[]): number {
+  return letters.reduce((sum, letter) => sum + letter.width, 0) * (pen.size / EM) + spacing(context) * letters.length;
 }
 
-function trace(ctx: CanvasRenderingContext2D, p: Pen, chars: Shaped[], x: number, y: number): void {
-  const scale = p.size / EM;
-  const width = measure(ctx, p, chars);
-  const align = ctx.textAlign;
-  let cursor = align === 'center' ? x - width / 2 : align === 'right' || align === 'end' ? x - width : x;
-  const base = BASELINES[ctx.textBaseline] ?? 9;
-  const gap = spacing(ctx);
-  ctx.beginPath();
-  for (const char of chars) {
-    for (const s of char.strokes) {
-      ctx.moveTo(cursor + s[0] * scale, y + (s[1] - base) * scale);
-      for (let i = 2; i < s.length; i += 2) ctx.lineTo(cursor + s[i] * scale, y + (s[i + 1] - base) * scale);
+function trace(context: CanvasRenderingContext2D, pen: Pen, letters: Shaped[], anchorX: number, baselineY: number): void {
+  const scale = pen.size / EM;
+  const width = measure(context, pen, letters);
+  const align = context.textAlign;
+  let cursor = align === 'center' ? anchorX - width / 2 : align === 'right' || align === 'end' ? anchorX - width : anchorX;
+  const base = BASELINES[context.textBaseline] ?? 9;
+  const gap = spacing(context);
+  context.beginPath();
+  for (const letter of letters) {
+    for (const stroke of letter.strokes) {
+      context.moveTo(cursor + stroke[0] * scale, baselineY + (stroke[1] - base) * scale);
+      for (let index = 2; index < stroke.length; index += 2) context.lineTo(cursor + stroke[index] * scale, baselineY + (stroke[index + 1] - base) * scale);
     }
-    cursor += char.width * scale + gap;
+    cursor += letter.width * scale + gap;
   }
 }
 
-function ink(p: Pen): number {
-  return Math.max(0.6, p.size * (p.heavy ? 0.095 : 0.07));
+function ink(pen: Pen): number {
+  return Math.max(0.6, pen.size * (pen.heavy ? 0.095 : 0.07));
 }
 
 function withoutHershey(font: string, family: string): string {
@@ -257,49 +271,51 @@ function withoutHershey(font: string, family: string): string {
 
 const patched = new WeakSet<object>();
 
-export function strokeFonts(ctx: CanvasRenderingContext2D): void {
-  if (patched.has(ctx)) return;
-  patched.add(ctx);
-  const fill = ctx.fillText.bind(ctx);
-  const outline = ctx.strokeText.bind(ctx);
-  const metrics = ctx.measureText.bind(ctx);
+export function strokeFonts(context: CanvasRenderingContext2D): void {
+  if (patched.has(context)) return;
+  patched.add(context);
+  const fill = context.fillText.bind(context);
+  const outline = context.strokeText.bind(context);
+  const metrics = context.measureText.bind(context);
 
-  const fallback = <T>(p: Pen, run: () => T): T => {
-    const font = ctx.font;
-    ctx.font = withoutHershey(font, p.family);
+  const fallback = <T>(pen: Pen, run: () => T): T => {
+    const font = context.font;
+    context.font = withoutHershey(font, pen.family);
     const result = run();
-    ctx.font = font;
+    context.font = font;
     return result;
   };
 
-  const draw = (text: string, x: number, y: number, halo: boolean, plain: () => void) => {
-    const p = pen(ctx.font);
-    if (!p) return plain();
-    const chars = shape(p.face, text);
-    if (!chars) return fallback(p, plain);
-    ctx.save();
-    if (!halo) ctx.strokeStyle = ctx.fillStyle;
-    ctx.lineWidth = halo ? ctx.lineWidth + ink(p) : ink(p);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.setLineDash([]);
-    trace(ctx, p, chars, x, y);
-    ctx.stroke();
-    ctx.restore();
+  const draw = (text: string, anchorX: number, anchorY: number, halo: boolean, plain: () => void) => {
+    const pen = penFor(context.font);
+    if (!pen) return plain();
+    const letters = shape(pen.face, text);
+    if (!letters) return fallback(pen, plain);
+    context.save();
+    if (!halo) context.strokeStyle = context.fillStyle;
+    context.lineWidth = halo ? context.lineWidth + ink(pen) : ink(pen);
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.setLineDash([]);
+    trace(context, pen, letters, anchorX, anchorY);
+    context.stroke();
+    context.restore();
   };
 
-  ctx.fillText = (text: string, x: number, y: number, maxWidth?: number) =>
-    draw(text, x, y, false, () => (maxWidth === undefined ? fill(text, x, y) : fill(text, x, y, maxWidth)));
-  ctx.strokeText = (text: string, x: number, y: number, maxWidth?: number) =>
-    draw(text, x, y, true, () => (maxWidth === undefined ? outline(text, x, y) : outline(text, x, y, maxWidth)));
-  ctx.measureText = (text: string) => {
-    const p = pen(ctx.font);
-    if (!p) return metrics(text);
-    const chars = shape(p.face, text);
-    if (!chars) return fallback(p, () => metrics(text));
-    const width = measure(ctx, p, chars);
-    const scale = p.size / EM;
-    const base = BASELINES[ctx.textBaseline] ?? 9;
+  context.fillText = (text: string, anchorX: number, anchorY: number, maxWidth?: number) =>
+    draw(text, anchorX, anchorY, false, () => (maxWidth === undefined ? fill(text, anchorX, anchorY) : fill(text, anchorX, anchorY, maxWidth)));
+  context.strokeText = (text: string, anchorX: number, anchorY: number, maxWidth?: number) =>
+    draw(text, anchorX, anchorY, true, () =>
+      maxWidth === undefined ? outline(text, anchorX, anchorY) : outline(text, anchorX, anchorY, maxWidth),
+    );
+  context.measureText = (text: string) => {
+    const pen = penFor(context.font);
+    if (!pen) return metrics(text);
+    const letters = shape(pen.face, text);
+    if (!letters) return fallback(pen, () => metrics(text));
+    const width = measure(context, pen, letters);
+    const scale = pen.size / EM;
+    const base = BASELINES[context.textBaseline] ?? 9;
     return {
       width,
       actualBoundingBoxLeft: 0,

@@ -1,13 +1,13 @@
 import { setupInstall } from './install';
 import { sketchingAnimation } from './sketching';
-import { $, loading, titleInput } from './app/state';
+import { find, loading, titleInput } from './app/state';
 import { setupRedraw } from './app/redraw';
 import { setupLook, showDependent, showSummaries } from './app/look';
 import { setupExtras } from './app/extras';
 import { setupPlace, setupView } from './app/place';
 import { setupPaper } from './app/paper';
 import { setupDownload } from './app/download';
-import { setupNav } from './app/nav';
+import { setupNavigation } from './app/nav';
 import { setupHistory } from './app/history';
 
 setupView();
@@ -18,9 +18,9 @@ setupPlace();
 setupPaper();
 setupDownload();
 sketchingAnimation(loading);
-setupNav();
+setupNavigation();
 titleInput.addEventListener('input', showSummaries);
 showSummaries();
 setupHistory();
-setupInstall($<HTMLButtonElement>('#install-button'));
+setupInstall(find<HTMLButtonElement>('#install-button'));
 showDependent();

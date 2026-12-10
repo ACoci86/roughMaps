@@ -1,4 +1,4 @@
-const NS = 'http://www.w3.org/2000/svg';
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const INK = '#1a1a1a';
 
 const HAND: [string, CanvasFillRule][] = [
@@ -53,67 +53,68 @@ const HAND: [string, CanvasFillRule][] = [
   ['M945 899 L949.2 898.8 C949.9 899.9 950.7 900.9 951.1 902.2 C952 904.6 952.7 911.1 954.5 912.7 C956.8 914.9 960.2 911.7 962.3 913.8 C963.3 914.9 963.9 916.6 964.5 918 C967.4 925.1 968.3 923.9 975.4 925.2 C975.9 927.2 976.1 930.5 977.5 932.2 C978.5 933.5 981.2 933.5 982.7 934.3 C984.7 935.4 986.4 937.2 987.9 939 C989.8 941.3 992.3 945 991.9 948.1 C990.9 954.9 980.8 954.6 976.5 951.9 C972.6 949.3 976 945.8 974.5 943 C973.7 941.4 971.6 941.2 970.3 940 C968.8 938.8 969.2 936.7 968 935.2 C966.1 933.1 963.1 933 961.5 930.4 C959.6 927.2 959.2 920.6 954.8 920.2 L954 928.4 C952.6 928 950.8 927.8 949.9 926.5 C947.9 923.4 948.6 919 948.2 915.5 C947.8 912.6 946.5 910.2 945.6 907.4 C944.8 904.6 944.8 901.9 945 899 Z', 'nonzero'],
 ];
 const SCRIBBLE = 'M-346.0 738.0 C-342.4 758.0 -331.6 760.0 -328.0 756.0 C-323.7 752.0 -317.2 726.0 -310.0 726.0 C-306.4 758.0 -295.6 760.0 -292.0 756.0 C-287.7 752.0 -281.2 712.0 -274.0 712.0 C-270.4 758.0 -259.6 760.0 -256.0 756.0 C-251.7 752.0 -245.2 730.0 -238.0 730.0 C-234.4 758.0 -223.6 760.0 -220.0 756.0 C-215.7 752.0 -209.2 718.0 -202.0 718.0 C-198.4 758.0 -187.6 760.0 -184.0 756.0 C-179.7 752.0 -173.2 706.0 -166.0 706.0 C-162.4 758.0 -151.6 760.0 -148.0 756.0 C-143.7 752.0 -137.2 728.0 -130.0 728.0 C-126.4 758.0 -115.6 760.0 -112.0 756.0 C-107.7 752.0 -101.2 722.0 -94.0 722.0 C-90.4 758.0 -79.6 760.0 -76.0 756.0 C-71.7 752.0 -65.2 714.0 -58.0 714.0 C-54.4 758.0 -43.6 760.0 -40.0 756.0 C-35.7 752.0 -29.2 732.0 -22.0 732.0 C-16.0 742.0 8.0 754.0 14.0 752.0';
-const TIP = { x: 14.0, y: 752.0 };
+const TIP_X = 14.0;
+const TIP_Y = 752.0;
 
-const DRAW_MS = 2800;
-const BACK_MS = 800;
+const DRAW_TIME = 2800;
+const BACK_TIME = 800;
 const FRAMES = 96;
-const VIEW = { x: -380, y: 30, w: 1390, h: 980 };
+const VIEW = { left: -380, top: 30, width: 1390, height: 980 };
 const WIDTH = 9;
 
-function svgEl<K extends keyof SVGElementTagNameMap>(name: K): SVGElementTagNameMap[K] {
-  return document.createElementNS(NS, name);
+function svgElement<Tag extends keyof SVGElementTagNameMap>(name: Tag): SVGElementTagNameMap[Tag] {
+  return document.createElementNS(SVG_NAMESPACE, name);
 }
 
 function layer(): SVGSVGElement {
-  const svg = svgEl('svg');
-  svg.setAttribute('viewBox', `${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`);
+  const svg = svgElement('svg');
+  svg.setAttribute('viewBox', `${VIEW.left} ${VIEW.top} ${VIEW.width} ${VIEW.height}`);
   return svg;
 }
 
-function smooth(t: number): number {
-  return t * t * (3 - 2 * t);
+function smooth(progress: number): number {
+  return progress * progress * (3 - 2 * progress);
 }
 
-function writing(t: number): number {
-  const base = 0.12 * smooth(t) + 0.88 * t;
-  return Math.min(1, Math.max(0, base + 0.011 * Math.sin(t * Math.PI * 2 * 9)));
+function writing(progress: number): number {
+  const base = 0.12 * smooth(progress) + 0.88 * progress;
+  return Math.min(1, Math.max(0, base + 0.011 * Math.sin(progress * Math.PI * 2 * 9)));
 }
 
 type Moment = { drawn: number; alpha: number; back: number };
 
 function moment(frame: number): Moment {
-  const ms = (frame / FRAMES) * (DRAW_MS + BACK_MS);
-  if (ms <= DRAW_MS) return { drawn: writing(ms / DRAW_MS), alpha: 1, back: 0 };
-  const r = (ms - DRAW_MS) / BACK_MS;
-  return { drawn: 1, alpha: 1 - smooth(Math.min(1, r * 3.2)), back: smooth(Math.max(0, (r - 0.3) / 0.7)) };
+  const elapsed = (frame / FRAMES) * (DRAW_TIME + BACK_TIME);
+  if (elapsed <= DRAW_TIME) return { drawn: writing(elapsed / DRAW_TIME), alpha: 1, back: 0 };
+  const progress = (elapsed - DRAW_TIME) / BACK_TIME;
+  return { drawn: 1, alpha: 1 - smooth(Math.min(1, progress * 3.2)), back: smooth(Math.max(0, (progress - 0.3) / 0.7)) };
 }
 
 function lineStrip(length: number, width: number): Promise<string> {
-  const scale = (width * Math.max(2, window.devicePixelRatio || 1)) / VIEW.w;
-  const fw = Math.round(VIEW.w * scale);
-  const fh = Math.round(VIEW.h * scale);
+  const scale = (width * Math.max(2, window.devicePixelRatio || 1)) / VIEW.width;
+  const frameWidth = Math.round(VIEW.width * scale);
+  const frameHeight = Math.round(VIEW.height * scale);
   const canvas = document.createElement('canvas');
-  canvas.width = fw;
-  canvas.height = fh * FRAMES;
-  const ctx = canvas.getContext('2d')!;
+  canvas.width = frameWidth;
+  canvas.height = frameHeight * FRAMES;
+  const context = canvas.getContext('2d')!;
   const shape = new Path2D(SCRIBBLE);
-  ctx.strokeStyle = INK;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (let f = 0; f < FRAMES; f++) {
-    const { drawn, alpha } = moment(f);
+  context.strokeStyle = INK;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  for (let frame = 0; frame < FRAMES; frame++) {
+    const { drawn, alpha } = moment(frame);
     const shown = drawn * length;
     if (shown <= 0.5 || alpha <= 0.01) continue;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(0, f * fh);
-    ctx.scale(scale, scale);
-    ctx.translate(-VIEW.x, -VIEW.y);
-    ctx.lineWidth = WIDTH;
-    ctx.setLineDash([shown, length + 10]);
-    ctx.stroke(shape);
-    ctx.restore();
+    context.save();
+    context.globalAlpha = alpha;
+    context.translate(0, frame * frameHeight);
+    context.scale(scale, scale);
+    context.translate(-VIEW.left, -VIEW.top);
+    context.lineWidth = WIDTH;
+    context.setLineDash([shown, length + 10]);
+    context.stroke(shape);
+    context.restore();
   }
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : ''), 'image/png'));
 }
@@ -129,51 +130,51 @@ export function sketchingAnimation(container: HTMLElement): void {
   ink.append(strip);
   const handLayer = layer();
   handLayer.classList.add('hand');
-  for (const [d, rule] of HAND) {
-    const el = svgEl('path');
-    el.setAttribute('d', d);
-    el.setAttribute('fill', INK);
-    el.setAttribute('fill-rule', rule);
-    handLayer.append(el);
+  for (const [outline, rule] of HAND) {
+    const path = svgElement('path');
+    path.setAttribute('d', outline);
+    path.setAttribute('fill', INK);
+    path.setAttribute('fill-rule', rule);
+    handLayer.append(path);
   }
   box.append(ink, handLayer);
   container.prepend(box);
 
   const measure = layer();
   measure.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden';
-  const line = svgEl('path');
+  const line = svgElement('path');
   line.setAttribute('d', SCRIBBLE);
   measure.append(line);
   document.body.append(measure);
   const length = line.getTotalLength();
   const start = line.getPointAtLength(0);
-  const offsets = Array.from({ length: FRAMES + 1 }, (_, f) => {
-    const { drawn, back } = moment(f);
+  const offsets = Array.from({ length: FRAMES + 1 }, (_, frame) => {
+    const { drawn, back } = moment(frame);
     if (back > 0) {
       const lift = Math.sin(back * Math.PI) * 38;
-      return { x: (start.x - TIP.x) * back, y: (start.y - TIP.y) * back - lift };
+      return { across: (start.x - TIP_X) * back, down: (start.y - TIP_Y) * back - lift };
     }
-    const p = line.getPointAtLength(drawn * length);
-    return { x: p.x - TIP.x, y: p.y - TIP.y };
+    const point = line.getPointAtLength(drawn * length);
+    return { across: point.x - TIP_X, down: point.y - TIP_Y };
   });
   offsets[FRAMES] = offsets[0];
   measure.remove();
 
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = DRAW_MS + BACK_MS;
+  const duration = DRAW_TIME + BACK_TIME;
   let animations: Animation[] = [];
 
   const begin = async () => {
     const width = box.clientWidth || 78;
     strip.src = await lineStrip(length, width);
-    const pct = (o: { x: number; y: number }) =>
-      `translate(${((o.x / VIEW.w) * 100).toFixed(2)}%, ${((o.y / VIEW.h) * 100).toFixed(2)}%)`;
+    const toPercent = (shift: { across: number; down: number }) =>
+      `translate(${((shift.across / VIEW.width) * 100).toFixed(2)}%, ${((shift.down / VIEW.height) * 100).toFixed(2)}%)`;
     if (still) {
-      strip.style.transform = `translateY(${(-Math.round(FRAMES * (DRAW_MS / duration)) / FRAMES) * 100}%)`;
+      strip.style.transform = `translateY(${(-Math.round(FRAMES * (DRAW_TIME / duration)) / FRAMES) * 100}%)`;
       return;
     }
     const hand = handLayer.animate(
-      offsets.map((o, f) => ({ offset: f / FRAMES, transform: pct(o) })),
+      offsets.map((shift, frame) => ({ offset: frame / FRAMES, transform: toPercent(shift) })),
       { duration, iterations: Infinity, easing: 'linear' },
     );
     const frames = strip.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }], {
@@ -187,11 +188,11 @@ export function sketchingAnimation(container: HTMLElement): void {
 
   const update = async () => {
     await ready;
-    for (const a of animations) {
-      if (container.hidden) a.pause();
+    for (const animation of animations) {
+      if (container.hidden) animation.pause();
       else {
-        a.currentTime = 0;
-        a.play();
+        animation.currentTime = 0;
+        animation.play();
       }
     }
   };

@@ -1,6 +1,6 @@
 import type { SketchSettings } from '../sketch';
 import type { Config } from '../export';
-import { $, exportStatus, settings, state, titleInput } from './state';
+import { find, exportStatus, settings, state, titleInput } from './state';
 import { showTerrain } from './redraw';
 import { applyTilt, showNote, showSummaries, showTilt, styleSelect, syncControls, tintInput, trackLook } from './look';
 import { loadExtras, placeExtras } from './extras';
@@ -10,10 +10,10 @@ import { applyConfig, currentConfig } from './download';
 type Saved = Config & { tint: string; home: [number, number] };
 type Entry = { state: string; label: string };
 
-const undoButton = $<HTMLButtonElement>('#undo-button');
-const redoButton = $<HTMLButtonElement>('#redo-button');
-const MAX_UNDO = 60;
-const MERGE_MS = 1000;
+const undoButton = find<HTMLButtonElement>('#undo-button');
+const redoButton = find<HTMLButtonElement>('#redo-button');
+const MAXIMUM_UNDO = 60;
+const MERGE_MILLISECONDS = 1000;
 const VIEW_KEYS = ['place', 'country', 'center', 'zoom', 'bearing', 'size', 'dpi', 'orientation', 'bleed', 'custom'] as const;
 const PAPER_KEYS = ['size', 'dpi', 'orientation', 'bleed', 'custom'] as const;
 const SETTING_NAMES: Record<keyof SketchSettings, string> = {
@@ -62,7 +62,7 @@ const changes = { past: [] as Entry[], future: [] as Entry[], current: '', lastL
 let stepping = false;
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = (first: unknown, second: unknown) => JSON.stringify(first) === JSON.stringify(second);
 
 function snapshot(): string {
   const config = currentConfig();
@@ -76,29 +76,29 @@ function snapshot(): string {
   return JSON.stringify(saved);
 }
 
-function changed<T>(before: T[], after: T[], added: string, removed: string, edited: string): string | null {
+function changed<Item>(before: Item[], after: Item[], added: string, removed: string, edited: string): string | null {
   if (after.length > before.length) return added;
   if (after.length < before.length) return removed;
   return same(before, after) ? null : edited;
 }
 
 function describe(fromState: string, toState: string): string {
-  const a = JSON.parse(fromState) as Saved;
-  const b = JSON.parse(toState) as Saved;
-  if (a.place !== b.place || a.country !== b.country) return `Go to ${b.place}`;
-  const item =
-    changed(a.pins, b.pins, 'Add a pin', 'Remove a pin', 'Edit a pin') ??
-    changed(a.routes, b.routes, 'Add a route', 'Remove a route', 'Edit a route') ??
-    changed(a.highlights, b.highlights, 'Highlight a building', 'Remove a highlight', 'Change a highlight');
-  if (item) return item;
-  if (a.style !== b.style) return 'Change the look';
-  if (a.tint !== b.tint) return 'Change the pencil colour';
-  if (a.title !== b.title) return 'Edit the title';
-  if (PAPER_KEYS.some((k) => !same(a[k], b[k]))) return 'Change the paper';
-  if (a.bearing !== b.bearing) return 'Rotate the map';
-  if (a.zoom !== b.zoom) return 'Zoom the map';
-  if (!same(a.center, b.center)) return 'Move the map';
-  const keys = (Object.keys(SETTING_NAMES) as (keyof SketchSettings)[]).filter((k) => !same(a.settings[k], b.settings[k]));
+  const before = JSON.parse(fromState) as Saved;
+  const after = JSON.parse(toState) as Saved;
+  if (before.place !== after.place || before.country !== after.country) return `Go to ${after.place}`;
+  const extraChange =
+    changed(before.pins, after.pins, 'Add a pin', 'Remove a pin', 'Edit a pin') ??
+    changed(before.routes, after.routes, 'Add a route', 'Remove a route', 'Edit a route') ??
+    changed(before.highlights, after.highlights, 'Highlight a building', 'Remove a highlight', 'Change a highlight');
+  if (extraChange) return extraChange;
+  if (before.style !== after.style) return 'Change the look';
+  if (before.tint !== after.tint) return 'Change the pencil colour';
+  if (before.title !== after.title) return 'Edit the title';
+  if (PAPER_KEYS.some((key) => !same(before[key], after[key]))) return 'Change the paper';
+  if (before.bearing !== after.bearing) return 'Rotate the map';
+  if (before.zoom !== after.zoom) return 'Zoom the map';
+  if (!same(before.center, after.center)) return 'Move the map';
+  const keys = (Object.keys(SETTING_NAMES) as (keyof SketchSettings)[]).filter((key) => !same(before.settings[key], after.settings[key]));
   if (keys.length === 1) return `Change ${SETTING_NAMES[keys[0]]}`;
   return keys.length ? 'Change settings' : 'Change';
 }
@@ -116,22 +116,22 @@ function showHistory(): void {
 
 export function remember(): void {
   if (stepping) return;
-  const now = snapshot();
-  if (!changes.current) changes.current = now;
-  if (now === changes.current) return;
-  const label = describe(changes.current, now);
-  const at = performance.now();
-  const merge = label === changes.lastLabel && at - changes.lastAt < MERGE_MS && changes.past.length > 0;
+  const latest = snapshot();
+  if (!changes.current) changes.current = latest;
+  if (latest === changes.current) return;
+  const label = describe(changes.current, latest);
+  const now = performance.now();
+  const merge = label === changes.lastLabel && now - changes.lastAt < MERGE_MILLISECONDS && changes.past.length > 0;
   if (!merge) {
     changes.past.push({ state: changes.current, label });
-    if (changes.past.length > MAX_UNDO) changes.past.shift();
-  } else if (changes.past[changes.past.length - 1].state === now) {
+    if (changes.past.length > MAXIMUM_UNDO) changes.past.shift();
+  } else if (changes.past[changes.past.length - 1].state === latest) {
     changes.past.pop();
   }
   changes.lastLabel = label;
-  changes.lastAt = at;
+  changes.lastAt = now;
   changes.future = [];
-  changes.current = now;
+  changes.current = latest;
   showHistory();
 }
 

@@ -5,7 +5,7 @@ import type { Rect } from './poster';
 type Box = [number, number, number, number];
 export type Colors = { paper: string; ink: string };
 
-const EARTH = 40075016.686;
+const EARTH_CIRCUMFERENCE = 40075016.686;
 const MARGIN = 22;
 
 export function compassRadius(width: number, height: number): number {
@@ -13,34 +13,34 @@ export function compassRadius(width: number, height: number): number {
   return Math.round(Math.min(38, Math.max(Math.min(18, side * 0.07), side * 0.04)));
 }
 
-function compassCenter(area: Rect, r: number, bearing = 0): [number, number] {
+function compassCenter(area: Rect, radius: number, bearing = 0): [number, number] {
   const side = bearing ? 18 : 0;
-  return [area.x1 - MARGIN - r - side, area.y0 + MARGIN + r + 16];
+  return [area.right - MARGIN - radius - side, area.top + MARGIN + radius + 16];
 }
 
-function scaleLength(zoom: number, lat: number, maxPx: number): { px: number; label: string } {
-  const metresPerPx = (EARTH * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom);
-  const target = metresPerPx * maxPx;
+function scaleLength(zoom: number, latitude: number, maximumPixels: number): { pixels: number; label: string } {
+  const metresPerPixel = (EARTH_CIRCUMFERENCE * Math.cos((latitude * Math.PI) / 180)) / (512 * 2 ** zoom);
+  const target = metresPerPixel * maximumPixels;
   const power = 10 ** Math.floor(Math.log10(target));
-  const step = [5, 2, 1].find((n) => n * power <= target) ?? 1;
+  const step = [5, 2, 1].find((factor) => factor * power <= target) ?? 1;
   const metres = step * power;
-  return { px: metres / metresPerPx, label: metres >= 1000 ? `${metres / 1000} km` : `${metres} m` };
+  return { pixels: metres / metresPerPixel, label: metres >= 1000 ? `${metres / 1000} km` : `${metres} m` };
 }
 
 export function furnitureBoxes(width: number, height: number, area: Rect, bearing = 0): Box[] {
-  const r = compassRadius(width, height);
-  const [cx, cy] = compassCenter(area, r, bearing);
-  const x = area.x0 + MARGIN;
-  const reach = bearing ? r + 22 : r + 4;
+  const radius = compassRadius(width, height);
+  const [centerX, centerY] = compassCenter(area, radius, bearing);
+  const left = area.left + MARGIN;
+  const reach = bearing ? radius + 22 : radius + 4;
   return [
-    [cx - reach, cy - r - 22, cx + reach, cy + reach],
-    [x - 6, area.y1 - MARGIN - 34, x + (area.x1 - area.x0) * 0.24, area.y1 - MARGIN + 8],
+    [centerX - reach, centerY - radius - 22, centerX + reach, centerY + reach],
+    [left - 6, area.bottom - MARGIN - 34, left + (area.right - area.left) * 0.24, area.bottom - MARGIN + 8],
   ];
 }
 
 export function drawCompass(
-  ctx: CanvasRenderingContext2D,
-  rc: RoughCanvas,
+  context: CanvasRenderingContext2D,
+  roughCanvas: RoughCanvas,
   width: number,
   height: number,
   area: Rect,
@@ -49,84 +49,84 @@ export function drawCompass(
   bearing: number,
   family: string,
 ): void {
-  const r = compassRadius(width, height);
-  const [x, y] = compassCenter(area, r, bearing);
+  const radius = compassRadius(width, height);
+  const [centerX, centerY] = compassCenter(area, radius, bearing);
   const turn = (-bearing * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-  const at = (dx: number, dy: number): [number, number] => [x + dx * cos - dy * sin, y + dx * sin + dy * cos];
+  const [cosine, sine] = [Math.cos(turn), Math.sin(turn)];
+  const at = (offsetX: number, offsetY: number): [number, number] => [centerX + offsetX * cosine - offsetY * sine, centerY + offsetX * sine + offsetY * cosine];
   const line = { ...wobble, stroke: colors.ink, strokeWidth: 1.4 };
-  rc.circle(x, y, r * 2, { ...line, seed: 21, fill: colors.paper, fillStyle: 'solid' });
-  rc.circle(x, y, r * 1.55, { ...line, seed: 22, strokeWidth: 0.8 });
+  roughCanvas.circle(centerX, centerY, radius * 2, { ...line, seed: 21, fill: colors.paper, fillStyle: 'solid' });
+  roughCanvas.circle(centerX, centerY, radius * 1.55, { ...line, seed: 22, strokeWidth: 0.8 });
 
   for (const angle of [0, 90, 180, 270]) {
-    const a = (angle * Math.PI) / 180;
-    const [sx, sy] = [Math.sin(a), -Math.cos(a)];
-    rc.line(...at(sx * r * 0.78, sy * r * 0.78), ...at(sx * r, sy * r), { ...line, seed: 23 + angle });
+    const radians = (angle * Math.PI) / 180;
+    const [directionX, directionY] = [Math.sin(radians), -Math.cos(radians)];
+    roughCanvas.line(...at(directionX * radius * 0.78, directionY * radius * 0.78), ...at(directionX * radius, directionY * radius), { ...line, seed: 23 + angle });
   }
 
-  const tip = r * 0.82;
-  const side = r * 0.24;
+  const tip = radius * 0.82;
+  const side = radius * 0.24;
   const solid = { ...line, fill: colors.ink, fillStyle: 'solid' };
-  rc.polygon([at(0, -tip), at(-side, 0), at(0, 0)], { ...solid, seed: 31 });
-  rc.polygon([at(0, -tip), at(side, 0), at(0, 0)], { ...line, seed: 32 });
-  rc.polygon([at(0, tip), at(side, 0), at(0, 0)], { ...solid, seed: 33 });
-  rc.polygon([at(0, tip), at(-side, 0), at(0, 0)], { ...line, seed: 34 });
+  roughCanvas.polygon([at(0, -tip), at(-side, 0), at(0, 0)], { ...solid, seed: 31 });
+  roughCanvas.polygon([at(0, -tip), at(side, 0), at(0, 0)], { ...line, seed: 32 });
+  roughCanvas.polygon([at(0, tip), at(side, 0), at(0, 0)], { ...solid, seed: 33 });
+  roughCanvas.polygon([at(0, tip), at(-side, 0), at(0, 0)], { ...line, seed: 34 });
 
-  ctx.save();
-  ctx.font = `700 ${Math.round(r * 0.6 + 6)}px "${family}", "Gaegu", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = colors.paper;
-  ctx.fillStyle = colors.ink;
-  const [nx, ny] = at(0, -r - Math.round(r * 0.3 + 3) - 3);
-  ctx.strokeText('N', nx, ny);
-  ctx.fillText('N', nx, ny);
-  ctx.restore();
+  context.save();
+  context.font = `700 ${Math.round(radius * 0.6 + 6)}px "${family}", "Gaegu", sans-serif`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.lineJoin = 'round';
+  context.lineWidth = 3;
+  context.strokeStyle = colors.paper;
+  context.fillStyle = colors.ink;
+  const [northX, northY] = at(0, -radius - Math.round(radius * 0.3 + 3) - 3);
+  context.strokeText('N', northX, northY);
+  context.fillText('N', northX, northY);
+  context.restore();
 }
 
 export function drawScaleBar(
-  ctx: CanvasRenderingContext2D,
-  rc: RoughCanvas,
+  context: CanvasRenderingContext2D,
+  roughCanvas: RoughCanvas,
   area: Rect,
   zoom: number,
-  lat: number,
+  latitude: number,
   colors: Colors,
   wobble: Options,
   family: string,
 ): void {
-  const { px, label } = scaleLength(zoom, lat, (area.x1 - area.x0) * 0.22);
-  const x = area.x0 + MARGIN;
-  const y = area.y1 - MARGIN - 8;
-  const h = 7;
+  const { pixels, label } = scaleLength(zoom, latitude, (area.right - area.left) * 0.22);
+  const left = area.left + MARGIN;
+  const top = area.bottom - MARGIN - 8;
+  const barHeight = 7;
   const parts = 4;
-  const piece = px / parts;
+  const piece = pixels / parts;
   const line = { ...wobble, roughness: Number(wobble.roughness ?? 1) * 0.6, stroke: colors.ink, strokeWidth: 1.2 };
 
-  for (let i = 0; i < parts; i++) {
-    rc.rectangle(x + i * piece, y, piece, h, {
+  for (let pieceIndex = 0; pieceIndex < parts; pieceIndex++) {
+    roughCanvas.rectangle(left + pieceIndex * piece, top, piece, barHeight, {
       ...line,
-      seed: 41 + i,
-      fill: i % 2 ? colors.paper : colors.ink,
+      seed: 41 + pieceIndex,
+      fill: pieceIndex % 2 ? colors.paper : colors.ink,
       fillStyle: 'solid',
     });
   }
 
-  ctx.save();
-  ctx.font = `400 15px "${family}", "Gaegu", sans-serif`;
-  ctx.textBaseline = 'bottom';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = colors.paper;
-  ctx.fillStyle = colors.ink;
+  context.save();
+  context.font = `400 15px "${family}", "Gaegu", sans-serif`;
+  context.textBaseline = 'bottom';
+  context.lineJoin = 'round';
+  context.lineWidth = 3;
+  context.strokeStyle = colors.paper;
+  context.fillStyle = colors.ink;
   for (const [text, at, align] of [
-    ['0', x, 'center'],
-    [label, x + px, 'center'],
+    ['0', left, 'center'],
+    [label, left + pixels, 'center'],
   ] as const) {
-    ctx.textAlign = align;
-    ctx.strokeText(text, at, y - 3);
-    ctx.fillText(text, at, y - 3);
+    context.textAlign = align;
+    context.strokeText(text, at, top - 3);
+    context.fillText(text, at, top - 3);
   }
-  ctx.restore();
+  context.restore();
 }

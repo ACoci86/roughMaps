@@ -26,8 +26,8 @@ export function dropdown(
   search?: DropdownSearch,
   footer?: HTMLElement,
 ): { element: HTMLElement; refresh: () => void; close: () => void } {
-  const wrap = document.createElement('div');
-  wrap.className = 'dropdown';
+  const wrapper = document.createElement('div');
+  wrapper.className = 'dropdown';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'dropdown-button';
@@ -38,9 +38,9 @@ export function dropdown(
   list.className = 'dropdown-list';
   list.setAttribute('role', 'listbox');
   list.hidden = true;
-  if (select.parentNode) select.replaceWith(wrap);
+  if (select.parentNode) select.replaceWith(wrapper);
   select.hidden = true;
-  wrap.append(select, button, list);
+  wrapper.append(select, button, list);
 
   let query = '';
   let found: Choice[] = [];
@@ -161,7 +161,7 @@ export function dropdown(
   }
 
   function outside(event: PointerEvent): void {
-    if (!wrap.contains(event.target as Node)) close();
+    if (!wrapper.contains(event.target as Node)) close();
   }
 
   function open(): void {
@@ -203,12 +203,12 @@ export function dropdown(
     const slider = (event.target as HTMLElement).matches('input[type="range"]');
     if (slider && event.key !== 'Escape' && event.key !== 'Tab') return;
     const options = [...list.querySelectorAll<HTMLButtonElement>('button')];
-    const at = options.indexOf(document.activeElement as HTMLButtonElement);
+    const focused = options.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
-      if (at < 0 && step < 0) options[options.length - 1]?.focus();
-      else options[(at + step + options.length) % options.length]?.focus();
+      if (focused < 0 && step < 0) options[options.length - 1]?.focus();
+      else options[(focused + step + options.length) % options.length]?.focus();
     } else if (event.key === 'Enter' && event.target === input) {
       event.preventDefault();
       options[0]?.click();
@@ -217,20 +217,20 @@ export function dropdown(
       close();
       button.focus();
     } else if (event.key === 'Tab') {
-      const inside = footer ? [...footer.querySelectorAll<HTMLElement>('button, input')] : [];
-      const at = inside.indexOf(document.activeElement as HTMLElement);
-      if (inside.length && !event.shiftKey && at < 0) {
+      const footerControls = footer ? [...footer.querySelectorAll<HTMLElement>('button, input')] : [];
+      const footerFocused = footerControls.indexOf(document.activeElement as HTMLElement);
+      if (footerControls.length && !event.shiftKey && footerFocused < 0) {
         event.preventDefault();
-        inside[0].focus();
-      } else if (inside.length && event.shiftKey && at === 0) {
+        footerControls[0].focus();
+      } else if (footerControls.length && event.shiftKey && footerFocused === 0) {
         event.preventDefault();
         (list.querySelector<HTMLButtonElement>('[aria-selected="true"]') ?? list.querySelector<HTMLButtonElement>('[role="option"]'))?.focus();
-      } else if (!inside.length || (event.shiftKey ? at < 0 : at === inside.length - 1)) {
+      } else if (!footerControls.length || (event.shiftKey ? footerFocused < 0 : footerFocused === footerControls.length - 1)) {
         close();
       }
     }
   });
 
   refresh();
-  return { element: wrap, refresh, close };
+  return { element: wrapper, refresh, close };
 }

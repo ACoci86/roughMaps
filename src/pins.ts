@@ -26,115 +26,115 @@ const SIZE = 11;
 const NOTE_SIZE = 18;
 const GAP = 6;
 
-function font(note: string, center: [number, number], chosen: string, k: number): string {
-  return textFont(NOTE_SIZE * k, true, chosenFamily(note, center, chosen));
+function font(note: string, center: [number, number], chosen: string, scale: number): string {
+  return textFont(NOTE_SIZE * scale, true, chosenFamily(note, center, chosen));
 }
 
-function middle(pin: PlacedPin, k: number): number {
-  const y = pin.point[1];
-  if (pin.icon === 'pin') return y - RISE * k;
-  if (pin.icon === 'cross') return y;
-  return y - SIZE * k;
+function headMiddle(pin: PlacedPin, scale: number): number {
+  const tipY = pin.point[1];
+  if (pin.icon === 'pin') return tipY - RISE * scale;
+  if (pin.icon === 'cross') return tipY;
+  return tipY - SIZE * scale;
 }
 
-export async function loadPinFonts(pins: PlacedPin[], center: [number, number], chosen: string, k: number): Promise<void> {
+export async function loadPinFonts(pins: PlacedPin[], center: [number, number], chosen: string, scale: number): Promise<void> {
   await Promise.all(
     pins
-      .filter((p) => p.note)
-      .map((p) => document.fonts.load(font(p.note, center, chosen, k), p.note).catch(() => [])),
+      .filter((pin) => pin.note)
+      .map((pin) => document.fonts.load(font(pin.note, center, chosen, scale), pin.note).catch(() => [])),
   );
 }
 
-function noteSide(ctx: CanvasRenderingContext2D, pin: PlacedPin, center: [number, number], width: number, chosen: string, k: number) {
-  ctx.font = font(pin.note, center, chosen, k);
-  const w = ctx.measureText(pin.note).width;
-  const [x] = pin.point;
-  const right = x + (SIZE + GAP) * k + w < width - 8;
-  return { w, right };
+function noteSide(context: CanvasRenderingContext2D, pin: PlacedPin, center: [number, number], width: number, chosen: string, scale: number) {
+  context.font = font(pin.note, center, chosen, scale);
+  const noteWidth = context.measureText(pin.note).width;
+  const [tipX] = pin.point;
+  const right = tipX + (SIZE + GAP) * scale + noteWidth < width - 8;
+  return { noteWidth, right };
 }
 
 export function pinBoxes(
-  ctx: CanvasRenderingContext2D,
+  context: CanvasRenderingContext2D,
   pins: PlacedPin[],
   center: [number, number],
   width: number,
   chosen: string,
-  k: number,
+  scale: number,
 ): Box[] {
   return pins.flatMap((pin) => {
-    const [x, y] = pin.point;
-    const cy = middle(pin, k);
-    const s = SIZE * k;
-    const boxes: Box[] = [[x - s - 3, cy - s - 3, x + s + 3, Math.max(y, cy + s) + 3]];
+    const [tipX, tipY] = pin.point;
+    const headY = headMiddle(pin, scale);
+    const size = SIZE * scale;
+    const boxes: Box[] = [[tipX - size - 3, headY - size - 3, tipX + size + 3, Math.max(tipY, headY + size) + 3]];
     if (pin.note) {
-      const { w, right } = noteSide(ctx, pin, center, width, chosen, k);
-      const x0 = right ? x + s + GAP * k : x - s - GAP * k - w;
-      boxes.push([x0 - 2, cy - NOTE_SIZE * k * 0.6, x0 + w + 2, cy + NOTE_SIZE * k * 0.6]);
+      const { noteWidth, right } = noteSide(context, pin, center, width, chosen, scale);
+      const noteLeft = right ? tipX + size + GAP * scale : tipX - size - GAP * scale - noteWidth;
+      boxes.push([noteLeft - 2, headY - NOTE_SIZE * scale * 0.6, noteLeft + noteWidth + 2, headY + NOTE_SIZE * scale * 0.6]);
     }
     return boxes;
   });
 }
 
-function star(x: number, c: number, s: number): [number, number][] {
-  return Array.from({ length: 10 }, (_, i) => {
-    const r = i % 2 ? s * 0.5 : s * 1.15;
-    const a = (i * Math.PI) / 5 - Math.PI / 2;
-    return [x + Math.cos(a) * r, c + (s / SIZE) + Math.sin(a) * r];
+function star(tipX: number, headY: number, size: number): [number, number][] {
+  return Array.from({ length: 10 }, (_, corner) => {
+    const radius = corner % 2 ? size * 0.5 : size * 1.15;
+    const angle = (corner * Math.PI) / 5 - Math.PI / 2;
+    return [tipX + Math.cos(angle) * radius, headY + (size / SIZE) + Math.sin(angle) * radius];
   });
 }
 
-function drawIcon(rc: RoughCanvas, pin: PlacedPin, seed: number, colors: Colors, wobble: Options, k = 1): void {
-  const [x, y] = pin.point;
-  const c = middle(pin, k);
-  const s = SIZE * k;
-  const head = HEAD * k;
+function drawIcon(roughCanvas: RoughCanvas, pin: PlacedPin, seed: number, colors: Colors, wobble: Options, scale = 1): void {
+  const [tipX, tipY] = pin.point;
+  const headY = headMiddle(pin, scale);
+  const size = SIZE * scale;
+  const head = HEAD * scale;
   const fill = pin.color || colors.ink;
-  const look = { ...wobble, stroke: colors.ink, strokeWidth: 1.5 * k, fill, fillStyle: 'solid' };
+  const look = { ...wobble, stroke: colors.ink, strokeWidth: 1.5 * scale, fill, fillStyle: 'solid' };
 
   if (pin.icon === 'cross') {
-    for (const [dx, i] of [[1, 0], [-1, 1]] as const) {
-      const line = [x - s * 0.8 * dx, c - s * 0.8, x + s * 0.8 * dx, c + s * 0.8] as const;
-      rc.line(...line, { ...wobble, seed: seed + i, stroke: colors.ink, strokeWidth: 7 * k, disableMultiStroke: true });
-      rc.line(...line, { ...wobble, seed: seed + i, stroke: fill, strokeWidth: 4 * k, disableMultiStroke: true });
+    for (const [slant, seedOffset] of [[1, 0], [-1, 1]] as const) {
+      const line = [tipX - size * 0.8 * slant, headY - size * 0.8, tipX + size * 0.8 * slant, headY + size * 0.8] as const;
+      roughCanvas.line(...line, { ...wobble, seed: seed + seedOffset, stroke: colors.ink, strokeWidth: 7 * scale, disableMultiStroke: true });
+      roughCanvas.line(...line, { ...wobble, seed: seed + seedOffset, stroke: fill, strokeWidth: 4 * scale, disableMultiStroke: true });
     }
     return;
   }
 
-  if (pin.icon !== 'heart') rc.ellipse(x, y, 12 * k, 3.5 * k, { ...wobble, seed, stroke: colors.ink, strokeWidth: k });
+  if (pin.icon !== 'heart') roughCanvas.ellipse(tipX, tipY, 12 * scale, 3.5 * scale, { ...wobble, seed, stroke: colors.ink, strokeWidth: scale });
 
   if (pin.icon === 'pin') {
     const shape =
-      `M${x} ${y} C${x - 3 * k} ${y - 8 * k} ${x - head} ${c + head * 0.9} ${x - head} ${c} ` +
-      `A${head} ${head} 0 1 1 ${x + head} ${c} C${x + head} ${c + head * 0.9} ${x + 3 * k} ${y - 8 * k} ${x} ${y} Z`;
-    rc.path(shape, { ...look, seed: seed + 1 });
-    rc.circle(x, c, head * 0.8, { ...look, seed: seed + 2, strokeWidth: k, fill: colors.paper });
+      `M${tipX} ${tipY} C${tipX - 3 * scale} ${tipY - 8 * scale} ${tipX - head} ${headY + head * 0.9} ${tipX - head} ${headY} ` +
+      `A${head} ${head} 0 1 1 ${tipX + head} ${headY} C${tipX + head} ${headY + head * 0.9} ${tipX + 3 * scale} ${tipY - 8 * scale} ${tipX} ${tipY} Z`;
+    roughCanvas.path(shape, { ...look, seed: seed + 1 });
+    roughCanvas.circle(tipX, headY, head * 0.8, { ...look, seed: seed + 2, strokeWidth: scale, fill: colors.paper });
   } else if (pin.icon === 'heart') {
     const shape =
-      `M${x} ${c + s} C${x - s * 1.5} ${c + s * 0.05} ${x - s * 1.15} ${c - s * 1.15} ${x} ${c - s * 0.4} ` +
-      `C${x + s * 1.15} ${c - s * 1.15} ${x + s * 1.5} ${c + s * 0.05} ${x} ${c + s} Z`;
-    rc.path(shape, { ...look, seed: seed + 1 });
+      `M${tipX} ${headY + size} C${tipX - size * 1.5} ${headY + size * 0.05} ${tipX - size * 1.15} ${headY - size * 1.15} ${tipX} ${headY - size * 0.4} ` +
+      `C${tipX + size * 1.15} ${headY - size * 1.15} ${tipX + size * 1.5} ${headY + size * 0.05} ${tipX} ${headY + size} Z`;
+    roughCanvas.path(shape, { ...look, seed: seed + 1 });
   } else if (pin.icon === 'star') {
-    rc.polygon(star(x, c, s), { ...look, seed: seed + 1 });
+    roughCanvas.polygon(star(tipX, headY, size), { ...look, seed: seed + 1 });
   } else {
-    rc.polygon(
+    roughCanvas.polygon(
       [
-        [x - s * 0.85, c + s],
-        [x - s * 0.85, c - s * 0.05],
-        [x - s * 1.1, c - s * 0.05],
-        [x, c - s],
-        [x + s * 1.1, c - s * 0.05],
-        [x + s * 0.85, c - s * 0.05],
-        [x + s * 0.85, c + s],
+        [tipX - size * 0.85, headY + size],
+        [tipX - size * 0.85, headY - size * 0.05],
+        [tipX - size * 1.1, headY - size * 0.05],
+        [tipX, headY - size],
+        [tipX + size * 1.1, headY - size * 0.05],
+        [tipX + size * 0.85, headY - size * 0.05],
+        [tipX + size * 0.85, headY + size],
       ],
       { ...look, seed: seed + 1 },
     );
-    rc.rectangle(x - s * 0.25, c + s * 0.3, s * 0.5, s * 0.7, { ...look, seed: seed + 2, strokeWidth: k, fill: colors.paper });
+    roughCanvas.rectangle(tipX - size * 0.25, headY + size * 0.3, size * 0.5, size * 0.7, { ...look, seed: seed + 2, strokeWidth: scale, fill: colors.paper });
   }
 }
 
 export function drawPin(
-  ctx: CanvasRenderingContext2D,
-  rc: RoughCanvas,
+  context: CanvasRenderingContext2D,
+  roughCanvas: RoughCanvas,
   pin: PlacedPin,
   index: number,
   center: [number, number],
@@ -142,33 +142,33 @@ export function drawPin(
   colors: Colors,
   wobble: Options,
   chosen: string,
-  k: number,
+  scale: number,
 ): void {
-  drawIcon(rc, pin, 101 + index * 3, colors, wobble, k);
+  drawIcon(roughCanvas, pin, 101 + index * 3, colors, wobble, scale);
   if (!pin.note) return;
-  const [x] = pin.point;
-  const { right } = noteSide(ctx, pin, center, width, chosen, k);
-  ctx.save();
-  ctx.font = font(pin.note, center, chosen, k);
-  ctx.textAlign = right ? 'left' : 'right';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 4 * k;
-  ctx.strokeStyle = colors.paper;
-  ctx.fillStyle = colors.ink;
-  const tx = right ? x + (SIZE + GAP) * k : x - (SIZE + GAP) * k;
-  const ty = middle(pin, k);
-  ctx.strokeText(pin.note, tx, ty);
-  ctx.fillText(pin.note, tx, ty);
-  ctx.restore();
+  const [tipX] = pin.point;
+  const { right } = noteSide(context, pin, center, width, chosen, scale);
+  context.save();
+  context.font = font(pin.note, center, chosen, scale);
+  context.textAlign = right ? 'left' : 'right';
+  context.textBaseline = 'middle';
+  context.lineJoin = 'round';
+  context.lineWidth = 4 * scale;
+  context.strokeStyle = colors.paper;
+  context.fillStyle = colors.ink;
+  const textX = right ? tipX + (SIZE + GAP) * scale : tipX - (SIZE + GAP) * scale;
+  const textY = headMiddle(pin, scale);
+  context.strokeText(pin.note, textX, textY);
+  context.fillText(pin.note, textX, textY);
+  context.restore();
 }
 
-export function pinAt(pins: PlacedPin[], [px, py]: Point, k: number): number {
-  const s = SIZE * k;
-  for (let i = pins.length - 1; i >= 0; i--) {
-    const [x, y] = pins[i].point;
-    const cy = middle(pins[i], k);
-    if (Math.abs(px - x) <= s + 4 && py >= cy - s - 4 && py <= Math.max(y, cy + s) + 4) return i;
+export function pinAt(pins: PlacedPin[], [pointX, pointY]: Point, scale: number): number {
+  const size = SIZE * scale;
+  for (let index = pins.length - 1; index >= 0; index--) {
+    const [tipX, tipY] = pins[index].point;
+    const headY = headMiddle(pins[index], scale);
+    if (Math.abs(pointX - tipX) <= size + 4 && pointY >= headY - size - 4 && pointY <= Math.max(tipY, headY + size) + 4) return index;
   }
   return -1;
 }
@@ -190,14 +190,14 @@ export function pinIconSvg(icon: PinIcon, color: string): SVGSVGElement {
   const keep = (node: SVGGElement) => {
     svg.append(node);
   };
-  const rc = {
-    line: (...a: Parameters<typeof draw.line>) => keep(draw.line(...a)),
-    ellipse: (...a: Parameters<typeof draw.ellipse>) => keep(draw.ellipse(...a)),
-    circle: (...a: Parameters<typeof draw.circle>) => keep(draw.circle(...a)),
-    path: (...a: Parameters<typeof draw.path>) => keep(draw.path(...a)),
-    polygon: (...a: Parameters<typeof draw.polygon>) => keep(draw.polygon(...a)),
-    rectangle: (...a: Parameters<typeof draw.rectangle>) => keep(draw.rectangle(...a)),
+  const roughCanvas = {
+    line: (...inputs: Parameters<typeof draw.line>) => keep(draw.line(...inputs)),
+    ellipse: (...inputs: Parameters<typeof draw.ellipse>) => keep(draw.ellipse(...inputs)),
+    circle: (...inputs: Parameters<typeof draw.circle>) => keep(draw.circle(...inputs)),
+    path: (...inputs: Parameters<typeof draw.path>) => keep(draw.path(...inputs)),
+    polygon: (...inputs: Parameters<typeof draw.polygon>) => keep(draw.polygon(...inputs)),
+    rectangle: (...inputs: Parameters<typeof draw.rectangle>) => keep(draw.rectangle(...inputs)),
   } as unknown as RoughCanvas;
-  drawIcon(rc, { point: [0, 0], note: '', color, icon }, 7, { paper: '#ffffff', ink: '#1c1b19' }, { roughness: 0.9, bowing: 0.8 });
+  drawIcon(roughCanvas, { point: [0, 0], note: '', color, icon }, 7, { paper: '#ffffff', ink: '#1c1b19' }, { roughness: 0.9, bowing: 0.8 });
   return svg;
 }

@@ -4,17 +4,17 @@ import { pickPreset, type Preset } from '../presets';
 import type { Pin } from '../pins';
 import type { Route } from '../routes';
 
-export function $<T extends Element = HTMLElement>(selector: string): T {
-  return document.querySelector<T>(selector)!;
+export function find<ElementType extends Element = HTMLElement>(selector: string): ElementType {
+  return document.querySelector<ElementType>(selector)!;
 }
 
-export const pickerBox = $<HTMLDivElement>('#picker');
-export const paper = $<HTMLDivElement>('#paper');
-export const frame = $<HTMLDivElement>('#frame');
-export const loading = $<HTMLDivElement>('#loading');
-export const titleInput = $<HTMLInputElement>('#title');
-export const exportStatus = $<HTMLParagraphElement>('#export-status');
-export const zoomLevel = $<HTMLSpanElement>('#zoom-level');
+export const pickerBox = find<HTMLDivElement>('#picker');
+export const paper = find<HTMLDivElement>('#paper');
+export const frame = find<HTMLDivElement>('#frame');
+export const loading = find<HTMLDivElement>('#loading');
+export const titleInput = find<HTMLInputElement>('#title');
+export const exportStatus = find<HTMLParagraphElement>('#export-status');
+export const zoomLevel = find<HTMLSpanElement>('#zoom-level');
 
 export const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 export const narrow = window.matchMedia('(max-width: 900px) and (orientation: portrait)');

@@ -8,10 +8,10 @@ maplibregl.setWorkerUrl(workerUrl);
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const START_CENTER: [number, number] = [-6.2603, 53.3498];
 const START_ZOOM = 15;
-export const MIN_ZOOM = 9;
-export const MAX_ZOOM = 18;
-export const COUNTRY_MIN_ZOOM = 2;
-export const COUNTRY_MAX_ZOOM = 10;
+export const MINIMUM_ZOOM = 9;
+export const MAXIMUM_ZOOM = 18;
+export const COUNTRY_MINIMUM_ZOOM = 2;
+export const COUNTRY_MAXIMUM_ZOOM = 10;
 
 function startMap(container: HTMLElement): maplibregl.Map {
   try {
@@ -20,8 +20,8 @@ function startMap(container: HTMLElement): maplibregl.Map {
       style: STYLE_URL,
       center: START_CENTER,
       zoom: START_ZOOM,
-      minZoom: MIN_ZOOM,
-      maxZoom: MAX_ZOOM,
+      minZoom: MINIMUM_ZOOM,
+      maxZoom: MAXIMUM_ZOOM,
     });
   } catch (error) {
     showNoMap(error);

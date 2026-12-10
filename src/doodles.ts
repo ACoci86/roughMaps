@@ -11,27 +11,27 @@ type Box = [number, number, number, number];
 type BoxedRing = { ring: Ring; box: Box };
 
 const generator = rough.generator();
-const MAX_TREES = 900;
+const TREE_LIMIT = 900;
 
 function random(seed: number): () => number {
-  let t = seed >>> 0;
+  let state = seed >>> 0;
   return () => {
-    t = (t + 0x6d2b79f5) >>> 0;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    state = (state + 0x6d2b79f5) >>> 0;
+    let bits = Math.imul(state ^ (state >>> 15), 1 | state);
+    bits ^= bits + Math.imul(bits ^ (bits >>> 7), 61 | bits);
+    return ((bits ^ (bits >>> 14)) >>> 0) / 4294967296;
   };
 }
 
 function boxOf(ring: Ring): Box {
-  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [x, y] of ring) {
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [pointX, pointY] of ring) {
+    if (pointX < left) left = pointX;
+    if (pointX > right) right = pointX;
+    if (pointY < top) top = pointY;
+    if (pointY > bottom) bottom = pointY;
   }
-  return [minX, minY, maxX, maxY];
+  return [left, top, right, bottom];
 }
 
 function boxed(rings: Ring[]): BoxedRing[] {
@@ -39,10 +39,10 @@ function boxed(rings: Ring[]): BoxedRing[] {
 }
 
 function inside(point: Point, rings: BoxedRing[]): boolean {
-  const [x, y] = point;
+  const [pointX, pointY] = point;
   let hit = false;
   for (const { ring, box } of rings) {
-    if (x < box[0] || x > box[2] || y < box[1] || y > box[3]) continue;
+    if (pointX < box[0] || pointX > box[2] || pointY < box[1] || pointY > box[3]) continue;
     if (insideRing(point, ring)) hit = !hit;
   }
   return hit;
@@ -58,19 +58,19 @@ function gridSpots(
   [width, height]: [number, number],
   avoid: BoxedRing[][],
 ): Point[] {
-  const rand = random(seed);
+  const nextRandom = random(seed);
   const spots: Point[] = [];
   const reach = spacing * 0.35;
   for (const rings of areas) {
-    const minX = Math.max(0, Math.min(...rings.map((r) => r.box[0])));
-    const minY = Math.max(0, Math.min(...rings.map((r) => r.box[1])));
-    const maxX = Math.min(width, Math.max(...rings.map((r) => r.box[2])));
-    const maxY = Math.min(height, Math.max(...rings.map((r) => r.box[3])));
-    for (let row = 0, y = minY + step / 2; y < maxY; y += step * 0.87, row++) {
-      for (let x = minX + (row % 2 ? step / 2 : 0); x < maxX; x += step) {
-        const p: Point = [x + (rand() - 0.5) * step * 0.5, y + (rand() - 0.5) * step * 0.5];
-        const around: Point[] = [p, [p[0] - reach, p[1]], [p[0] + reach, p[1]], [p[0], p[1] - reach], [p[0], p[1] + reach]];
-        if (around.every((q) => inside(q, rings)) && !avoid.some((a) => inside(p, a))) spots.push(p);
+    const left = Math.max(0, Math.min(...rings.map((ring) => ring.box[0])));
+    const top = Math.max(0, Math.min(...rings.map((ring) => ring.box[1])));
+    const right = Math.min(width, Math.max(...rings.map((ring) => ring.box[2])));
+    const bottom = Math.min(height, Math.max(...rings.map((ring) => ring.box[3])));
+    for (let row = 0, rowY = top + step / 2; rowY < bottom; rowY += step * 0.87, row++) {
+      for (let columnX = left + (row % 2 ? step / 2 : 0); columnX < right; columnX += step) {
+        const spot: Point = [columnX + (nextRandom() - 0.5) * step * 0.5, rowY + (nextRandom() - 0.5) * step * 0.5];
+        const around: Point[] = [spot, [spot[0] - reach, spot[1]], [spot[0] + reach, spot[1]], [spot[0], spot[1] - reach], [spot[0], spot[1] + reach]];
+        if (around.every((point) => inside(point, rings)) && !avoid.some((area) => inside(spot, area))) spots.push(spot);
       }
     }
   }
@@ -81,12 +81,12 @@ export function treeSpots(
   layers: TreeLayer[],
   size: [number, number],
   avoidAreas: Ring[][] = [],
-  limit = MAX_TREES,
+  limit = TREE_LIMIT,
 ): Point[][] {
   const avoid = avoidAreas.map(boxed);
   const boxedLayers = layers.map((layer) => layer.areas.map(boxed));
   const layout = (scale: number) =>
-    layers.map((layer, i) => gridSpots(boxedLayers[i], layer.spacing, layer.spacing * scale, layer.seed, size, avoid));
+    layers.map((layer, layerIndex) => gridSpots(boxedLayers[layerIndex], layer.spacing, layer.spacing * scale, layer.seed, size, avoid));
   const count = (spots: Point[][]) => spots.reduce((sum, list) => sum + list.length, 0);
   let scale = 1;
   let spots = layout(scale);
@@ -97,11 +97,11 @@ export function treeSpots(
   return spots;
 }
 
-export function tree([x, y]: Point, size: number, seed: number, wobble: Options): Doodle[] {
+export function tree([centerX, centerY]: Point, size: number, seed: number, wobble: Options): Doodle[] {
   return [
-    { drawable: generator.line(x, y, x, y + size * 0.9, { ...wobble, seed, stroke: '#000' }), role: 'line' },
+    { drawable: generator.line(centerX, centerY, centerX, centerY + size * 0.9, { ...wobble, seed, stroke: '#000' }), role: 'line' },
     {
-      drawable: generator.circle(x, y, size, {
+      drawable: generator.circle(centerX, centerY, size, {
         ...wobble,
         seed,
         stroke: '#000',
@@ -114,73 +114,73 @@ export function tree([x, y]: Point, size: number, seed: number, wobble: Options)
   ];
 }
 
-type Draw = (x: number, y: number, o: Options) => Drawable[];
+type Draw = (centerX: number, centerY: number, options: Options) => Drawable[];
 
 const ICONS: Record<string, Draw> = {
-  cafe: (x, y, o) => [
-    generator.path(`M${x - 4} ${y - 2}L${x + 3} ${y - 2}L${x + 2} ${y + 4}L${x - 3} ${y + 4}Z`, o),
-    generator.arc(x + 3, y + 0.5, 4, 4, -Math.PI / 2, Math.PI / 2, false, o),
-    generator.line(x - 1.5, y - 6, x - 1, y - 3.5, o),
-    generator.line(x + 1, y - 6, x + 1.5, y - 3.5, o),
+  cafe: (centerX, centerY, options) => [
+    generator.path(`M${centerX - 4} ${centerY - 2}L${centerX + 3} ${centerY - 2}L${centerX + 2} ${centerY + 4}L${centerX - 3} ${centerY + 4}Z`, options),
+    generator.arc(centerX + 3, centerY + 0.5, 4, 4, -Math.PI / 2, Math.PI / 2, false, options),
+    generator.line(centerX - 1.5, centerY - 6, centerX - 1, centerY - 3.5, options),
+    generator.line(centerX + 1, centerY - 6, centerX + 1.5, centerY - 3.5, options),
   ],
-  restaurant: (x, y, o) => [
-    generator.line(x - 3, y - 5, x - 3, y + 5, o),
-    generator.line(x - 5, y - 5, x - 5, y - 1.5, o),
-    generator.line(x - 1, y - 5, x - 1, y - 1.5, o),
-    generator.line(x - 5, y - 1.5, x - 1, y - 1.5, o),
-    generator.path(`M${x + 3} ${y + 5}L${x + 3} ${y - 5}Q${x + 6} ${y - 2} ${x + 3} ${y}`, o),
+  restaurant: (centerX, centerY, options) => [
+    generator.line(centerX - 3, centerY - 5, centerX - 3, centerY + 5, options),
+    generator.line(centerX - 5, centerY - 5, centerX - 5, centerY - 1.5, options),
+    generator.line(centerX - 1, centerY - 5, centerX - 1, centerY - 1.5, options),
+    generator.line(centerX - 5, centerY - 1.5, centerX - 1, centerY - 1.5, options),
+    generator.path(`M${centerX + 3} ${centerY + 5}L${centerX + 3} ${centerY - 5}Q${centerX + 6} ${centerY - 2} ${centerX + 3} ${centerY}`, options),
   ],
-  bar: (x, y, o) => [
-    generator.path(`M${x - 4.5} ${y - 5}L${x + 4.5} ${y - 5}L${x} ${y}Z`, o),
-    generator.line(x, y, x, y + 4.5, o),
-    generator.line(x - 3, y + 5, x + 3, y + 5, o),
+  bar: (centerX, centerY, options) => [
+    generator.path(`M${centerX - 4.5} ${centerY - 5}L${centerX + 4.5} ${centerY - 5}L${centerX} ${centerY}Z`, options),
+    generator.line(centerX, centerY, centerX, centerY + 4.5, options),
+    generator.line(centerX - 3, centerY + 5, centerX + 3, centerY + 5, options),
   ],
-  worship: (x, y, o) => [
-    generator.path(`M${x - 4} ${y + 5}L${x - 4} ${y - 1}L${x} ${y - 5.5}L${x + 4} ${y - 1}L${x + 4} ${y + 5}Z`, o),
-    generator.line(x, y + 5, x, y + 1.5, o),
+  worship: (centerX, centerY, options) => [
+    generator.path(`M${centerX - 4} ${centerY + 5}L${centerX - 4} ${centerY - 1}L${centerX} ${centerY - 5.5}L${centerX + 4} ${centerY - 1}L${centerX + 4} ${centerY + 5}Z`, options),
+    generator.line(centerX, centerY + 5, centerX, centerY + 1.5, options),
   ],
-  museum: (x, y, o) => [
-    generator.path(`M${x - 5.5} ${y - 2}L${x} ${y - 6}L${x + 5.5} ${y - 2}Z`, o),
-    generator.line(x - 3.5, y - 1, x - 3.5, y + 4, o),
-    generator.line(x, y - 1, x, y + 4, o),
-    generator.line(x + 3.5, y - 1, x + 3.5, y + 4, o),
-    generator.line(x - 5.5, y + 5, x + 5.5, y + 5, o),
+  museum: (centerX, centerY, options) => [
+    generator.path(`M${centerX - 5.5} ${centerY - 2}L${centerX} ${centerY - 6}L${centerX + 5.5} ${centerY - 2}Z`, options),
+    generator.line(centerX - 3.5, centerY - 1, centerX - 3.5, centerY + 4, options),
+    generator.line(centerX, centerY - 1, centerX, centerY + 4, options),
+    generator.line(centerX + 3.5, centerY - 1, centerX + 3.5, centerY + 4, options),
+    generator.line(centerX - 5.5, centerY + 5, centerX + 5.5, centerY + 5, options),
   ],
-  hospital: (x, y, o) => [
+  hospital: (centerX, centerY, options) => [
     generator.path(
-      `M${x - 1.6} ${y - 5}L${x + 1.6} ${y - 5}L${x + 1.6} ${y - 1.6}L${x + 5} ${y - 1.6}L${x + 5} ${y + 1.6}` +
-        `L${x + 1.6} ${y + 1.6}L${x + 1.6} ${y + 5}L${x - 1.6} ${y + 5}L${x - 1.6} ${y + 1.6}L${x - 5} ${y + 1.6}` +
-        `L${x - 5} ${y - 1.6}L${x - 1.6} ${y - 1.6}Z`,
-      o,
+      `M${centerX - 1.6} ${centerY - 5}L${centerX + 1.6} ${centerY - 5}L${centerX + 1.6} ${centerY - 1.6}L${centerX + 5} ${centerY - 1.6}L${centerX + 5} ${centerY + 1.6}` +
+        `L${centerX + 1.6} ${centerY + 1.6}L${centerX + 1.6} ${centerY + 5}L${centerX - 1.6} ${centerY + 5}L${centerX - 1.6} ${centerY + 1.6}L${centerX - 5} ${centerY + 1.6}` +
+        `L${centerX - 5} ${centerY - 1.6}L${centerX - 1.6} ${centerY - 1.6}Z`,
+      options,
     ),
   ],
-  school: (x, y, o) => [
-    generator.path(`M${x} ${y - 3}L${x - 5} ${y - 4.5}L${x - 5} ${y + 3.5}L${x} ${y + 5}L${x + 5} ${y + 3.5}L${x + 5} ${y - 4.5}Z`, o),
-    generator.line(x, y - 3, x, y + 5, o),
+  school: (centerX, centerY, options) => [
+    generator.path(`M${centerX} ${centerY - 3}L${centerX - 5} ${centerY - 4.5}L${centerX - 5} ${centerY + 3.5}L${centerX} ${centerY + 5}L${centerX + 5} ${centerY + 3.5}L${centerX + 5} ${centerY - 4.5}Z`, options),
+    generator.line(centerX, centerY - 3, centerX, centerY + 5, options),
   ],
-  tent: (x, y, o) => [
-    generator.path(`M${x - 6} ${y + 4.5}L${x} ${y - 5.5}L${x + 6} ${y + 4.5}Z`, o),
-    generator.path(`M${x} ${y - 5.5}L${x - 1.5} ${y + 4.5}M${x - 1.5} ${y + 4.5}L${x + 1.8} ${y + 0.5}L${x + 2.2} ${y + 4.5}`, o),
+  tent: (centerX, centerY, options) => [
+    generator.path(`M${centerX - 6} ${centerY + 4.5}L${centerX} ${centerY - 5.5}L${centerX + 6} ${centerY + 4.5}Z`, options),
+    generator.path(`M${centerX} ${centerY - 5.5}L${centerX - 1.5} ${centerY + 4.5}M${centerX - 1.5} ${centerY + 4.5}L${centerX + 1.8} ${centerY + 0.5}L${centerX + 2.2} ${centerY + 4.5}`, options),
   ],
-  hut: (x, y, o) => [
-    generator.path(`M${x - 6} ${y - 0.5}L${x} ${y - 6}L${x + 6} ${y - 0.5}`, o),
-    generator.path(`M${x - 4.5} ${y - 1.5}L${x - 4.5} ${y + 5}L${x + 4.5} ${y + 5}L${x + 4.5} ${y - 1.5}`, o),
-    generator.path(`M${x - 1.5} ${y + 5}L${x - 1.5} ${y + 1}L${x + 1.5} ${y + 1}L${x + 1.5} ${y + 5}`, o),
+  hut: (centerX, centerY, options) => [
+    generator.path(`M${centerX - 6} ${centerY - 0.5}L${centerX} ${centerY - 6}L${centerX + 6} ${centerY - 0.5}`, options),
+    generator.path(`M${centerX - 4.5} ${centerY - 1.5}L${centerX - 4.5} ${centerY + 5}L${centerX + 4.5} ${centerY + 5}L${centerX + 4.5} ${centerY - 1.5}`, options),
+    generator.path(`M${centerX - 1.5} ${centerY + 5}L${centerX - 1.5} ${centerY + 1}L${centerX + 1.5} ${centerY + 1}L${centerX + 1.5} ${centerY + 5}`, options),
   ],
-  star: (x, y, o) => {
+  star: (centerX, centerY, options) => {
     const points: Point[] = [];
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? 2.4 : 5.8;
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      points.push([x + r * Math.cos(a), y + r * Math.sin(a)]);
+    for (let corner = 0; corner < 10; corner++) {
+      const radius = corner % 2 ? 2.4 : 5.8;
+      const angle = -Math.PI / 2 + (corner * Math.PI) / 5;
+      points.push([centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle)]);
     }
-    return [generator.polygon(points, o)];
+    return [generator.polygon(points, options)];
   },
 };
 
 export const ICON_RADIUS = 10;
 
-export function icon(name: string, [x, y]: Point, seed: number, wobble: Options): Doodle[] {
+export function icon(name: string, [centerX, centerY]: Point, seed: number, wobble: Options): Doodle[] {
   const line: Options = {
     ...wobble,
     roughness: (wobble.roughness ?? 1) * 0.5,
@@ -188,7 +188,7 @@ export function icon(name: string, [x, y]: Point, seed: number, wobble: Options)
     stroke: '#000',
     disableMultiStroke: true,
   };
-  const badge = generator.circle(x, y, ICON_RADIUS * 2, {
+  const badge = generator.circle(centerX, centerY, ICON_RADIUS * 2, {
     ...wobble,
     roughness: (wobble.roughness ?? 1) * 0.6,
     seed,
@@ -197,6 +197,6 @@ export function icon(name: string, [x, y]: Point, seed: number, wobble: Options)
     fillStyle: 'solid',
     disableMultiStroke: true,
   });
-  const marks = (ICONS[name] ?? ICONS.star)(x, y, line);
+  const marks = (ICONS[name] ?? ICONS.star)(centerX, centerY, line);
   return [{ drawable: badge, role: 'badge' }, ...marks.map((drawable) => ({ drawable, role: 'line' as Role }))];
 }

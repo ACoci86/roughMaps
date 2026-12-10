@@ -126,19 +126,19 @@ export const PRESETS: Preset[] = [
   { place: 'Annapurna', center: [83.9, 28.55], zoom: 10.2, style: 'atlas', roughness: 1, settings: { terrain: 'contours', titleFont: 'Arima' }, phone: { center: [83.9, 28.55], zoom: 9.6 } },
 ];
 
-const LAST = 'roughmaps:last-preset';
+const LAST_PRESET = 'roughmaps:last-preset';
 
 export function pickPreset(): Preset {
   let last = -1;
   try {
-    last = Number(localStorage.getItem(LAST) ?? -1);
+    last = Number(localStorage.getItem(LAST_PRESET) ?? -1);
   } catch {
     last = -1;
   }
   let index = Math.floor(Math.random() * PRESETS.length);
   if (index === last) index = (index + 1 + Math.floor(Math.random() * (PRESETS.length - 1))) % PRESETS.length;
   try {
-    localStorage.setItem(LAST, String(index));
+    localStorage.setItem(LAST_PRESET, String(index));
   } catch {
     return PRESETS[index];
   }

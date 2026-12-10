@@ -4,8 +4,8 @@ import type { AreaPaint, StyleSpec } from './styles';
 import { patternFill } from './sketch';
 import { roughPath } from './roughpath';
 
-const W = 80;
-const H = 60;
+const WIDTH = 80;
+const HEIGHT = 60;
 const generator = rough.generator();
 const cache = new Map<string, string>();
 
@@ -30,8 +30,8 @@ function toSvg(drawable: Drawable, dash = ''): string {
   return generator
     .toPaths(drawable)
     .map(
-      (p) =>
-        `<path d="${p.d}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.strokeWidth}"${extra} stroke-linecap="round" stroke-linejoin="round"/>`,
+      (path) =>
+        `<path d="${path.d}" fill="${path.fill ?? 'none'}" stroke="${path.stroke}" stroke-width="${path.strokeWidth}"${extra} stroke-linecap="round" stroke-linejoin="round"/>`,
     )
     .join('');
 }
@@ -43,13 +43,13 @@ export function styleSwatch(style: StyleSpec): string {
 
   const ink = style.ink;
   const wobble: Options = { roughness: 0.9, bowing: 0.8 };
-  const parts: string[] = [`<rect width="${W}" height="${H}" fill="${style.paper}"/>`];
+  const parts: string[] = [`<rect width="${WIDTH}" height="${HEIGHT}" fill="${style.paper}"/>`];
   const outline = style.outline > 0;
 
-  const area = (d: string, paint: AreaPaint, seed: number, pattern = true) => {
+  const area = (path: string, paint: AreaPaint, seed: number, pattern = true) => {
     parts.push(
       toSvg(
-        generator.path(d, {
+        generator.path(path, {
           ...wobble,
           seed,
           stroke: outline ? ink : 'none',
@@ -64,7 +64,7 @@ export function styleSwatch(style: StyleSpec): string {
     const fill = patternFill(paint, null, 1);
     parts.push(
       toSvg(
-        generator.path(d, {
+        generator.path(path, {
           ...wobble,
           ...fill,
           hachureGap: (fill.hachureGap ?? 5) * 0.55,
@@ -80,16 +80,16 @@ export function styleSwatch(style: StyleSpec): string {
   area(RIVER, style.water, 3);
   area(PARK, style.park, 5);
 
-  BUILDINGS.forEach(([x, y, w, h], i) => {
-    const color = style.buildings[i % style.buildings.length];
+  BUILDINGS.forEach(([left, top, width, height], index) => {
+    const color = style.buildings[index % style.buildings.length];
     const paint: AreaPaint = { ...style.buildingPattern, color };
-    area(`M${x} ${y} h${w} v${h} h${-w} Z`, paint, 20 + i * 3, true);
+    area(`M${left} ${top} h${width} v${height} h${-width} Z`, paint, 20 + index * 3, true);
   });
 
-  const line = (d: string, stroke: string, strokeWidth: number, seed: number, dash = '') =>
+  const line = (path: string, stroke: string, strokeWidth: number, seed: number, dash = '') =>
     parts.push(
       toSvg(
-        generator.path(d, {
+        generator.path(path, {
           ...wobble,
           seed,
           stroke,
@@ -106,15 +106,15 @@ export function styleSwatch(style: StyleSpec): string {
     line(STREET, road.edge, 2.6 * (1 + 2 * road.edgeRatio), 41);
     line(ROAD, road.edge, 4.6 * (1 + 2 * road.edgeRatio), 43);
   }
-  const thin = road.scale ?? 1;
-  const dash = road.dash ? road.dash.map((n) => n * 0.5).join(' ') : '';
-  line(STREET, road.colors?.secondary ?? road.fill, 2.6 * thin, 45, dash);
-  line(ROAD, road.colors?.primary ?? road.fill, 4.6 * thin, 47, dash);
+  const scale = road.scale ?? 1;
+  const dash = road.dash ? road.dash.map((part) => part * 0.5).join(' ') : '';
+  line(STREET, road.colors?.secondary ?? road.fill, 2.6 * scale, 45, dash);
+  line(ROAD, road.colors?.primary ?? road.fill, 4.6 * scale, 47, dash);
   line(PATH, road.path, 0.9, 49, '2.4 1.8');
 
   parts.push(
     toSvg(
-      generator.rectangle(1.2, 1.2, W - 2.4, H - 2.4, {
+      generator.rectangle(1.2, 1.2, WIDTH - 2.4, HEIGHT - 2.4, {
         ...wobble,
         seed: 1,
         stroke: style.text ?? ink,
@@ -124,7 +124,7 @@ export function styleSwatch(style: StyleSpec): string {
     ),
   );
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">${parts.join('')}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${parts.join('')}</svg>`;
   cache.set(key, svg);
   return svg;
 }

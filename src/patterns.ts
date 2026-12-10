@@ -1,66 +1,66 @@
 import type { Op, OpSet, ResolvedOptions } from 'roughjs/bin/core';
 
-type Pt = [number, number];
+type Point = [number, number];
 type Box = [number, number, number, number];
-type Draw = (box: Box, gap: number, random: () => number, dot: number) => Pt[][];
+type Draw = (box: Box, gap: number, random: () => number, dot: number) => Point[][];
 type Layer = { turn: number; fixed?: boolean; whole?: boolean; draw: Draw };
 
 function span(from: number, to: number, step: number, shift = 0): number[] {
-  const list: number[] = [];
+  const values: number[] = [];
   const size = Math.max(step, 0.5);
-  if ((to - from) / size > 4000) return list;
-  for (let v = Math.floor((from - shift) / size) * size + shift; v <= to + size; v += size) list.push(v);
-  return list;
+  if ((to - from) / size > 4000) return values;
+  for (let value = Math.floor((from - shift) / size) * size + shift; value <= to + size; value += size) values.push(value);
+  return values;
 }
 
-function loop(x: number, y: number, r: number, sides: number): Pt[] {
-  const points: Pt[] = [];
-  for (let k = 0; k <= sides; k++) {
-    const a = (k / sides) * Math.PI * 2;
-    points.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
+function loop(centerX: number, centerY: number, radius: number, sides: number): Point[] {
+  const points: Point[] = [];
+  for (let side = 0; side <= sides; side++) {
+    const angle = (side / sides) * Math.PI * 2;
+    points.push([centerX + Math.cos(angle) * radius, centerY + Math.sin(angle) * radius]);
   }
   return points;
 }
 
-const stripes = (scale: number): Draw => ([x0, y0, x1, y1], gap) =>
-  span(y0, y1, gap * scale).map((y): Pt[] => [[x0, y], [x1, y]]);
+const stripes = (scale: number): Draw => ([left, top, right, bottom], gap) =>
+  span(top, bottom, gap * scale).map((lineY): Point[] => [[left, lineY], [right, lineY]]);
 
-const waves: Draw = ([x0, y0, x1, y1], gap) => {
+const waves: Draw = ([left, top, right, bottom], gap) => {
   const length = gap * 3;
   const height = gap * 0.35;
-  const xs = span(x0 - length, x1 + length, length / 8);
-  return span(y0 - gap, y1, gap * 1.4).map((y) => xs.map((x): Pt => [x, y + height * Math.sin((x / length) * Math.PI * 2)]));
+  const positions = span(left - length, right + length, length / 8);
+  return span(top - gap, bottom, gap * 1.4).map((lineY) => positions.map((pointX): Point => [pointX, lineY + height * Math.sin((pointX / length) * Math.PI * 2)]));
 };
 
-const herringbone: Draw = ([x0, y0, x1, y1], gap) => {
+const herringbone: Draw = ([left, top, right, bottom], gap) => {
   const width = gap * 1.5;
-  const list: Pt[][] = [];
-  for (const x of span(x0 - width, x1, width)) {
-    const lean = Math.round(x / width) % 2 === 0 ? 0.6 : -0.6;
-    for (const y of span(y0 - width, y1, gap)) list.push([[x, y], [x + width, y + lean * width]]);
+  const lines: Point[][] = [];
+  for (const columnX of span(left - width, right, width)) {
+    const lean = Math.round(columnX / width) % 2 === 0 ? 0.6 : -0.6;
+    for (const rowY of span(top - width, bottom, gap)) lines.push([[columnX, rowY], [columnX + width, rowY + lean * width]]);
   }
-  return list;
+  return lines;
 };
 
-const bricks: Draw = ([x0, y0, x1, y1], gap) => {
+const bricks: Draw = ([left, top, right, bottom], gap) => {
   const height = gap * 1.4;
   const length = height * 2;
-  const list: Pt[][] = [];
-  for (const y of span(y0 - height, y1, height)) {
-    list.push([[x0, y], [x1, y]]);
-    const shift = Math.round(y / height) % 2 === 0 ? 0 : length / 2;
-    for (const x of span(x0, x1, length, shift)) list.push([[x, y], [x, y + height]]);
+  const lines: Point[][] = [];
+  for (const rowY of span(top - height, bottom, height)) {
+    lines.push([[left, rowY], [right, rowY]]);
+    const shift = Math.round(rowY / height) % 2 === 0 ? 0 : length / 2;
+    for (const jointX of span(left, right, length, shift)) lines.push([[jointX, rowY], [jointX, rowY + height]]);
   }
-  return list;
+  return lines;
 };
 
-const stipple: Draw = ([x0, y0, x1, y1], gap, random, dot) => {
+const stipple: Draw = ([left, top, right, bottom], gap, random, dot) => {
   const size = gap * 1.2;
-  const list: Pt[][] = [];
-  for (const y of span(y0 - size, y1, size)) {
-    for (const x of span(x0 - size, x1, size)) list.push(loop(x + random() * size, y + random() * size, dot, 5));
+  const dots: Point[][] = [];
+  for (const rowY of span(top - size, bottom, size)) {
+    for (const columnX of span(left - size, right, size)) dots.push(loop(columnX + random() * size, rowY + random() * size, dot, 5));
   }
-  return list;
+  return dots;
 };
 
 export const PATTERNS: Record<string, Layer[]> = {
@@ -80,96 +80,96 @@ function dice(seed: number): () => number {
   return () => (state = Math.imul(48271, state) & 2147483647) / 2147483648;
 }
 
-function area(rings: Pt[][]) {
-  const ax: number[] = [];
-  const ay: number[] = [];
-  const bx: number[] = [];
-  const by: number[] = [];
+function area(rings: Point[][]) {
+  const startX: number[] = [];
+  const startY: number[] = [];
+  const endX: number[] = [];
+  const endY: number[] = [];
   let left = Infinity;
   let top = Infinity;
   let right = -Infinity;
   let bottom = -Infinity;
   for (const ring of rings) {
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i];
-      const b = ring[(i + 1) % ring.length];
-      left = Math.min(left, a[0]);
-      right = Math.max(right, a[0]);
-      top = Math.min(top, a[1]);
-      bottom = Math.max(bottom, a[1]);
-      if (a[0] === b[0] && a[1] === b[1]) continue;
-      ax.push(a[0]);
-      ay.push(a[1]);
-      bx.push(b[0]);
-      by.push(b[1]);
+    for (let index = 0; index < ring.length; index++) {
+      const start = ring[index];
+      const end = ring[(index + 1) % ring.length];
+      left = Math.min(left, start[0]);
+      right = Math.max(right, start[0]);
+      top = Math.min(top, start[1]);
+      bottom = Math.max(bottom, start[1]);
+      if (start[0] === end[0] && start[1] === end[1]) continue;
+      startX.push(start[0]);
+      startY.push(start[1]);
+      endX.push(end[0]);
+      endY.push(end[1]);
     }
   }
-  const count = ax.length;
+  const count = startX.length;
   if (count < 3) return null;
   const size = Math.max(1, Math.min(512, Math.ceil(count / 4)));
   const height = (bottom - top) / size || 1;
-  const band = (y: number) => Math.max(0, Math.min(size - 1, Math.floor((y - top) / height)));
+  const band = (pointY: number) => Math.max(0, Math.min(size - 1, Math.floor((pointY - top) / height)));
   const bands: number[][] = Array.from({ length: size }, () => []);
-  for (let e = 0; e < count; e++) {
-    const last = band(Math.max(ay[e], by[e]));
-    for (let k = band(Math.min(ay[e], by[e])); k <= last; k++) bands[k].push(e);
+  for (let edge = 0; edge < count; edge++) {
+    const last = band(Math.max(startY[edge], endY[edge]));
+    for (let row = band(Math.min(startY[edge], endY[edge])); row <= last; row++) bands[row].push(edge);
   }
   const seen = new Int32Array(count);
   let tick = 0;
 
-  const inside = (x: number, y: number): boolean => {
-    if (x < left || x > right || y < top || y > bottom) return false;
+  const inside = (pointX: number, pointY: number): boolean => {
+    if (pointX < left || pointX > right || pointY < top || pointY > bottom) return false;
     let odd = false;
-    for (const e of bands[band(y)]) {
-      if (ay[e] > y !== by[e] > y && x < ax[e] + ((y - ay[e]) * (bx[e] - ax[e])) / (by[e] - ay[e])) odd = !odd;
+    for (const edge of bands[band(pointY)]) {
+      if (startY[edge] > pointY !== endY[edge] > pointY && pointX < startX[edge] + ((pointY - startY[edge]) * (endX[edge] - startX[edge])) / (endY[edge] - startY[edge])) odd = !odd;
     }
     return odd;
   };
 
-  const crossings = (px: number, py: number, qx: number, qy: number): number[] => {
-    const list: number[] = [];
-    if (Math.max(px, qx) < left || Math.min(px, qx) > right || Math.max(py, qy) < top || Math.min(py, qy) > bottom) return list;
+  const crossings = (fromX: number, fromY: number, toX: number, toY: number): number[] => {
+    const hits: number[] = [];
+    if (Math.max(fromX, toX) < left || Math.min(fromX, toX) > right || Math.max(fromY, toY) < top || Math.min(fromY, toY) > bottom) return hits;
     tick++;
-    const dx = qx - px;
-    const dy = qy - py;
-    const last = band(Math.max(py, qy));
-    for (let k = band(Math.min(py, qy)); k <= last; k++) {
-      for (const e of bands[k]) {
-        if (seen[e] === tick) continue;
-        seen[e] = tick;
-        const ex = bx[e] - ax[e];
-        const ey = by[e] - ay[e];
-        const cross = dx * ey - dy * ex;
+    const deltaX = toX - fromX;
+    const deltaY = toY - fromY;
+    const last = band(Math.max(fromY, toY));
+    for (let row = band(Math.min(fromY, toY)); row <= last; row++) {
+      for (const edge of bands[row]) {
+        if (seen[edge] === tick) continue;
+        seen[edge] = tick;
+        const edgeX = endX[edge] - startX[edge];
+        const edgeY = endY[edge] - startY[edge];
+        const cross = deltaX * edgeY - deltaY * edgeX;
         if (cross === 0) continue;
-        const wx = ax[e] - px;
-        const wy = ay[e] - py;
-        const t = (wx * ey - wy * ex) / cross;
-        const u = (wx * dy - wy * dx) / cross;
-        if (t > 0 && t < 1 && u >= 0 && u < 1) list.push(t);
+        const offsetX = startX[edge] - fromX;
+        const offsetY = startY[edge] - fromY;
+        const along = (offsetX * edgeY - offsetY * edgeX) / cross;
+        const alongEdge = (offsetX * deltaY - offsetY * deltaX) / cross;
+        if (along > 0 && along < 1 && alongEdge >= 0 && alongEdge < 1) hits.push(along);
       }
     }
-    return list.sort((m, n) => m - n);
+    return hits.sort((first, second) => first - second);
   };
 
-  const clip = (points: Pt[]): Pt[][] => {
-    const pieces: Pt[][] = [];
-    let current: Pt[] | null = null;
-    let state: boolean | null = null;
-    for (let i = 1; i < points.length; i++) {
-      const [px, py] = points[i - 1];
-      const [qx, qy] = points[i];
-      const cuts = crossings(px, py, qx, qy);
+  const clip = (points: Point[]): Point[][] => {
+    const pieces: Point[][] = [];
+    let current: Point[] | null = null;
+    let within: boolean | null = null;
+    for (let index = 1; index < points.length; index++) {
+      const [fromX, fromY] = points[index - 1];
+      const [toX, toY] = points[index];
+      const cuts = crossings(fromX, fromY, toX, toY);
       const marks = [0, ...cuts, 1];
-      for (let k = 1; k < marks.length; k++) {
-        const s = marks[k - 1];
-        const t = marks[k];
-        if (cuts.length || state === null) {
-          const m = (s + t) / 2;
-          state = inside(px + (qx - px) * m, py + (qy - py) * m);
+      for (let markIndex = 1; markIndex < marks.length; markIndex++) {
+        const start = marks[markIndex - 1];
+        const end = marks[markIndex];
+        if (cuts.length || within === null) {
+          const middle = (start + end) / 2;
+          within = inside(fromX + (toX - fromX) * middle, fromY + (toY - fromY) * middle);
         }
-        if (state) {
-          if (!current) current = [[px + (qx - px) * s, py + (qy - py) * s]];
-          current.push([px + (qx - px) * t, py + (qy - py) * t]);
+        if (within) {
+          if (!current) current = [[fromX + (toX - fromX) * start, fromY + (toY - fromY) * start]];
+          current.push([fromX + (toX - fromX) * end, fromY + (toY - fromY) * end]);
         } else if (current) {
           pieces.push(current);
           current = null;
@@ -184,61 +184,61 @@ function area(rings: Pt[][]) {
   return { box, inside, clip };
 }
 
-function roughen(points: Pt[], amount: number, wiggle: number, random: () => number): Pt[] {
+function roughen(points: Point[], amount: number, wiggle: number, random: () => number): Point[] {
   if (amount <= 0) return points;
   const shake = (): number => (random() - 0.5) * 2 * wiggle;
-  const out: Pt[] = [];
-  points.forEach(([x, y], i) => {
-    if (i > 0) {
-      const [px, py] = points[i - 1];
-      const length = Math.hypot(x - px, y - py);
+  const roughened: Point[] = [];
+  points.forEach(([pointX, pointY], index) => {
+    if (index > 0) {
+      const [previousX, previousY] = points[index - 1];
+      const length = Math.hypot(pointX - previousX, pointY - previousY);
       if (length > 16) {
         const steps = Math.min(40, Math.ceil(length / 12));
         const bow = (random() - 0.5) * Math.min(length * 0.015, 2.5) * amount;
-        const nx = -(y - py) / length;
-        const ny = (x - px) / length;
-        for (let k = 1; k < steps; k++) {
-          const t = k / steps;
-          const b = bow * 4 * t * (1 - t);
-          out.push([px + (x - px) * t + nx * b + shake(), py + (y - py) * t + ny * b + shake()]);
+        const normalX = -(pointY - previousY) / length;
+        const normalY = (pointX - previousX) / length;
+        for (let step = 1; step < steps; step++) {
+          const along = step / steps;
+          const offset = bow * 4 * along * (1 - along);
+          roughened.push([previousX + (pointX - previousX) * along + normalX * offset + shake(), previousY + (pointY - previousY) * along + normalY * offset + shake()]);
         }
       }
     }
-    out.push([x + shake(), y + shake()]);
+    roughened.push([pointX + shake(), pointY + shake()]);
   });
-  return out;
+  return roughened;
 }
 
-export function patternSketch(rings: Pt[][], o: ResolvedOptions): OpSet {
-  const layers = PATTERNS[o.fillStyle] ?? [];
-  const gap = Math.max(1.5, o.hachureGap > 0 ? o.hachureGap : o.strokeWidth * 4);
-  const weight = o.fillWeight > 0 ? o.fillWeight : o.strokeWidth / 2;
+export function patternSketch(rings: Point[][], options: ResolvedOptions): OpSet {
+  const layers = PATTERNS[options.fillStyle] ?? [];
+  const gap = Math.max(1.5, options.hachureGap > 0 ? options.hachureGap : options.strokeWidth * 4);
+  const weight = options.fillWeight > 0 ? options.fillWeight : options.strokeWidth / 2;
   const dot = Math.max(0.3, weight * 0.5);
-  const base = -o.hachureAngle - 90;
-  const random = dice(o.seed || 1);
-  const wiggle = Math.min(0.5, gap * 0.06) * o.roughness;
-  const ops: Op[] = [];
+  const base = -options.hachureAngle - 90;
+  const random = dice(options.seed || 1);
+  const wiggle = Math.min(0.5, gap * 0.06) * options.roughness;
+  const operations: Op[] = [];
   for (const layer of layers) {
     const angle = (((layer.fixed ? 0 : base) + layer.turn) * Math.PI) / 180;
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
-    const shape = area(rings.map((ring) => ring.map(([x, y]): Pt => [x * c + y * s, -x * s + y * c])));
+    const cosine = Math.cos(angle);
+    const sine = Math.sin(angle);
+    const shape = area(rings.map((ring) => ring.map(([pointX, pointY]): Point => [pointX * cosine + pointY * sine, -pointX * sine + pointY * cosine])));
     if (!shape) continue;
     for (const motif of layer.draw(shape.box, gap, random, dot)) {
-      let pieces: Pt[][];
+      let pieces: Point[][];
       if (layer.whole) {
-        const mx = motif.reduce((sum, p) => sum + p[0], 0) / motif.length;
-        const my = motif.reduce((sum, p) => sum + p[1], 0) / motif.length;
-        pieces = shape.inside(mx, my) ? [motif] : [];
+        const centerX = motif.reduce((sum, point) => sum + point[0], 0) / motif.length;
+        const centerY = motif.reduce((sum, point) => sum + point[1], 0) / motif.length;
+        pieces = shape.inside(centerX, centerY) ? [motif] : [];
       } else {
         pieces = shape.clip(motif);
       }
       for (const piece of pieces) {
-        const world = piece.map(([x, y]): Pt => [x * c - y * s, x * s + y * c]);
-        const drawn = layer.whole ? world : roughen(world, o.roughness, wiggle, random);
-        drawn.forEach(([x, y], k) => ops.push({ op: k === 0 ? 'move' : 'lineTo', data: [x, y] }));
+        const world = piece.map(([pointX, pointY]): Point => [pointX * cosine - pointY * sine, pointX * sine + pointY * cosine]);
+        const drawn = layer.whole ? world : roughen(world, options.roughness, wiggle, random);
+        drawn.forEach(([pointX, pointY], index) => operations.push({ op: index === 0 ? 'move' : 'lineTo', data: [pointX, pointY] }));
       }
     }
   }
-  return { type: 'fillSketch', ops };
+  return { type: 'fillSketch', ops: operations };
 }

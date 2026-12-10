@@ -6,17 +6,17 @@ import { prepareScene, drawSketch, cancelSketch, type Scene } from '../sketch';
 import { loadDetails, prepareCountryScene } from '../countries';
 import { findLocator } from '../locator';
 import { loadTerrain, type Terrain } from '../terrain';
-import { $, frame, loading, map, paper, pickerBox, settings, state, titleInput } from './state';
+import { find, frame, loading, map, paper, pickerBox, settings, state, titleInput } from './state';
 import { currentStyle, showSummaries } from './look';
 import { placeExtras, stopTools } from './extras';
 import { bleedPart } from './paper';
 import { remember } from './history';
 
 const sheets = [...document.querySelectorAll<HTMLCanvasElement>('#paper .sheet')];
-const frameCanvas = $<HTMLCanvasElement>('#map-frame');
-const viewButton = $<HTMLButtonElement>('#view-button');
+const frameCanvas = find<HTMLCanvasElement>('#map-frame');
+const viewButton = find<HTMLButtonElement>('#view-button');
 
-type Anchor = { x: number; y: number; w: number; here: LngLat; east: LngLat };
+type Anchor = { centerX: number; centerY: number; pickerWidth: number; here: LngLat; east: LngLat };
 const ANCHOR_SPAN = 100;
 const sceneAnchors = new WeakMap<Scene, Anchor>();
 const sheetAnchors = new WeakMap<HTMLCanvasElement, Anchor>();
@@ -31,38 +31,47 @@ let settleTimer = 0;
 let mapLoaded = false;
 
 function anchorHere(): Anchor {
-  const x = pickerBox.clientWidth / 2;
-  const y = pickerBox.clientHeight / 2;
-  return { x, y, w: pickerBox.clientWidth, here: map.unproject([x, y]), east: map.unproject([x + ANCHOR_SPAN, y]) };
+  const centerX = pickerBox.clientWidth / 2;
+  const centerY = pickerBox.clientHeight / 2;
+  return {
+    centerX,
+    centerY,
+    pickerWidth: pickerBox.clientWidth,
+    here: map.unproject([centerX, centerY]),
+    east: map.unproject([centerX + ANCHOR_SPAN, centerY]),
+  };
 }
 
 function follow(): void {
   for (const sheet of sheets) {
     const anchor = sheetAnchors.get(sheet);
     if (!anchor) continue;
-    const s = pickerBox.clientWidth / anchor.w || 1;
-    const p = map.project(anchor.here);
-    const q = map.project(anchor.east);
-    const a = (q.x - p.x) / (ANCHOR_SPAN * s);
-    const b = (q.y - p.y) / (ANCHOR_SPAN * s);
-    const tx = p.x - s * (a * anchor.x - b * anchor.y);
-    const ty = p.y - s * (b * anchor.x + a * anchor.y);
-    const still = Math.abs(a - 1) < 1e-4 && Math.abs(b) < 1e-4 && Math.abs(tx) < 0.05 && Math.abs(ty) < 0.05;
-    sheet.style.transform = still ? '' : `matrix(${a}, ${b}, ${-b}, ${a}, ${tx}, ${ty})`;
+    const widthRatio = pickerBox.clientWidth / anchor.pickerWidth || 1;
+    const herePoint = map.project(anchor.here);
+    const eastPoint = map.project(anchor.east);
+    const scaledCos = (eastPoint.x - herePoint.x) / (ANCHOR_SPAN * widthRatio);
+    const scaledSin = (eastPoint.y - herePoint.y) / (ANCHOR_SPAN * widthRatio);
+    const translateX = herePoint.x - widthRatio * (scaledCos * anchor.centerX - scaledSin * anchor.centerY);
+    const translateY = herePoint.y - widthRatio * (scaledSin * anchor.centerX + scaledCos * anchor.centerY);
+    const still =
+      Math.abs(scaledCos - 1) < 1e-4 && Math.abs(scaledSin) < 1e-4 && Math.abs(translateX) < 0.05 && Math.abs(translateY) < 0.05;
+    sheet.style.transform = still
+      ? ''
+      : `matrix(${scaledCos}, ${scaledSin}, ${-scaledSin}, ${scaledCos}, ${translateX}, ${translateY})`;
   }
 }
 
 export function makeScene(houses: Feature[] | null = null, terrain?: Terrain | null): Scene {
   const features = readFeatures(map);
   if (houses) features.buildings = houses;
-  const made = state.countryMode
+  const scene = state.countryMode
     ? prepareCountryScene(map, state.focusCountry, titleInput.value)
     : prepareScene(map, features, titleInput.value, settings.labelLanguage);
-  made.terrain = terrain;
-  made.trim = map.getContainer().clientWidth * bleedPart();
-  placeExtras(made);
-  sceneAnchors.set(made, anchorHere());
-  return made;
+  scene.terrain = terrain;
+  scene.trim = map.getContainer().clientWidth * bleedPart();
+  placeExtras(scene);
+  sceneAnchors.set(scene, anchorHere());
+  return scene;
 }
 
 export async function sceneData() {
@@ -70,19 +79,19 @@ export async function sceneData() {
   return Promise.all([state.countryMode ? null : loadHouses(map), terrainFor()]);
 }
 
-function showScene(shown: Scene, sheet: HTMLCanvasElement): void {
-  shownScene = shown;
-  const anchor = sceneAnchors.get(shown);
+function showScene(scene: Scene, sheet: HTMLCanvasElement): void {
+  shownScene = scene;
+  const anchor = sceneAnchors.get(scene);
   if (anchor) sheetAnchors.set(sheet, anchor);
   follow();
   if (sheet === liveSheet) return;
-  const old = liveSheet;
+  const oldSheet = liveSheet;
   liveSheet = sheet;
   sheet.classList.remove('old');
   sheet.classList.add('live');
-  old.classList.replace('live', 'old');
+  oldSheet.classList.replace('live', 'old');
   clearTimeout(fadeTimer);
-  fadeTimer = window.setTimeout(() => old.classList.remove('old'), 400);
+  fadeTimer = window.setTimeout(() => oldSheet.classList.remove('old'), 400);
 }
 
 export async function ensureLocator(target: Scene): Promise<void> {
@@ -108,10 +117,10 @@ export async function redraw(): Promise<void> {
     await Promise.all([drawSketch(liveSheet, drawn, style, settings, undefined, 'map'), drawFrame()]);
     return;
   }
-  const next = sheets.find((sheet) => sheet !== liveSheet)!;
-  const done = await drawSketch(next, drawn, style, settings, undefined, 'map');
+  const nextSheet = sheets.find((sheet) => sheet !== liveSheet)!;
+  const done = await drawSketch(nextSheet, drawn, style, settings, undefined, 'map');
   if (!done || state.stale || state.scene !== drawn) return;
-  showScene(drawn, next);
+  showScene(drawn, nextSheet);
   await drawFrame();
 }
 
@@ -134,10 +143,10 @@ async function sketch(): Promise<void> {
   await redraw();
   if (run === sketchRun) loading.hidden = true;
   if (import.meta.env.DEV && run === sketchRun) {
-    const ms = (time: number) => `${Math.round(time)} ms`;
+    const milliseconds = (time: number) => `${Math.round(time)} ms`;
     console.info(
-      `[sketch] total ${ms(performance.now() - movedAt)}: waiting for the map ${ms(readyAt - movedAt)}, ` +
-        `houses ${ms(housesAt - readyAt)}, scene ${ms(sceneAt - housesAt)}, drawing ${ms(performance.now() - sceneAt)}`,
+      `[sketch] total ${milliseconds(performance.now() - movedAt)}: waiting for the map ${milliseconds(readyAt - movedAt)}, ` +
+        `houses ${milliseconds(housesAt - readyAt)}, scene ${milliseconds(sceneAt - housesAt)}, drawing ${milliseconds(performance.now() - sceneAt)}`,
     );
   }
 }
@@ -169,11 +178,11 @@ function resketch(): void {
   map.triggerRepaint();
 }
 
-export function setNormalMap(on: boolean): void {
-  state.normalMap = on;
-  paper.hidden = on;
-  frame.classList.toggle('sketching', !on);
-  viewButton.textContent = on ? 'Show sketch' : 'Show plain map';
+export function setNormalMap(normal: boolean): void {
+  state.normalMap = normal;
+  paper.hidden = normal;
+  frame.classList.toggle('sketching', !normal);
+  viewButton.textContent = normal ? 'Show sketch' : 'Show plain map';
 }
 
 export function sketchWhenReady(): void {

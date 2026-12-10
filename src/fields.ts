@@ -6,80 +6,80 @@ type Line = { points: Point[]; closed: boolean; key?: number };
 type Shape = Line[];
 
 const CELL = 2;
-const BIG = 0.015;
-const CUT = 3;
-const MIN_PIECE = 60;
+const LARGE_FIELD_SHARE = 0.015;
+const CUT_WIDTH = 3;
+const MINIMUM_PIECE_AREA = 60;
 const KEY_GRID = 40;
 
 export type FieldView = { width: number; height: number; zoom: number; bearing: number; center: [number, number] };
 
-function keyMaker({ width, height, zoom, bearing, center }: FieldView): (p: Point) => number {
+function keyMaker({ width, height, zoom, bearing, center }: FieldView): (point: Point) => number {
   const world = 512 * 2 ** zoom;
-  const rad = (center[1] * Math.PI) / 180;
-  const cx = ((center[0] + 180) / 360) * world;
-  const cy = ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * world;
+  const latitudeRadians = (center[1] * Math.PI) / 180;
+  const centerX = ((center[0] + 180) / 360) * world;
+  const centerY = ((1 - Math.log(Math.tan(latitudeRadians) + 1 / Math.cos(latitudeRadians)) / Math.PI) / 2) * world;
   const turn = (bearing * Math.PI) / 180;
-  const cos = Math.cos(turn);
-  const sin = Math.sin(turn);
-  return ([x, y]) => {
-    const dx = x - width / 2;
-    const dy = y - height / 2;
-    const wx = Math.round((cx + dx * cos - dy * sin) / KEY_GRID);
-    const wy = Math.round((cy + dx * sin + dy * cos) / KEY_GRID);
-    return ((Math.imul(wx, 73856093) ^ Math.imul(wy, 19349663)) >>> 0) % 1000003;
+  const cosine = Math.cos(turn);
+  const sine = Math.sin(turn);
+  return ([pointX, pointY]) => {
+    const offsetX = pointX - width / 2;
+    const offsetY = pointY - height / 2;
+    const cellX = Math.round((centerX + offsetX * cosine - offsetY * sine) / KEY_GRID);
+    const cellY = Math.round((centerY + offsetX * sine + offsetY * cosine) / KEY_GRID);
+    return ((Math.imul(cellX, 73856093) ^ Math.imul(cellY, 19349663)) >>> 0) % 1000003;
   };
 }
 
 export function splitFields(fields: Shape[], cuts: Point[][], view: FieldView): Shape[] {
   const { width, height } = view;
-  const limit = width * height * BIG;
+  const limit = width * height * LARGE_FIELD_SHARE;
   const big = fields.filter((shape) => ringArea(shape[0]?.points ?? []) > limit);
   if (!big.length) return fields;
   const kept = fields.filter((shape) => !big.includes(shape));
 
-  const cols = Math.ceil(width / CELL);
+  const columns = Math.ceil(width / CELL);
   const rows = Math.ceil(height / CELL);
   const canvas = document.createElement('canvas');
-  canvas.width = cols;
+  canvas.width = columns;
   canvas.height = rows;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.scale(1 / CELL, 1 / CELL);
-  ctx.fillStyle = '#000';
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  context.scale(1 / CELL, 1 / CELL);
+  context.fillStyle = '#000';
   for (const shape of big) {
-    ctx.beginPath();
+    context.beginPath();
     for (const { points } of shape) {
-      ctx.moveTo(points[0][0], points[0][1]);
-      for (let k = 1; k < points.length; k++) ctx.lineTo(points[k][0], points[k][1]);
-      ctx.closePath();
+      context.moveTo(points[0][0], points[0][1]);
+      for (let pointIndex = 1; pointIndex < points.length; pointIndex++) context.lineTo(points[pointIndex][0], points[pointIndex][1]);
+      context.closePath();
     }
-    ctx.fill('evenodd');
+    context.fill('evenodd');
   }
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.lineWidth = CUT;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
+  context.globalCompositeOperation = 'destination-out';
+  context.lineWidth = CUT_WIDTH;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.beginPath();
   for (const line of cuts) {
     if (line.length < 2) continue;
-    ctx.moveTo(line[0][0], line[0][1]);
-    for (let k = 1; k < line.length; k++) ctx.lineTo(line[k][0], line[k][1]);
+    context.moveTo(line[0][0], line[0][1]);
+    for (let pointIndex = 1; pointIndex < line.length; pointIndex++) context.lineTo(line[pointIndex][0], line[pointIndex][1]);
   }
-  ctx.stroke();
+  context.stroke();
 
-  const alpha = ctx.getImageData(0, 0, cols, rows).data;
-  const wide = cols + 2;
+  const alpha = context.getImageData(0, 0, columns, rows).data;
+  const wide = columns + 2;
   const values = new Float32Array(wide * (rows + 2));
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) values[(r + 1) * wide + c + 1] = alpha[(r * cols + c) * 4 + 3] / 255;
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) values[(row + 1) * wide + column + 1] = alpha[(row * columns + column) * 4 + 3] / 255;
   }
   const rings = outlines(values, wide, rows + 2, 0.5)
-    .map((ring) => smoothLine(ring.map(([x, y]): Point => [x * CELL, y * CELL]), true))
+    .map((ring) => smoothLine(ring.map(([gridX, gridY]): Point => [gridX * CELL, gridY * CELL]), true))
     .filter((ring): ring is Point[] => ring !== null && ring.length >= 3)
     .map((points) => ({ points, area: ringArea(points) }))
-    .filter((ring) => ring.area >= MIN_PIECE)
-    .sort((a, b) => b.area - a.area);
+    .filter((ring) => ring.area >= MINIMUM_PIECE_AREA)
+    .sort((first, second) => second.area - first.area);
 
-  const key = keyMaker(view);
+  const keyOf = keyMaker(view);
   const pieces: { outer: Point[]; holes: Point[][] }[] = [];
   for (const ring of rings) {
     const around = pieces.filter((piece) => insideRing(ring.points[0], piece.outer));
@@ -90,8 +90,8 @@ export function splitFields(fields: Shape[], cuts: Point[][], view: FieldView): 
   return [
     ...kept,
     ...pieces.map(({ outer, holes }): Shape => {
-      const middle = outer.reduce((sum, [x, y]): Point => [sum[0] + x / outer.length, sum[1] + y / outer.length], [0, 0]);
-      return [{ points: outer, closed: true, key: key(middle) }, ...holes.map((points) => ({ points, closed: true }))];
+      const middle = outer.reduce((sum, [pointX, pointY]): Point => [sum[0] + pointX / outer.length, sum[1] + pointY / outer.length], [0, 0]);
+      return [{ points: outer, closed: true, key: keyOf(middle) }, ...holes.map((points) => ({ points, closed: true }))];
     }),
   ];
 }

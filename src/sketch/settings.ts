@@ -122,33 +122,33 @@ export function forcedFill(settings: SketchSettings, layer: string): string | nu
 }
 
 const FOCUS_COLORS = ['#f2b134', '#e4572e', '#5fae6e', '#4a7fd4', '#c75fb0'];
-const HEX = /^#[0-9a-f]{6}$/i;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 function rgb(hex: string): number[] {
-  return HEX.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : [128, 128, 128];
+  return HEX_COLOR.test(hex) ? [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)) : [128, 128, 128];
 }
 
 export function focusColor(style: StyleSpec): string {
   const avoid = [style.ink, style.text ?? style.ink, style.paper, style.water.color, style.water.patternColor ?? style.water.color].map(rgb);
-  const score = (hex: string) => Math.min(...avoid.map((c) => Math.hypot(...rgb(hex).map((v, i) => v - c[i]))));
-  return FOCUS_COLORS.reduce((best, c) => (score(c) > score(best) + 20 ? c : best));
+  const score = (hex: string) => Math.min(...avoid.map((color) => Math.hypot(...rgb(hex).map((value, channel) => value - color[channel]))));
+  return FOCUS_COLORS.reduce((best, color) => (score(color) > score(best) + 20 ? color : best));
 }
 
 export function fade(hex: string, alpha: number): string {
-  if (!HEX.test(hex)) return hex;
-  const [r, g, b] = rgb(hex);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  if (!HEX_COLOR.test(hex)) return hex;
+  const [red, green, blue] = rgb(hex);
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
 function isDark(hex: string): boolean {
-  const [r, g, b] = rgb(hex);
-  return r * 0.3 + g * 0.59 + b * 0.11 < 110;
+  const [red, green, blue] = rgb(hex);
+  return red * 0.3 + green * 0.59 + blue * 0.11 < 110;
 }
 
 export function terrainInk(style: StyleSpec): string {
   if (style.relief) return style.relief;
   const ink = style.text ?? style.ink;
-  if (isDark(style.paper) || !HEX.test(ink)) return mix(ink, style.paper, 0.35);
+  if (isDark(style.paper) || !HEX_COLOR.test(ink)) return mix(ink, style.paper, 0.35);
   return mix(mix(ink, '#9a5b26', 0.6), style.paper, 0.2);
 }
 

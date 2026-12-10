@@ -19,13 +19,13 @@ const ROAD_WIDTHS: Record<string, number> = {
 function pylons(points: Point[], gap: number): Point[] {
   const spots: Point[] = [];
   let left = gap / 2;
-  for (let i = 1; i < points.length; i++) {
-    const [ax, ay] = points[i - 1];
-    const [bx, by] = points[i];
-    const span = Math.hypot(bx - ax, by - ay);
+  for (let pointIndex = 1; pointIndex < points.length; pointIndex++) {
+    const [startX, startY] = points[pointIndex - 1];
+    const [endX, endY] = points[pointIndex];
+    const span = Math.hypot(endX - startX, endY - startY);
     let at = left;
     while (at <= span) {
-      spots.push([ax + ((bx - ax) * at) / span, ay + ((by - ay) * at) / span]);
+      spots.push([startX + ((endX - startX) * at) / span, startY + ((endY - startY) * at) / span]);
       at += gap;
     }
     left = at - span;
@@ -33,76 +33,76 @@ function pylons(points: Point[], gap: number): Point[] {
   return spots;
 }
 
-function drawRoads(d: Drawing, inner: number): void {
-  const { scene, style, sketched, paint, line } = d;
-  const road = style.road;
-  const blank = !scene.buildings.length && road.edgeRatio <= 0 && !road.colors && road.fill.toLowerCase() === style.paper.toLowerCase();
+function drawRoads(drawing: Drawing, inner: number): void {
+  const { scene, style, sketched, paint, line } = drawing;
+  const roadStyle = style.road;
+  const blank = !scene.buildings.length && roadStyle.edgeRatio <= 0 && !roadStyle.colors && roadStyle.fill.toLowerCase() === style.paper.toLowerCase();
   const roadFill = blank ? mix(style.ink, style.paper, 0.3) : null;
   const scale = 2 ** (scene.zoom - 16);
   const roadWidth = (kind: string) =>
-    kind === 'path' && road.trail
-      ? Math.max(road.trail, ROAD_WIDTHS.path * scale) * inner
-      : Math.max(0.6, (ROAD_WIDTHS[kind] ?? 1) * scale) * inner * (road.scale ?? 1);
-  const trailDash = road.trail ? [road.trail * 3.5, road.trail * 2.2] : [4, 3];
-  const roads = scene.roads.map((r, i) => ({ ...r, i, width: roadWidth(r.kind) })).sort((a, b) => a.width - b.width);
+    kind === 'path' && roadStyle.trail
+      ? Math.max(roadStyle.trail, ROAD_WIDTHS.path * scale) * inner
+      : Math.max(0.6, (ROAD_WIDTHS[kind] ?? 1) * scale) * inner * (roadStyle.scale ?? 1);
+  const trailDash = roadStyle.trail ? [roadStyle.trail * 3.5, roadStyle.trail * 2.2] : [4, 3];
+  const roads = scene.roads.map((road, index) => ({ ...road, index, width: roadWidth(road.kind) })).sort((first, second) => first.width - second.width);
 
-  for (const r of roads) {
-    if (r.kind === 'path') {
+  for (const road of roads) {
+    if (road.kind === 'path') {
       sketched(() =>
-        paint(line('road', r.shape, r.i), { stroke: road.path, strokeWidth: r.width, strokeLineDash: trailDash }),
+        paint(line('road', road.shape, road.index), { stroke: roadStyle.path, strokeWidth: road.width, strokeLineDash: trailDash }),
       );
-    } else if (road.edgeRatio > 0) {
+    } else if (roadStyle.edgeRatio > 0) {
       sketched(() =>
-        paint(line('road', r.shape, r.i), { stroke: road.edge, strokeWidth: r.width * (1 + 2 * road.edgeRatio) }),
+        paint(line('road', road.shape, road.index), { stroke: roadStyle.edge, strokeWidth: road.width * (1 + 2 * roadStyle.edgeRatio) }),
       );
     }
   }
-  for (const r of roads) {
-    if (r.kind === 'path') continue;
+  for (const road of roads) {
+    if (road.kind === 'path') continue;
     sketched(() =>
-      paint(line('road', r.shape, r.i), {
-        stroke: roadFill ?? road.colors?.[r.kind] ?? road.fill,
-        strokeWidth: r.width,
-        strokeLineDash: road.dash,
+      paint(line('road', road.shape, road.index), {
+        stroke: roadFill ?? roadStyle.colors?.[road.kind] ?? roadStyle.fill,
+        strokeWidth: road.width,
+        strokeLineDash: roadStyle.dash,
       }),
     );
   }
 }
 
-function drawPaperGrid(d: Drawing, grid: string): void {
-  const { ctx, width, height } = d;
-  d.steps.push(() => {
+function drawPaperGrid(drawing: Drawing, grid: string): void {
+  const { context, width, height } = drawing;
+  drawing.steps.push(() => {
     const cell = Math.max(10, Math.round(Math.min(width, height) / 30));
     const rule = (every: number, alpha: number, weight: number) => {
-      ctx.save();
-      ctx.strokeStyle = fade(grid, alpha);
-      ctx.lineWidth = weight;
-      ctx.beginPath();
-      for (let x = 0; x <= width; x += cell * every) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, height);
+      context.save();
+      context.strokeStyle = fade(grid, alpha);
+      context.lineWidth = weight;
+      context.beginPath();
+      for (let lineX = 0; lineX <= width; lineX += cell * every) {
+        context.moveTo(lineX, 0);
+        context.lineTo(lineX, height);
       }
-      for (let y = 0; y <= height; y += cell * every) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
+      for (let lineY = 0; lineY <= height; lineY += cell * every) {
+        context.moveTo(0, lineY);
+        context.lineTo(width, lineY);
       }
-      ctx.stroke();
-      ctx.restore();
+      context.stroke();
+      context.restore();
     };
     rule(1, 0.6, 0.7);
     rule(5, 0.9, 1.1);
   });
 }
 
-export function drawStreets(d: Drawing, areas: Areas): void {
-  const { scene, style, settings, rc, decor, kmGrid, steps, sketched, paint, line } = d;
+export function drawStreets(drawing: Drawing, areas: Areas): void {
+  const { scene, style, settings, roughCanvas, decor, kmGrid, steps, sketched, paint, line } = drawing;
   const heights = scene.buildingHeights;
   const blocks = settings.blocks && !scene.land.length && heights !== undefined && heights.length === scene.buildings.length;
   const drawBuildings = () => {
-    areas('buildings', scene.buildings, (i) => ({ ...style.buildingPattern, color: style.buildings[i % style.buildings.length] }), {
+    areas('buildings', scene.buildings, (id) => ({ ...style.buildingPattern, color: style.buildings[id % style.buildings.length] }), {
       raise: blocks ? blockLift(scene) : undefined,
     });
-    if (!scene.land.length) drawHighlights(d);
+    if (!scene.land.length) drawHighlights(drawing);
   };
   if (!blocks) drawBuildings();
 
@@ -110,25 +110,25 @@ export function drawStreets(d: Drawing, areas: Areas): void {
 
   const inner = settings.innerStrokeWidth;
   if (inner > 0) {
-    scene.railways.forEach((shape, i) => {
+    scene.railways.forEach((shape, index) => {
       sketched(() =>
-        paint(line('rail', shape, i), { stroke: style.rail, strokeWidth: 1.5 * inner, strokeLineDash: [8, 4] }),
+        paint(line('rail', shape, index), { stroke: style.rail, strokeWidth: 1.5 * inner, strokeLineDash: [8, 4] }),
       );
     });
-    drawRoads(d, inner);
+    drawRoads(drawing, inner);
   }
 
   if (blocks) drawBuildings();
 
   const gridInk = style.kmGrid;
   if (kmGrid && gridInk) {
-    kmGrid.lines.forEach(({ from, to }, i) => {
+    kmGrid.lines.forEach(({ from, to }, index) => {
       steps.push(() =>
-        rc.line(from[0], from[1], to[0], to[1], {
+        roughCanvas.line(from[0], from[1], to[0], to[1], {
           ...decor,
           roughness: 0.5 * Number(decor.roughness),
           bowing: 0.3 * Number(decor.bowing),
-          seed: i + 701,
+          seed: index + 701,
           stroke: gridInk,
           strokeWidth: 0.8,
           disableMultiStroke: true,
@@ -138,14 +138,14 @@ export function drawStreets(d: Drawing, areas: Areas): void {
   }
 
   const liftInk = style.lift ?? style.ink;
-  scene.lifts.forEach((shape, i) => {
-    sketched(() => paint(line('lift', shape, i), { stroke: liftInk, strokeWidth: 1.2 }));
+  scene.lifts.forEach((shape, liftIndex) => {
+    sketched(() => paint(line('lift', shape, liftIndex), { stroke: liftInk, strokeWidth: 1.2 }));
     steps.push(() => {
-      shape.flatMap((l) => pylons(l.points, 26)).forEach(([x, y], k) => {
-        rc.circle(x, y, 4, { ...decor, seed: i * 31 + k + 901, stroke: liftInk, strokeWidth: 0.8, fill: liftInk, fillStyle: 'solid' });
+      shape.flatMap((cable) => pylons(cable.points, 26)).forEach(([pylonX, pylonY], pylonIndex) => {
+        roughCanvas.circle(pylonX, pylonY, 4, { ...decor, seed: liftIndex * 31 + pylonIndex + 901, stroke: liftInk, strokeWidth: 0.8, fill: liftInk, fillStyle: 'solid' });
       });
     });
   });
 
-  if (style.grid) drawPaperGrid(d, style.grid);
+  if (style.grid) drawPaperGrid(drawing, style.grid);
 }

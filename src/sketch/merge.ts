@@ -13,26 +13,26 @@ const merges = new Map<string, Merge>();
 const KEEP_MERGES = 3;
 let mergeRound = 0;
 
-export function clipRing(ring: Position[], [w, s, e, n]: Box): Position[] {
-  const edges: [(p: Position) => boolean, (a: Position, b: Position) => Position][] = [
-    [(p) => p[0] >= w, (a, b) => [w, a[1] + ((b[1] - a[1]) * (w - a[0])) / (b[0] - a[0])]],
-    [(p) => p[0] <= e, (a, b) => [e, a[1] + ((b[1] - a[1]) * (e - a[0])) / (b[0] - a[0])]],
-    [(p) => p[1] >= s, (a, b) => [a[0] + ((b[0] - a[0]) * (s - a[1])) / (b[1] - a[1]), s]],
-    [(p) => p[1] <= n, (a, b) => [a[0] + ((b[0] - a[0]) * (n - a[1])) / (b[1] - a[1]), n]],
+export function clipRing(ring: Position[], [west, south, east, north]: Box): Position[] {
+  const edges: [(point: Position) => boolean, (start: Position, end: Position) => Position][] = [
+    [(point) => point[0] >= west, (start, end) => [west, start[1] + ((end[1] - start[1]) * (west - start[0])) / (end[0] - start[0])]],
+    [(point) => point[0] <= east, (start, end) => [east, start[1] + ((end[1] - start[1]) * (east - start[0])) / (end[0] - start[0])]],
+    [(point) => point[1] >= south, (start, end) => [start[0] + ((end[0] - start[0]) * (south - start[1])) / (end[1] - start[1]), south]],
+    [(point) => point[1] <= north, (start, end) => [start[0] + ((end[0] - start[0]) * (north - start[1])) / (end[1] - start[1]), north]],
   ];
   let points = ring;
   for (const [inside, cross] of edges) {
     if (!points.length) break;
-    const out: Position[] = [];
-    for (let i = 0; i < points.length; i++) {
-      const a = points[i];
-      const b = points[(i + 1) % points.length];
-      const ina = inside(a);
-      const inb = inside(b);
-      if (ina) out.push(a);
-      if (ina !== inb) out.push(cross(a, b));
+    const clipped: Position[] = [];
+    for (let index = 0; index < points.length; index++) {
+      const start = points[index];
+      const end = points[(index + 1) % points.length];
+      const startInside = inside(start);
+      const endInside = inside(end);
+      if (startInside) clipped.push(start);
+      if (startInside !== endInside) clipped.push(cross(start, end));
     }
-    points = out;
+    points = clipped;
   }
   if (points.length && (points[0][0] !== points[points.length - 1][0] || points[0][1] !== points[points.length - 1][1])) {
     points.push(points[0]);
@@ -47,16 +47,16 @@ function mergeDetail(zoom: number): number {
 export function mergeView(map: MapLibreMap): MergeView {
   const bounds = map.getBounds();
   const zoom = map.getZoom();
-  const stepLng = (bounds.getEast() - bounds.getWest()) / 4;
-  const stepLat = (bounds.getNorth() - bounds.getSouth()) / 4;
-  const snap = (v: number, step: number, up: boolean) => (up ? Math.ceil(v / step) : Math.floor(v / step)) * step;
+  const stepLongitude = (bounds.getEast() - bounds.getWest()) / 4;
+  const stepLatitude = (bounds.getNorth() - bounds.getSouth()) / 4;
+  const snap = (value: number, step: number, up: boolean) => (up ? Math.ceil(value / step) : Math.floor(value / step)) * step;
   const squeeze = Math.cos((map.getCenter().lat * Math.PI) / 180);
   return {
     box: [
-      snap(bounds.getWest() - stepLng * 0.4, stepLng, false),
-      snap(bounds.getSouth() - stepLat * 0.4, stepLat, false),
-      snap(bounds.getEast() + stepLng * 0.4, stepLng, true),
-      snap(bounds.getNorth() + stepLat * 0.4, stepLat, true),
+      snap(bounds.getWest() - stepLongitude * 0.4, stepLongitude, false),
+      snap(bounds.getSouth() - stepLatitude * 0.4, stepLatitude, false),
+      snap(bounds.getEast() + stepLongitude * 0.4, stepLongitude, true),
+      snap(bounds.getNorth() + stepLatitude * 0.4, stepLatitude, true),
     ],
     squeeze,
     pixel: 360 / (512 * 2 ** zoom),
@@ -67,12 +67,12 @@ export function mergeView(map: MapLibreMap): MergeView {
 function thinned(polygons: Position[][][], view: MergeView): Position[][][] {
   const { squeeze, tolerance } = view;
   return polygons.flatMap((rings) => {
-    const kept = rings.flatMap((ring, k) => {
+    const kept = rings.flatMap((ring, ringIndex) => {
       const clipped = clipRing(ring, view.box);
-      if (clipped.length < 4) return k === 0 ? [null] : [];
-      const line = { points: clipped.map(([x, y]): Point => [x * squeeze, y]), closed: true };
+      if (clipped.length < 4) return ringIndex === 0 ? [null] : [];
+      const line = { points: clipped.map(([longitude, latitude]): Point => [longitude * squeeze, latitude]), closed: true };
       const [simple] = simplifyShape([line], tolerance);
-      return [(simple ?? line).points.map(([x, y]) => [x / squeeze, y])];
+      return [(simple ?? line).points.map(([longitude, latitude]) => [longitude / squeeze, latitude])];
     });
     return kept[0] ? [kept as Position[][]] : [];
   });
@@ -82,7 +82,7 @@ function patchOf(geometry: Geometry, view: MergeView): Patch | null {
   const polygons =
     geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : null;
   if (!polygons) return null;
-  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  let [minimumX, minimumY, maximumX, maximumY] = [Infinity, Infinity, -Infinity, -Infinity];
   let count = 0;
   let sum = 0;
   let cut = false;
@@ -90,69 +90,69 @@ function patchOf(geometry: Geometry, view: MergeView): Patch | null {
   const longY = longX * view.squeeze;
   for (const rings of polygons) {
     for (const ring of rings) {
-      for (let k = 1; !cut && k < ring.length; k++) {
-        const [ax, ay] = ring[k - 1];
-        const [bx, by] = ring[k];
-        if ((ax === bx && Math.abs(by - ay) > longY) || (ay === by && Math.abs(bx - ax) > longX)) cut = true;
+      for (let pointIndex = 1; !cut && pointIndex < ring.length; pointIndex++) {
+        const [startX, startY] = ring[pointIndex - 1];
+        const [endX, endY] = ring[pointIndex];
+        if ((startX === endX && Math.abs(endY - startY) > longY) || (startY === endY && Math.abs(endX - startX) > longX)) cut = true;
       }
-      for (const [x, y] of ring) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-        sum += x * 3 + y;
+      for (const [pointX, pointY] of ring) {
+        if (pointX < minimumX) minimumX = pointX;
+        if (pointX > maximumX) maximumX = pointX;
+        if (pointY < minimumY) minimumY = pointY;
+        if (pointY > maximumY) maximumY = pointY;
+        sum += pointX * 3 + pointY;
         count++;
       }
     }
   }
   if (!count) return null;
-  const [w, south, e, north] = view.box;
-  if (maxX < w || minX > e || maxY < south || minY > north) return null;
+  const [west, south, east, north] = view.box;
+  if (maximumX < west || minimumX > east || maximumY < south || minimumY > north) return null;
   const simple = thinned(polygons, view);
   if (!simple.length) return null;
   return {
     cut,
     geometry: { type: 'MultiPolygon', coordinates: simple },
     polygons: simple,
-    box: [minX, minY, maxX, maxY],
-    mark: `${count}|${minX}|${minY}|${maxX}|${maxY}|${sum}`,
+    box: [minimumX, minimumY, maximumX, maximumY],
+    mark: `${count}|${minimumX}|${minimumY}|${maximumX}|${maximumY}|${sum}`,
   };
 }
 
 function touching(patches: Patch[]): Patch[][] {
   const order = patches
-    .map((_, i) => i)
-    .sort((a, b) => patches[a].box[0] - patches[b].box[0] || patches[a].box[1] - patches[b].box[1]);
-  const parent = patches.map((_, i) => i);
-  const find = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]];
-      i = parent[i];
+    .map((_, index) => index)
+    .sort((first, second) => patches[first].box[0] - patches[second].box[0] || patches[first].box[1] - patches[second].box[1]);
+  const parent = patches.map((_, index) => index);
+  const find = (index: number): number => {
+    while (parent[index] !== index) {
+      parent[index] = parent[parent[index]];
+      index = parent[index];
     }
-    return i;
+    return index;
   };
-  for (let a = 0; a < order.length; a++) {
-    if (!patches[order[a]].cut) continue;
-    const p = patches[order[a]].box;
-    for (let b = a + 1; b < order.length; b++) {
-      if (!patches[order[b]].cut) continue;
-      const q = patches[order[b]].box;
-      if (q[0] > p[2]) break;
-      if (q[1] <= p[3] && q[3] >= p[1]) parent[find(order[a])] = find(order[b]);
+  for (let position = 0; position < order.length; position++) {
+    if (!patches[order[position]].cut) continue;
+    const box = patches[order[position]].box;
+    for (let otherPosition = position + 1; otherPosition < order.length; otherPosition++) {
+      if (!patches[order[otherPosition]].cut) continue;
+      const other = patches[order[otherPosition]].box;
+      if (other[0] > box[2]) break;
+      if (other[1] <= box[3] && other[3] >= box[1]) parent[find(order[position])] = find(order[otherPosition]);
     }
   }
   const groups = new Map<number, Patch[]>();
-  for (const i of order) {
-    const root = find(i);
+  for (const patchIndex of order) {
+    const root = find(patchIndex);
     const group = groups.get(root);
-    if (group) group.push(patches[i]);
-    else groups.set(root, [patches[i]]);
+    if (group) group.push(patches[patchIndex]);
+    else groups.set(root, [patches[patchIndex]]);
   }
   return [...groups.values()];
 }
 
 export function mergeAreas(list: GeoJSONFeature[], view: MergeView): Geometry[] {
-  if (list.length < 2) return list.map((f) => f.geometry);
+  if (list.length < 2) return list.map((feature) => feature.geometry);
   const seen = new Set<string>();
   const patches: Patch[] = [];
   for (const feature of list) {
@@ -163,7 +163,7 @@ export function mergeAreas(list: GeoJSONFeature[], view: MergeView): Geometry[] 
   }
   return touching(patches).flatMap((group): Geometry[] => {
     if (group.length === 1) return [group[0].geometry];
-    group.sort((a, b) => (a.mark < b.mark ? -1 : a.mark > b.mark ? 1 : 0));
+    group.sort((left, right) => (left.mark < right.mark ? -1 : left.mark > right.mark ? 1 : 0));
     const key = `${view.tolerance}|${view.box.join(',')}|${group.map((patch) => patch.mark).join(';')}`;
     let merge = merges.get(key);
     if (!merge) {

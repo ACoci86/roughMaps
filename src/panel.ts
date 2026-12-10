@@ -18,11 +18,11 @@ export function setupSteps(onOpen: () => void): void {
   const open = (name: string, focus = false) => {
     document.body.classList.add('sheet-open');
     for (const tab of tabs) {
-      const on = tab.dataset.step === name;
-      if (on) title.textContent = tab.textContent!.trim();
-      tab.setAttribute('aria-selected', String(on));
-      tab.tabIndex = on ? 0 : -1;
-      if (on && focus) tab.focus();
+      const selected = tab.dataset.step === name;
+      if (selected) title.textContent = tab.textContent!.trim();
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      if (selected && focus) tab.focus();
     }
     for (const step of steps) step.hidden = step.dataset.step !== name;
     panel.dataset.step = name;
@@ -36,7 +36,7 @@ export function setupSteps(onOpen: () => void): void {
   openTab = open;
   panel.dataset.step = 'place';
 
-  tabs.forEach((tab, i) => {
+  tabs.forEach((tab, tabIndex) => {
     tab.addEventListener('click', () => {
       const shut = folding.matches && document.body.classList.contains('sheet-open') && panel.dataset.step === tab.dataset.step;
       if (shut) document.body.classList.remove('sheet-open');
@@ -46,7 +46,7 @@ export function setupSteps(onOpen: () => void): void {
       const move = MOVES[event.key];
       if (!move) return;
       event.preventDefault();
-      open(tabs[(i + move + tabs.length) % tabs.length].dataset.step!, true);
+      open(tabs[(tabIndex + move + tabs.length) % tabs.length].dataset.step!, true);
     });
   });
 }
@@ -56,8 +56,8 @@ export function openStep(name: string): void {
 }
 
 export function setSummary(name: string, text: string): void {
-  const el = document.querySelector<HTMLElement>(`#summary-${name}`);
-  if (el) el.textContent = text;
+  const summary = document.querySelector<HTMLElement>(`#summary-${name}`);
+  if (summary) summary.textContent = text;
 }
 
 function swatch(style: StyleSpec): HTMLButtonElement {
@@ -95,17 +95,17 @@ function buildKinds(container: HTMLElement): void {
   const kinds = [{ name: 'All', looks: [] as string[], sample: ALL_SAMPLE }, ...LOOK_KINDS];
   const sample = document.querySelector<HTMLElement>('.look-sample');
   if (sample) sample.textContent = ALL_SAMPLE;
-  const chips = kinds.map((kind, i) => {
+  const chips = kinds.map((kind, kindIndex) => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'kind';
     chip.textContent = kind.name;
-    chip.setAttribute('aria-pressed', String(i === 0));
+    chip.setAttribute('aria-pressed', String(kindIndex === 0));
     chip.addEventListener('click', () => {
       for (const other of chips) other.setAttribute('aria-pressed', String(other === chip));
       if (sample) sample.textContent = kind.sample ?? CITY_SAMPLE;
       for (const button of container.querySelectorAll<HTMLButtonElement>('.swatch')) {
-        button.hidden = i > 0 && !kind.looks.includes(button.dataset.style!);
+        button.hidden = kindIndex > 0 && !kind.looks.includes(button.dataset.style!);
       }
       container.scrollTop = 0;
       container.scrollLeft = 0;
@@ -139,8 +139,8 @@ function revealSwatch(container: HTMLElement, button: HTMLElement): void {
 
 export function selectSwatch(container: HTMLElement, id: string): void {
   for (const button of container.querySelectorAll<HTMLButtonElement>('.swatch')) {
-    const on = button.dataset.style === id;
-    button.setAttribute('aria-selected', String(on));
-    if (on && container.clientHeight) revealSwatch(container, button);
+    const selected = button.dataset.style === id;
+    button.setAttribute('aria-selected', String(selected));
+    if (selected && container.clientHeight) revealSwatch(container, button);
   }
 }

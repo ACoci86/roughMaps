@@ -15,8 +15,8 @@ export type Drawing = {
   style: StyleSpec;
   settings: SketchSettings;
   part: SketchPart;
-  ctx: CanvasRenderingContext2D;
-  rc: RoughCanvas;
+  context: CanvasRenderingContext2D;
+  roughCanvas: RoughCanvas;
   width: number;
   height: number;
   roughness: number;
@@ -32,8 +32,8 @@ export type Drawing = {
   steps: Step[];
   sketched: (step: Step) => void;
   fixed: (step: Step) => void;
-  shaped: (key: string, i: number, shape: Shape, options: Options) => Placed;
+  shaped: (key: string, index: number, shape: Shape, options: Options) => Placed;
   paint: (drawable: Placed, options: Options) => void;
   ink: (drawable: Placed, pen: number, seed: number) => void;
-  line: (layer: string, shape: Shape, i: number) => Placed;
+  line: (layer: string, shape: Shape, index: number) => Placed;
 };

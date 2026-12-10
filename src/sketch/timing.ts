@@ -1,2 +1,2 @@
-export const DEV = import.meta.env.DEV;
-export const ms = (time: number) => `${Math.round(time)} ms`;
+export const DEVELOPMENT = import.meta.env.DEV;
+export const milliseconds = (time: number) => `${Math.round(time)} ms`;

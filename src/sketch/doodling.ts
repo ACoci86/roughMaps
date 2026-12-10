@@ -4,20 +4,20 @@ import type { Drawing } from './context';
 import type { Point, Scene, Shape } from './scene';
 import { mix } from './settings';
 
-export type DrawDoodle = (key: string, i: number, make: () => Doodle[], fill: string, stroke: string) => void;
+export type DrawDoodle = (key: string, index: number, make: () => Doodle[], fill: string, stroke: string) => void;
 
 const doodleCache = new WeakMap<Scene, Map<string, Doodle[][]>>();
 const treeCache = new WeakMap<Scene, { green: Point[]; forest: Point[] }>();
 
-export function doodleDrawer(d: Drawing): DrawDoodle {
-  const { scene, style, paint } = d;
+export function doodleDrawer(drawing: Drawing): DrawDoodle {
+  const { scene, style, paint } = drawing;
   let doodles = doodleCache.get(scene);
   if (!doodles) doodleCache.set(scene, (doodles = new Map()));
   const known = doodles;
-  return (key, i, make, fill, stroke) => {
+  return (key, index, make, fill, stroke) => {
     let list = known.get(key);
     if (!list) known.set(key, (list = []));
-    for (const { drawable, role } of (list[i] ??= make())) {
+    for (const { drawable, role } of (list[index] ??= make())) {
       if (role === 'badge') paint(drawable, { stroke, strokeWidth: 1, fill: style.paper });
       else if (role === 'canopy') paint(drawable, { stroke, strokeWidth: 0.6, fill, fillWeight: 0.8 });
       else paint(drawable, { stroke, strokeWidth: 1.1, fill });
@@ -28,7 +28,7 @@ export function doodleDrawer(d: Drawing): DrawDoodle {
 function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
   let spots = treeCache.get(scene);
   if (!spots) {
-    const rings = (list: Shape[]) => list.map((shape) => shape.map((l) => l.points));
+    const rings = (list: Shape[]) => list.map((shape) => shape.map((line) => line.points));
     const [green, forest] = treeSpots(
       [
         { areas: rings(scene.green), spacing: 24, seed: 7 },
@@ -42,20 +42,20 @@ function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
   return spots;
 }
 
-export function drawTrees(d: Drawing): void {
-  const { style, roughness, wobble, steps } = d;
-  const drawDoodle = doodleDrawer(d);
-  const cached = spotsFor(d.scene);
+export function drawTrees(drawing: Drawing): void {
+  const { style, roughness, wobble, steps } = drawing;
+  const drawDoodle = doodleDrawer(drawing);
+  const spots = spotsFor(drawing.scene);
   const trees = style.trees ?? 'all';
   const treeColor = (paint: AreaPaint) => paint.patternColor ?? mix(paint.color, style.ink, 0.45);
-  for (const [kind, list, colour] of [
-    ['green', trees === 'all' ? cached.green : [], treeColor(style.park)],
-    ['forest', trees === 'none' ? [] : cached.forest, treeColor(style.wood)],
+  for (const [kind, list, color] of [
+    ['green', trees === 'all' ? spots.green : [], treeColor(style.park)],
+    ['forest', trees === 'none' ? [] : spots.forest, treeColor(style.wood)],
   ] as const) {
-    list.forEach((spot, i) => {
+    list.forEach((spot, index) => {
       steps.push(() => {
-        const size = 8 + ((i * 7) % 5);
-        drawDoodle(`tree|${kind}|${roughness}`, i, () => tree(spot, size, i + 1, wobble), colour, style.ink);
+        const size = 8 + ((index * 7) % 5);
+        drawDoodle(`tree|${kind}|${roughness}`, index, () => tree(spot, size, index + 1, wobble), color, style.ink);
       });
     });
   }

@@ -10,30 +10,30 @@ const PAPER_GAP = 48;
 function rgba(colour: string): [number, number, number, number] | null {
   const hex = colour.trim().match(/^#([0-9a-f]{3,8})$/i)?.[1];
   if (hex) {
-    const full = hex.length <= 4 ? [...hex].map((c) => c + c).join('') : hex;
-    const v = [0, 2, 4, 6].map((i) => parseInt(full.slice(i, i + 2) || 'ff', 16));
-    return [v[0], v[1], v[2], v[3] / 255];
+    const full = hex.length <= 4 ? [...hex].map((digit) => digit + digit).join('') : hex;
+    const channels = [0, 2, 4, 6].map((offset) => parseInt(full.slice(offset, offset + 2) || 'ff', 16));
+    return [channels[0], channels[1], channels[2], channels[3] / 255];
   }
-  const fn = colour.match(/^rgba?\(([^)]+)\)$/i)?.[1];
-  if (!fn) return null;
-  const [r, g, b, a = 1] = fn.split(/[\s,/]+/).filter(Boolean).map(Number);
-  return [r, g, b, a];
+  const inside = colour.match(/^rgba?\(([^)]+)\)$/i)?.[1];
+  if (!inside) return null;
+  const [red, green, blue, alpha = 1] = inside.split(/[\s,/]+/).filter(Boolean).map(Number);
+  return [red, green, blue, alpha];
 }
 
 function paperLike(colour: string, paper: string): boolean {
-  const c = rgba(colour);
-  const p = rgba(paper);
-  if (!c || !p) return false;
-  if (c[3] < 0.2) return true;
-  return Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) < PAPER_GAP;
+  const ink = rgba(colour);
+  const sheet = rgba(paper);
+  if (!ink || !sheet) return false;
+  if (ink[3] < 0.2) return true;
+  return Math.hypot(ink[0] - sheet[0], ink[1] - sheet[1], ink[2] - sheet[2]) < PAPER_GAP;
 }
 
 function dark(colour: string): boolean {
-  const c = rgba(colour);
-  return !!c && c[3] >= 0.5 && (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255 < 0.3;
+  const channels = rgba(colour);
+  return !!channels && channels[3] >= 0.5 && (0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]) / 255 < 0.3;
 }
 
-type Run = { points: number[]; attrs: string; order: number; reach: number };
+type Run = { points: number[]; attributes: string; order: number; reach: number };
 type Mask = { rings: number[][]; order: number; rule: CanvasFillRule; ink: boolean };
 
 const COVER_SCALE = 0.2;
@@ -41,31 +41,31 @@ const COVER_STEP = 2.5;
 const SOLID_SCALE = 0.4;
 const SOLID_CELLS = 16e6;
 
-function clipSegment(ax: number, ay: number, bx: number, by: number, w: number, h: number): number[] | null {
-  let t0 = 0;
-  let t1 = 1;
-  const dx = bx - ax;
-  const dy = by - ay;
-  for (const [p, q] of [
-    [-dx, ax],
-    [dx, w - ax],
-    [-dy, ay],
-    [dy, h - ay],
+function clipSegment(startX: number, startY: number, endX: number, endY: number, width: number, height: number): number[] | null {
+  let enter = 0;
+  let exit = 1;
+  const deltaX = endX - startX;
+  const deltaY = endY - startY;
+  for (const [delta, room] of [
+    [-deltaX, startX],
+    [deltaX, width - startX],
+    [-deltaY, startY],
+    [deltaY, height - startY],
   ]) {
-    if (p === 0) {
-      if (q < 0) return null;
+    if (delta === 0) {
+      if (room < 0) return null;
       continue;
     }
-    const r = q / p;
-    if (p < 0) {
-      if (r > t1) return null;
-      if (r > t0) t0 = r;
+    const ratio = room / delta;
+    if (delta < 0) {
+      if (ratio > exit) return null;
+      if (ratio > enter) enter = ratio;
     } else {
-      if (r < t0) return null;
-      if (r < t1) t1 = r;
+      if (ratio < enter) return null;
+      if (ratio < exit) exit = ratio;
     }
   }
-  return [ax + t0 * dx, ay + t0 * dy, ax + t1 * dx, ay + t1 * dy];
+  return [startX + enter * deltaX, startY + enter * deltaY, startX + exit * deltaX, startY + exit * deltaY];
 }
 
 type State = {
@@ -82,8 +82,8 @@ type State = {
   matrix: Matrix;
 };
 
-type Op = { cmd: 'M' | 'L' | 'C' | 'Z'; at: number[] };
-type Piece = { ops: Op[]; x0: number; y0: number; x1: number; y1: number };
+type Command = { command: 'M' | 'L' | 'C' | 'Z'; at: number[] };
+type Piece = { commands: Command[]; left: number; top: number; right: number; bottom: number };
 
 const ANCHORS: Record<string, string> = { left: 'start', start: 'start', center: 'middle', right: 'end', end: 'end' };
 const BASELINES: Record<string, string> = {
@@ -95,55 +95,55 @@ const BASELINES: Record<string, string> = {
   bottom: 'text-after-edge',
 };
 
-function num(n: number): string {
-  return String(Math.round(n * 100) / 100);
+function rounded(value: number): string {
+  return String(Math.round(value * 100) / 100);
 }
 
-function tenths(n: number): string {
-  const sign = n < 0 ? '-' : '';
-  const a = Math.abs(n);
-  const whole = Math.floor(a / 10);
-  const part = a % 10;
+function tenths(value: number): string {
+  const sign = value < 0 ? '-' : '';
+  const size = Math.abs(value);
+  const whole = Math.floor(size / 10);
+  const part = size % 10;
   if (!part) return sign + whole;
   return `${sign}${whole || ''}.${part}`;
 }
 
 function pathData(pieces: Piece[]): string {
-  let out = '';
+  let data = '';
   let last = '';
-  let x = 0;
-  let y = 0;
+  let penX = 0;
+  let penY = 0;
   let startX = 0;
   let startY = 0;
-  const put = (cmd: string, values: number[]) => {
-    if (cmd !== last) out += cmd;
-    else if (values[0] >= 0) out += ' ';
-    values.forEach((v, i) => {
-      if (i > 0 && v >= 0) out += ' ';
-      out += tenths(v);
+  const put = (command: string, values: number[]) => {
+    if (command !== last) data += command;
+    else if (values[0] >= 0) data += ' ';
+    values.forEach((value, index) => {
+      if (index > 0 && value >= 0) data += ' ';
+      data += tenths(value);
     });
-    last = cmd === 'm' ? 'l' : cmd;
+    last = command === 'm' ? 'l' : command;
   };
   for (const piece of pieces) {
-    for (const { cmd, at } of piece.ops) {
-      if (cmd === 'Z') {
-        out += 'z';
+    for (const { command, at } of piece.commands) {
+      if (command === 'Z') {
+        data += 'z';
         last = 'z';
-        x = startX;
-        y = startY;
+        penX = startX;
+        penY = startY;
         continue;
       }
-      const relative = at.map((v, i) => v - (i % 2 ? y : x));
-      put(cmd.toLowerCase(), relative);
-      x = at[at.length - 2];
-      y = at[at.length - 1];
-      if (cmd === 'M') {
-        startX = x;
-        startY = y;
+      const relative = at.map((value, index) => value - (index % 2 ? penY : penX));
+      put(command.toLowerCase(), relative);
+      penX = at[at.length - 2];
+      penY = at[at.length - 1];
+      if (command === 'M') {
+        startX = penX;
+        startY = penY;
       }
     }
   }
-  return out;
+  return data;
 }
 
 function escape(text: string): string {
@@ -174,7 +174,7 @@ class SvgContext {
   private measurer = document.createElement('canvas').getContext('2d')!;
   readonly parts: string[] = [];
   readonly families = new Set<string>();
-  readonly chars = new Set<number>();
+  readonly characters = new Set<number>();
 
   readonly textParts: string[] = [];
   private runs: Run[] = [];
@@ -188,23 +188,23 @@ class SvgContext {
   ) {}
 
   get fillStyle() { return this.state.fillStyle; }
-  set fillStyle(v: string) { this.state.fillStyle = String(v); }
+  set fillStyle(value: string) { this.state.fillStyle = String(value); }
   get strokeStyle() { return this.state.strokeStyle; }
-  set strokeStyle(v: string) { this.state.strokeStyle = String(v); }
+  set strokeStyle(value: string) { this.state.strokeStyle = String(value); }
   get lineWidth() { return this.state.lineWidth; }
-  set lineWidth(v: number) { this.state.lineWidth = v; }
+  set lineWidth(value: number) { this.state.lineWidth = value; }
   get lineDashOffset() { return this.state.lineDashOffset; }
-  set lineDashOffset(v: number) { this.state.lineDashOffset = v; }
+  set lineDashOffset(value: number) { this.state.lineDashOffset = value; }
   get lineJoin() { return this.state.lineJoin; }
-  set lineJoin(v: CanvasLineJoin) { this.state.lineJoin = v; }
+  set lineJoin(value: CanvasLineJoin) { this.state.lineJoin = value; }
   get font() { return this.state.font; }
-  set font(v: string) { this.state.font = v; }
+  set font(value: string) { this.state.font = value; }
   get textAlign() { return this.state.textAlign; }
-  set textAlign(v: CanvasTextAlign) { this.state.textAlign = v; }
+  set textAlign(value: CanvasTextAlign) { this.state.textAlign = value; }
   get textBaseline() { return this.state.textBaseline; }
-  set textBaseline(v: CanvasTextBaseline) { this.state.textBaseline = v; }
+  set textBaseline(value: CanvasTextBaseline) { this.state.textBaseline = value; }
   get letterSpacing() { return this.state.letterSpacing; }
-  set letterSpacing(v: string) { this.state.letterSpacing = v; }
+  set letterSpacing(value: string) { this.state.letterSpacing = value; }
 
   save(): void {
     this.stack.push({ ...this.state, lineDash: [...this.state.lineDash], matrix: [...this.state.matrix] });
@@ -223,72 +223,81 @@ class SvgContext {
     return [...this.state.lineDash];
   }
 
-  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
-    this.state.matrix = [a, b, c, d, e, f];
+  setTransform(scaleX: number, skewY: number, skewX: number, scaleY: number, translateX: number, translateY: number): void {
+    this.state.matrix = [scaleX, skewY, skewX, scaleY, translateX, translateY];
   }
 
-  translate(x: number, y: number): void {
-    const m = this.state.matrix;
-    m[4] += m[0] * x + m[2] * y;
-    m[5] += m[1] * x + m[3] * y;
+  translate(offsetX: number, offsetY: number): void {
+    const matrix = this.state.matrix;
+    matrix[4] += matrix[0] * offsetX + matrix[2] * offsetY;
+    matrix[5] += matrix[1] * offsetX + matrix[3] * offsetY;
   }
 
   rotate(angle: number): void {
-    const [a, b, c, d, e, f] = this.state.matrix;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    this.state.matrix = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin, e, f];
+    const [scaleX, skewY, skewX, scaleY, translateX, translateY] = this.state.matrix;
+    const cosine = Math.cos(angle);
+    const sine = Math.sin(angle);
+    this.state.matrix = [
+      scaleX * cosine + skewX * sine,
+      skewY * cosine + scaleY * sine,
+      skewX * cosine - scaleX * sine,
+      scaleY * cosine - skewY * sine,
+      translateX,
+      translateY,
+    ];
   }
 
-  scale(x: number, y: number): void {
-    const m = this.state.matrix;
-    m[0] *= x;
-    m[1] *= x;
-    m[2] *= y;
-    m[3] *= y;
+  scale(factorX: number, factorY: number): void {
+    const matrix = this.state.matrix;
+    matrix[0] *= factorX;
+    matrix[1] *= factorX;
+    matrix[2] *= factorY;
+    matrix[3] *= factorY;
   }
 
   private zoom(): number {
-    const [a, b, c, d] = this.state.matrix;
-    return Math.sqrt(Math.abs(a * d - b * c));
+    const [scaleX, skewY, skewX, scaleY] = this.state.matrix;
+    return Math.sqrt(Math.abs(scaleX * scaleY - skewY * skewX));
   }
 
-  private add(cmd: 'M' | 'L' | 'C', coords: number[]): void {
-    const [a, b, c, d, e, f] = this.state.matrix;
+  private add(command: 'M' | 'L' | 'C', coordinates: number[]): void {
+    const [scaleX, skewY, skewX, scaleY, translateX, translateY] = this.state.matrix;
     const at: number[] = [];
-    for (let i = 0; i < coords.length; i += 2) {
-      const [x, y] = [coords[i], coords[i + 1]];
-      at.push(Math.round((a * x + c * y + e) * 10), Math.round((b * x + d * y + f) * 10));
+    for (let index = 0; index < coordinates.length; index += 2) {
+      const [pointX, pointY] = [coordinates[index], coordinates[index + 1]];
+      at.push(Math.round((scaleX * pointX + skewX * pointY + translateX) * 10), Math.round((skewY * pointX + scaleY * pointY + translateY) * 10));
     }
     let piece = this.pieces[this.pieces.length - 1];
-    if (cmd === 'M' || !piece) {
-      piece = { ops: [], x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    if (command === 'M' || !piece) {
+      piece = { commands: [], left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
       this.pieces.push(piece);
-      cmd = 'M';
+      command = 'M';
       at.splice(0, at.length - 2);
     }
-    piece.ops.push({ cmd, at });
-    for (let i = 0; i < at.length; i += 2) {
-      if (at[i] < piece.x0) piece.x0 = at[i];
-      if (at[i] > piece.x1) piece.x1 = at[i];
-      if (at[i + 1] < piece.y0) piece.y0 = at[i + 1];
-      if (at[i + 1] > piece.y1) piece.y1 = at[i + 1];
+    piece.commands.push({ command, at });
+    for (let index = 0; index < at.length; index += 2) {
+      if (at[index] < piece.left) piece.left = at[index];
+      if (at[index] > piece.right) piece.right = at[index];
+      if (at[index + 1] < piece.top) piece.top = at[index + 1];
+      if (at[index + 1] > piece.bottom) piece.bottom = at[index + 1];
     }
   }
 
   private onFrame(reach: number): Piece[] {
     const [width, height] = this.size();
-    const m = Math.ceil(reach * 10) + 10;
-    const w = width * 10;
-    const h = height * 10;
-    return this.pieces.filter((p) => p.x1 >= -m && p.x0 <= w + m && p.y1 >= -m && p.y0 <= h + m);
+    const margin = Math.ceil(reach * 10) + 10;
+    const frameRight = width * 10;
+    const frameBottom = height * 10;
+    return this.pieces.filter(
+      (piece) => piece.right >= -margin && piece.left <= frameRight + margin && piece.bottom >= -margin && piece.top <= frameBottom + margin,
+    );
   }
 
-  private emit(attrs: string, element: string): void {
-    if (attrs !== this.group) {
+  private emit(attributes: string, element: string): void {
+    if (attributes !== this.group) {
       if (this.group) this.parts.push('</g>');
-      if (attrs) this.parts.push(`<g ${attrs}>`);
-      this.group = attrs;
+      if (attributes) this.parts.push(`<g ${attributes}>`);
+      this.group = attributes;
     }
     this.parts.push(element);
   }
@@ -301,29 +310,29 @@ class SvgContext {
     this.pieces = [];
   }
 
-  moveTo(x: number, y: number): void {
-    this.add('M', [x, y]);
+  moveTo(pointX: number, pointY: number): void {
+    this.add('M', [pointX, pointY]);
   }
 
-  lineTo(x: number, y: number): void {
-    this.add('L', [x, y]);
+  lineTo(pointX: number, pointY: number): void {
+    this.add('L', [pointX, pointY]);
   }
 
-  bezierCurveTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number): void {
-    this.add('C', [x1, y1, x2, y2, x, y]);
+  bezierCurveTo(firstControlX: number, firstControlY: number, secondControlX: number, secondControlY: number, endX: number, endY: number): void {
+    this.add('C', [firstControlX, firstControlY, secondControlX, secondControlY, endX, endY]);
   }
 
   closePath(): void {
-    this.pieces[this.pieces.length - 1]?.ops.push({ cmd: 'Z', at: [] });
+    this.pieces[this.pieces.length - 1]?.commands.push({ command: 'Z', at: [] });
   }
 
-  private strokeAttrs(): string {
-    const z = this.zoom();
-    const s = this.state;
-    let attrs = `fill="none" stroke="${escape(s.strokeStyle)}" stroke-width="${num(s.lineWidth * z)}" stroke-linecap="round" stroke-linejoin="${s.lineJoin}"`;
-    if (s.lineDash.length) attrs += ` stroke-dasharray="${s.lineDash.map((v) => num(v * z)).join(' ')}"`;
-    if (s.lineDashOffset) attrs += ` stroke-dashoffset="${num(s.lineDashOffset * z)}"`;
-    return attrs;
+  private strokeAttributes(): string {
+    const zoom = this.zoom();
+    const state = this.state;
+    let attributes = `fill="none" stroke="${escape(state.strokeStyle)}" stroke-width="${rounded(state.lineWidth * zoom)}" stroke-linecap="round" stroke-linejoin="${state.lineJoin}"`;
+    if (state.lineDash.length) attributes += ` stroke-dasharray="${state.lineDash.map((segment) => rounded(segment * zoom)).join(' ')}"`;
+    if (state.lineDashOffset) attributes += ` stroke-dashoffset="${rounded(state.lineDashOffset * zoom)}"`;
+    return attributes;
   }
 
   fill(rule?: CanvasFillRule): void {
@@ -335,52 +344,58 @@ class SvgContext {
     if (!visible(this.state.fillStyle)) return;
     const pieces = this.onFrame(0);
     if (!pieces.length) return;
-    const ruleAttr = rule === 'evenodd' ? ' fill-rule="evenodd"' : '';
-    this.emit(`fill="${escape(this.state.fillStyle)}"${ruleAttr}`, `<path d="${pathData(pieces)}"/>`);
+    const ruleAttribute = rule === 'evenodd' ? ' fill-rule="evenodd"' : '';
+    this.emit(`fill="${escape(this.state.fillStyle)}"${ruleAttribute}`, `<path d="${pathData(pieces)}"/>`);
   }
 
   private laserLines(): number[][] {
     const [width, height] = this.size();
-    const w = width * 10;
-    const h = height * 10;
+    const frameRight = width * 10;
+    const frameBottom = height * 10;
     const runs: number[][] = [];
     for (const piece of this.pieces) {
       let run: number[] = [];
-      let x = 0;
-      let y = 0;
-      let sx = 0;
-      let sy = 0;
-      const to = (nx: number, ny: number) => {
-        const cut = clipSegment(x, y, nx, ny, w, h);
-        if (cut) {
-          const joined = run.length && run[run.length - 2] === cut[0] && run[run.length - 1] === cut[1];
+      let penX = 0;
+      let penY = 0;
+      let startX = 0;
+      let startY = 0;
+      const stepTo = (nextX: number, nextY: number) => {
+        const clipped = clipSegment(penX, penY, nextX, nextY, frameRight, frameBottom);
+        if (clipped) {
+          const joined = run.length && run[run.length - 2] === clipped[0] && run[run.length - 1] === clipped[1];
           if (!joined) {
             if (run.length >= 4) runs.push(run);
-            run = [cut[0], cut[1]];
+            run = [clipped[0], clipped[1]];
           }
-          run.push(cut[2], cut[3]);
+          run.push(clipped[2], clipped[3]);
         }
-        x = nx;
-        y = ny;
+        penX = nextX;
+        penY = nextY;
       };
-      for (const { cmd, at } of piece.ops) {
-        if (cmd === 'M') {
-          [x, y] = at;
-          [sx, sy] = at;
-        } else if (cmd === 'L') {
-          to(at[0], at[1]);
-        } else if (cmd === 'C') {
-          const [x0, y0] = [x, y];
-          for (let k = 1; k <= 6; k++) {
-            const t = k / 6;
-            const u = 1 - t;
-            to(
-              u * u * u * x0 + 3 * u * u * t * at[0] + 3 * u * t * t * at[2] + t * t * t * at[4],
-              u * u * u * y0 + 3 * u * u * t * at[1] + 3 * u * t * t * at[3] + t * t * t * at[5],
+      for (const { command, at } of piece.commands) {
+        if (command === 'M') {
+          [penX, penY] = at;
+          [startX, startY] = at;
+        } else if (command === 'L') {
+          stepTo(at[0], at[1]);
+        } else if (command === 'C') {
+          const [curveStartX, curveStartY] = [penX, penY];
+          for (let step = 1; step <= 6; step++) {
+            const along = step / 6;
+            const remaining = 1 - along;
+            stepTo(
+              remaining * remaining * remaining * curveStartX +
+                3 * remaining * remaining * along * at[0] +
+                3 * remaining * along * along * at[2] +
+                along * along * along * at[4],
+              remaining * remaining * remaining * curveStartY +
+                3 * remaining * remaining * along * at[1] +
+                3 * remaining * along * along * at[3] +
+                along * along * along * at[5],
             );
           }
         } else {
-          to(sx, sy);
+          stepTo(startX, startY);
         }
       }
       if (run.length >= 4) runs.push(run);
@@ -392,26 +407,32 @@ class SvgContext {
     const rings: number[][] = [];
     for (const piece of this.pieces) {
       let ring: number[] = [];
-      let x = 0;
-      let y = 0;
-      for (const { cmd, at } of piece.ops) {
-        if (cmd === 'M') {
+      let penX = 0;
+      let penY = 0;
+      for (const { command, at } of piece.commands) {
+        if (command === 'M') {
           if (ring.length >= 6) rings.push(ring);
           ring = [at[0], at[1]];
-          [x, y] = at;
-        } else if (cmd === 'L') {
+          [penX, penY] = at;
+        } else if (command === 'L') {
           ring.push(at[0], at[1]);
-          [x, y] = at;
-        } else if (cmd === 'C') {
-          for (let k = 1; k <= 4; k++) {
-            const t = k / 4;
-            const u = 1 - t;
+          [penX, penY] = at;
+        } else if (command === 'C') {
+          for (let step = 1; step <= 4; step++) {
+            const along = step / 4;
+            const remaining = 1 - along;
             ring.push(
-              u * u * u * x + 3 * u * u * t * at[0] + 3 * u * t * t * at[2] + t * t * t * at[4],
-              u * u * u * y + 3 * u * u * t * at[1] + 3 * u * t * t * at[3] + t * t * t * at[5],
+              remaining * remaining * remaining * penX +
+                3 * remaining * remaining * along * at[0] +
+                3 * remaining * along * along * at[2] +
+                along * along * along * at[4],
+              remaining * remaining * remaining * penY +
+                3 * remaining * remaining * along * at[1] +
+                3 * remaining * along * along * at[3] +
+                along * along * along * at[5],
             );
           }
-          [x, y] = [at[4], at[5]];
+          [penX, penY] = [at[4], at[5]];
         }
       }
       if (ring.length >= 6) rings.push(ring);
@@ -424,93 +445,93 @@ class SvgContext {
     this.masks.push({ rings, order: this.order++, rule, ink });
   }
 
-  private ringPath(g: CanvasRenderingContext2D, rings: number[][]): void {
-    g.beginPath();
+  private ringPath(context: CanvasRenderingContext2D, rings: number[][]): void {
+    context.beginPath();
     for (const ring of rings) {
-      g.moveTo(ring[0], ring[1]);
-      for (let k = 2; k < ring.length; k += 2) g.lineTo(ring[k], ring[k + 1]);
-      g.closePath();
+      context.moveTo(ring[0], ring[1]);
+      for (let index = 2; index < ring.length; index += 2) context.lineTo(ring[index], ring[index + 1]);
+      context.closePath();
     }
   }
 
   private covers(colour: string): boolean {
-    const c = rgba(colour);
-    return !!c && c[3] >= 0.5;
+    const channels = rgba(colour);
+    return !!channels && channels[3] >= 0.5;
   }
 
-  private coverage(): { order: Int32Array; cols: number; rows: number } {
+  private coverage(): { order: Int32Array; columns: number; rows: number } {
     const [width, height] = this.size();
-    const cols = Math.ceil(width * 10 * COVER_SCALE);
+    const columns = Math.ceil(width * 10 * COVER_SCALE);
     const rows = Math.ceil(height * 10 * COVER_SCALE);
-    const order = new Int32Array(cols * rows).fill(-1);
-    if (!this.masks.length || !cols || !rows) return { order, cols, rows };
+    const order = new Int32Array(columns * rows).fill(-1);
+    if (!this.masks.length || !columns || !rows) return { order, columns, rows };
     const canvas = document.createElement('canvas');
-    canvas.width = cols;
+    canvas.width = columns;
     canvas.height = rows;
-    const g = canvas.getContext('2d', { willReadFrequently: true })!;
-    g.setTransform(COVER_SCALE, 0, 0, COVER_SCALE, 0, 0);
-    this.masks.forEach((mask, i) => {
-      const code = i + 1;
-      g.fillStyle = `rgb(${(code >> 16) & 255}, ${(code >> 8) & 255}, ${code & 255})`;
-      this.ringPath(g, mask.rings);
-      g.fill(mask.rule);
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.setTransform(COVER_SCALE, 0, 0, COVER_SCALE, 0, 0);
+    this.masks.forEach((mask, maskIndex) => {
+      const code = maskIndex + 1;
+      context.fillStyle = `rgb(${(code >> 16) & 255}, ${(code >> 8) & 255}, ${code & 255})`;
+      this.ringPath(context, mask.rings);
+      context.fill(mask.rule);
     });
-    const data = g.getImageData(0, 0, cols, rows).data;
-    for (let i = 0; i < order.length; i++) {
-      const code = (data[i * 4] << 16) | (data[i * 4 + 1] << 8) | data[i * 4 + 2];
-      order[i] = code ? (this.masks[code - 1]?.order ?? -1) : -1;
+    const pixels = context.getImageData(0, 0, columns, rows).data;
+    for (let cell = 0; cell < order.length; cell++) {
+      const code = (pixels[cell * 4] << 16) | (pixels[cell * 4 + 1] << 8) | pixels[cell * 4 + 2];
+      order[cell] = code ? (this.masks[code - 1]?.order ?? -1) : -1;
     }
-    return { order, cols, rows };
+    return { order, columns, rows };
   }
 
   laserPaths(): string[] {
-    const { order, cols, rows } = this.coverage();
-    const covered = (x: number, y: number, after: number) => {
-      const c = Math.floor(x * COVER_SCALE);
-      const r = Math.floor(y * COVER_SCALE);
-      if (c < 0 || r < 0 || c >= cols || r >= rows) return true;
-      return order[r * cols + c] > after;
+    const { order, columns, rows } = this.coverage();
+    const covered = (pointX: number, pointY: number, after: number) => {
+      const column = Math.floor(pointX * COVER_SCALE);
+      const row = Math.floor(pointY * COVER_SCALE);
+      if (column < 0 || row < 0 || column >= columns || row >= rows) return true;
+      return order[row * columns + column] > after;
     };
     let reach = 0;
-    const hidden = (x: number, y: number, after: number) =>
-      covered(x, y, after) &&
-      covered(x - reach, y, after) &&
-      covered(x + reach, y, after) &&
-      covered(x, y - reach, after) &&
-      covered(x, y + reach, after);
-    const calls = new Map<string, { attrs: string; pieces: Piece[] }>();
+    const hidden = (pointX: number, pointY: number, after: number) =>
+      covered(pointX, pointY, after) &&
+      covered(pointX - reach, pointY, after) &&
+      covered(pointX + reach, pointY, after) &&
+      covered(pointX, pointY - reach, after) &&
+      covered(pointX, pointY + reach, after);
+    const calls = new Map<string, { attributes: string; pieces: Piece[] }>();
     for (const run of this.runs) {
-      const key = `${run.order}|${run.attrs}`;
+      const key = `${run.order}|${run.attributes}`;
       let call = calls.get(key);
-      if (!call) calls.set(key, (call = { attrs: run.attrs, pieces: [] }));
+      if (!call) calls.set(key, (call = { attributes: run.attributes, pieces: [] }));
       reach = Math.max(run.reach, 1 / COVER_SCALE);
-      let ops: Op[] = [];
+      let commands: Command[] = [];
       const flush = () => {
-        if (ops.length > 1) call!.pieces.push({ ops, x0: 0, y0: 0, x1: 0, y1: 0 });
-        ops = [];
+        if (commands.length > 1) call!.pieces.push({ commands, left: 0, top: 0, right: 0, bottom: 0 });
+        commands = [];
       };
-      const visit = (x: number, y: number) => {
-        const at = [Math.round(x), Math.round(y)];
-        const last = ops[ops.length - 1]?.at;
+      const visit = (pointX: number, pointY: number) => {
+        const at = [Math.round(pointX), Math.round(pointY)];
+        const last = commands[commands.length - 1]?.at;
         if (last && last[0] === at[0] && last[1] === at[1]) return;
-        ops.push({ cmd: ops.length ? 'L' : 'M', at });
+        commands.push({ command: commands.length ? 'L' : 'M', at });
       };
-      const p = run.points;
-      let shown = !hidden(p[0], p[1], run.order);
-      if (shown) visit(p[0], p[1]);
-      for (let i = 2; i < p.length; i += 2) {
-        const [ax, ay, bx, by] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
-        const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / COVER_STEP));
-        for (let k = 1; k <= steps; k++) {
-          const x = ax + ((bx - ax) * k) / steps;
-          const y = ay + ((by - ay) * k) / steps;
-          const now = !hidden(x, y, run.order);
+      const points = run.points;
+      let shown = !hidden(points[0], points[1], run.order);
+      if (shown) visit(points[0], points[1]);
+      for (let index = 2; index < points.length; index += 2) {
+        const [startX, startY, endX, endY] = [points[index - 2], points[index - 1], points[index], points[index + 1]];
+        const steps = Math.max(1, Math.ceil(Math.hypot(endX - startX, endY - startY) / COVER_STEP));
+        for (let step = 1; step <= steps; step++) {
+          const pointX = startX + ((endX - startX) * step) / steps;
+          const pointY = startY + ((endY - startY) * step) / steps;
+          const now = !hidden(pointX, pointY, run.order);
           if (now !== shown) {
-            if (now) visit(x, y);
+            if (now) visit(pointX, pointY);
             else flush();
             shown = now;
-          } else if (now && k === steps) {
-            visit(x, y);
+          } else if (now && step === steps) {
+            visit(pointX, pointY);
           }
         }
       }
@@ -518,15 +539,15 @@ class SvgContext {
     }
     const groups = new Map<string, string[]>();
     const seen = new Set<string>();
-    for (const { attrs, pieces } of calls.values()) {
-      const d = pathData(pieces);
-      if (!d || seen.has(d)) continue;
-      seen.add(d);
-      const list = groups.get(attrs);
-      if (list) list.push(`<path d="${d}"/>`);
-      else groups.set(attrs, [`<path d="${d}"/>`]);
+    for (const { attributes, pieces } of calls.values()) {
+      const path = pathData(pieces);
+      if (!path || seen.has(path)) continue;
+      seen.add(path);
+      const paths = groups.get(attributes);
+      if (paths) paths.push(`<path d="${path}"/>`);
+      else groups.set(attributes, [`<path d="${path}"/>`]);
     }
-    return [...groups].flatMap(([attrs, paths]) => [`<g ${attrs}>`, ...paths, '</g>']);
+    return [...groups].flatMap(([attributes, paths]) => [`<g ${attributes}>`, ...paths, '</g>']);
   }
 
   solidPaths(): string[] {
@@ -534,32 +555,32 @@ class SvgContext {
     if (first < 0) return [];
     const [width, height] = this.size();
     const scale = Math.min(SOLID_SCALE, Math.sqrt(SOLID_CELLS / (width * height * 100)));
-    const cols = Math.ceil(width * 10 * scale);
+    const columns = Math.ceil(width * 10 * scale);
     const rows = Math.ceil(height * 10 * scale);
     const canvas = document.createElement('canvas');
-    canvas.width = cols;
+    canvas.width = columns;
     canvas.height = rows;
-    const g = canvas.getContext('2d', { willReadFrequently: true })!;
-    g.setTransform(scale, 0, 0, scale, 0, 0);
-    g.fillStyle = '#000';
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    context.fillStyle = '#000';
     for (const mask of this.masks.slice(first)) {
-      g.globalCompositeOperation = mask.ink ? 'source-over' : 'destination-out';
-      this.ringPath(g, mask.rings);
-      g.fill(mask.rule);
+      context.globalCompositeOperation = mask.ink ? 'source-over' : 'destination-out';
+      this.ringPath(context, mask.rings);
+      context.fill(mask.rule);
     }
-    const alpha = g.getImageData(0, 0, cols, rows).data;
-    const wide = cols + 2;
+    const alpha = context.getImageData(0, 0, columns, rows).data;
+    const wide = columns + 2;
     const values = new Float32Array(wide * (rows + 2));
     for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < cols; col++) values[(row + 1) * wide + col + 1] = alpha[(row * cols + col) * 4 + 3] / 255;
+      for (let column = 0; column < columns; column++) values[(row + 1) * wide + column + 1] = alpha[(row * columns + column) * 4 + 3] / 255;
     }
     return outlines(values, wide, rows + 2, 0.4).map((ring) => {
-      const ops: Op[] = ring.map(([cx, cy], i) => ({
-        cmd: i ? 'L' : 'M',
-        at: [Math.round((cx - 0.5) / scale), Math.round((cy - 0.5) / scale)],
+      const commands: Command[] = ring.map(([gridX, gridY], index) => ({
+        command: index ? 'L' : 'M',
+        at: [Math.round((gridX - 0.5) / scale), Math.round((gridY - 0.5) / scale)],
       }));
-      ops.push({ cmd: 'Z', at: [] });
-      return `<path d="${pathData([{ ops, x0: 0, y0: 0, x1: 0, y1: 0 }])}"/>`;
+      commands.push({ command: 'Z', at: [] });
+      return `<path d="${pathData([{ commands, left: 0, top: 0, right: 0, bottom: 0 }])}"/>`;
     });
   }
 
@@ -567,126 +588,133 @@ class SvgContext {
     if (this.laser) {
       if (!visible(this.state.strokeStyle)) return;
       if (paperLike(this.state.strokeStyle, this.laser.paper)) return;
-      const dash = this.state.lineDash.length ? ` stroke-dasharray="${this.state.lineDash.map((v) => num(v * this.zoom())).join(' ')}"` : '';
-      const attrs = `fill="none" stroke="#000000" stroke-width="${LASER_LINE}" stroke-linecap="round" stroke-linejoin="round"${dash}`;
+      const dash = this.state.lineDash.length ? ` stroke-dasharray="${this.state.lineDash.map((segment) => rounded(segment * this.zoom())).join(' ')}"` : '';
+      const attributes = `fill="none" stroke="#000000" stroke-width="${LASER_LINE}" stroke-linecap="round" stroke-linejoin="round"${dash}`;
       const order = this.order++;
       const reach = this.state.lineWidth * this.zoom() * 5;
-      for (const points of this.laserLines()) this.runs.push({ points, attrs, order, reach });
+      for (const points of this.laserLines()) this.runs.push({ points, attributes, order, reach });
       return;
     }
     if (!visible(this.state.strokeStyle)) return;
     const pieces = this.onFrame(this.state.lineWidth * this.zoom());
     if (!pieces.length) return;
-    this.emit(this.strokeAttrs(), `<path d="${pathData(pieces)}"/>`);
+    this.emit(this.strokeAttributes(), `<path d="${pathData(pieces)}"/>`);
   }
 
-  fillRect(x: number, y: number, w: number, h: number): void {
+  fillRect(left: number, top: number, width: number, height: number): void {
     if (this.laser) {
       if (!visible(this.state.fillStyle) || !this.covers(this.state.fillStyle)) return;
-      const [a, b, c, d, e, f] = this.state.matrix;
-      const at = (px: number, py: number) => [(a * px + c * py + e) * 10, (b * px + d * py + f) * 10];
-      this.addMask([[...at(x, y), ...at(x + w, y), ...at(x + w, y + h), ...at(x, y + h)]], 'nonzero', dark(this.state.fillStyle));
+      const [scaleX, skewY, skewX, scaleY, translateX, translateY] = this.state.matrix;
+      const place = (pointX: number, pointY: number) => [
+        (scaleX * pointX + skewX * pointY + translateX) * 10,
+        (skewY * pointX + scaleY * pointY + translateY) * 10,
+      ];
+      this.addMask(
+        [[...place(left, top), ...place(left + width, top), ...place(left + width, top + height), ...place(left, top + height)]],
+        'nonzero',
+        dark(this.state.fillStyle),
+      );
       return;
     }
     if (!visible(this.state.fillStyle)) return;
     const saved = this.pieces;
     this.pieces = [];
-    this.moveTo(x, y);
-    this.lineTo(x + w, y);
-    this.lineTo(x + w, y + h);
-    this.lineTo(x, y + h);
+    this.moveTo(left, top);
+    this.lineTo(left + width, top);
+    this.lineTo(left + width, top + height);
+    this.lineTo(left, top + height);
     this.closePath();
     this.fill();
     this.pieces = saved;
   }
 
-  private text(text: string, x: number, y: number, paint: string): void {
-    const s = this.state;
-    const family = s.font.match(/"([^"]+)"/)?.[1];
+  private text(text: string, textX: number, textY: number, paint: string): void {
+    const state = this.state;
+    const family = state.font.match(/"([^"]+)"/)?.[1];
     if (family) this.families.add(family);
-    for (const char of text) this.chars.add(char.codePointAt(0)!);
-    const [a, b, c, d, e, f] = s.matrix;
-    const font = s.font.replace(/"/g, "'");
-    const spacing = parseFloat(s.letterSpacing) ? ` letter-spacing="${escape(s.letterSpacing)}"` : '';
+    for (const character of text) this.characters.add(character.codePointAt(0)!);
+    const [scaleX, skewY, skewX, scaleY, translateX, translateY] = state.matrix;
+    const font = state.font.replace(/"/g, "'");
+    const spacing = parseFloat(state.letterSpacing) ? ` letter-spacing="${escape(state.letterSpacing)}"` : '';
     this.emit(
       '',
-      `<text transform="matrix(${[a, b, c, d, e, f].map(num).join(' ')})" x="${num(x)}" y="${num(y)}" ` +
-        `style="font: ${escape(font)}; white-space: pre" text-anchor="${ANCHORS[s.textAlign] ?? 'start'}" ` +
-        `dominant-baseline="${BASELINES[s.textBaseline] ?? 'alphabetic'}"${spacing} ${paint}>${escape(text)}</text>`,
+      `<text transform="matrix(${[scaleX, skewY, skewX, scaleY, translateX, translateY].map(rounded).join(' ')})" x="${rounded(textX)}" y="${rounded(textY)}" ` +
+        `style="font: ${escape(font)}; white-space: pre" text-anchor="${ANCHORS[state.textAlign] ?? 'start'}" ` +
+        `dominant-baseline="${BASELINES[state.textBaseline] ?? 'alphabetic'}"${spacing} ${paint}>${escape(text)}</text>`,
     );
   }
 
-  private outline(text: string, x: number, y: number): string {
-    const s = this.state;
+  private outline(text: string, textX: number, textY: number): string {
+    const state = this.state;
     const canvas = (this.outliner ??= document.createElement('canvas'));
-    const g = canvas.getContext('2d', { willReadFrequently: true })!;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
     const setup = () => {
-      g.font = s.font;
-      if ('letterSpacing' in g) g.letterSpacing = s.letterSpacing;
-      g.textAlign = s.textAlign;
-      g.textBaseline = s.textBaseline;
+      context.font = state.font;
+      if ('letterSpacing' in context) context.letterSpacing = state.letterSpacing;
+      context.textAlign = state.textAlign;
+      context.textBaseline = state.textBaseline;
     };
     setup();
-    const m = g.measureText(text);
-    const left = m.actualBoundingBoxLeft;
-    const up = m.actualBoundingBoxAscent;
-    const pad = 3;
-    const w = Math.ceil((left + m.actualBoundingBoxRight) * TEXT_SCALE) + pad * 2;
-    const h = Math.ceil((up + m.actualBoundingBoxDescent) * TEXT_SCALE) + pad * 2;
-    if (w < 4 || h < 4 || w * h > 6e6) return '';
-    canvas.width = w;
-    canvas.height = h;
+    const metrics = context.measureText(text);
+    const left = metrics.actualBoundingBoxLeft;
+    const ascent = metrics.actualBoundingBoxAscent;
+    const padding = 3;
+    const width = Math.ceil((left + metrics.actualBoundingBoxRight) * TEXT_SCALE) + padding * 2;
+    const height = Math.ceil((ascent + metrics.actualBoundingBoxDescent) * TEXT_SCALE) + padding * 2;
+    if (width < 4 || height < 4 || width * height > 6e6) return '';
+    canvas.width = width;
+    canvas.height = height;
     setup();
-    g.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, pad + left * TEXT_SCALE, pad + up * TEXT_SCALE);
-    g.fillStyle = '#000';
-    g.fillText(text, 0, 0);
-    const alpha = g.getImageData(0, 0, w, h).data;
-    const cols = w + 2;
-    const values = new Float32Array(cols * (h + 2));
-    for (let row = 0; row < h; row++) {
-      for (let col = 0; col < w; col++) values[(row + 1) * cols + col + 1] = alpha[(row * w + col) * 4 + 3] / 256;
+    context.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, padding + left * TEXT_SCALE, padding + ascent * TEXT_SCALE);
+    context.fillStyle = '#000';
+    context.fillText(text, 0, 0);
+    const alpha = context.getImageData(0, 0, width, height).data;
+    const columns = width + 2;
+    const values = new Float32Array(columns * (height + 2));
+    for (let row = 0; row < height; row++) {
+      for (let column = 0; column < width; column++) values[(row + 1) * columns + column + 1] = alpha[(row * width + column) * 4 + 3] / 256;
     }
-    const [a, b, c, d, e, f] = s.matrix;
+    const [scaleX, skewY, skewX, scaleY, translateX, translateY] = state.matrix;
     const halo = 1.5;
-    const corner = (cx: number, cy: number) => {
-      const tx = x + cx;
-      const ty = y + cy;
-      return [(a * tx + c * ty + e) * 10, (b * tx + d * ty + f) * 10];
+    const corner = (offsetX: number, offsetY: number) => {
+      const pointX = textX + offsetX;
+      const pointY = textY + offsetY;
+      return [(scaleX * pointX + skewX * pointY + translateX) * 10, (skewY * pointX + scaleY * pointY + translateY) * 10];
     };
-    const [l, r, t, bo] = [-left - halo, m.actualBoundingBoxRight + halo, -up - halo, m.actualBoundingBoxDescent + halo];
-    this.addMask([[...corner(l, t), ...corner(r, t), ...corner(r, bo), ...corner(l, bo)]]);
-    return outlines(values, cols, h + 2, 0.4)
+    const [boxLeft, boxRight, boxTop, boxBottom] = [-left - halo, metrics.actualBoundingBoxRight + halo, -ascent - halo, metrics.actualBoundingBoxDescent + halo];
+    this.addMask([[...corner(boxLeft, boxTop), ...corner(boxRight, boxTop), ...corner(boxRight, boxBottom), ...corner(boxLeft, boxBottom)]]);
+    return outlines(values, columns, height + 2, 0.4)
       .map((ring) =>
         ring
-          .map(([cx, cy], i) => {
-            const tx = x + (cx - pad - left * TEXT_SCALE) / TEXT_SCALE;
-            const ty = y + (cy - pad - up * TEXT_SCALE) / TEXT_SCALE;
-            return `${i ? 'L' : 'M'}${num(a * tx + c * ty + e)} ${num(b * tx + d * ty + f)}`;
+          .map(([gridX, gridY], index) => {
+            const pointX = textX + (gridX - padding - left * TEXT_SCALE) / TEXT_SCALE;
+            const pointY = textY + (gridY - padding - ascent * TEXT_SCALE) / TEXT_SCALE;
+            return `${index ? 'L' : 'M'}${rounded(scaleX * pointX + skewX * pointY + translateX)} ${rounded(skewY * pointX + scaleY * pointY + translateY)}`;
           })
           .join('') + 'Z',
       )
       .join('');
   }
 
-  fillText(text: string, x: number, y: number): void {
+  fillText(text: string, textX: number, textY: number): void {
     if (!visible(this.state.fillStyle)) return;
     if (this.laser) {
       if (paperLike(this.state.fillStyle, this.laser.paper) || !text.trim()) return;
-      const d = this.outline(text, x, y);
-      if (d) this.textParts.push(`<path d="${d}"/>`);
+      const path = this.outline(text, textX, textY);
+      if (path) this.textParts.push(`<path d="${path}"/>`);
       return;
     }
-    this.text(text, x, y, `fill="${escape(this.state.fillStyle)}"`);
+    this.text(text, textX, textY, `fill="${escape(this.state.fillStyle)}"`);
   }
 
-  strokeText(text: string, x: number, y: number): void {
+  strokeText(text: string, textX: number, textY: number): void {
     if (this.laser || !visible(this.state.strokeStyle)) return;
-    const s = this.state;
+    const state = this.state;
     this.text(
       text,
-      x,
-      y,
-      `fill="none" stroke="${escape(s.strokeStyle)}" stroke-width="${num(s.lineWidth)}" stroke-linejoin="${s.lineJoin}"`,
+      textX,
+      textY,
+      `fill="none" stroke="${escape(state.strokeStyle)}" stroke-width="${rounded(state.lineWidth)}" stroke-linejoin="${state.lineJoin}"`,
     );
   }
 
@@ -697,12 +725,12 @@ class SvgContext {
   }
 }
 
-function inRange(range: string, chars: Set<number>): boolean {
+function inRange(range: string, characters: Set<number>): boolean {
   return range.split(',').some((part) => {
     const [from, to = from] = part.trim().replace(/^U\+/i, '').split('-');
     const low = parseInt(from.replace(/\?/g, '0'), 16);
     const high = parseInt(to.replace(/\?/g, 'F'), 16);
-    for (const c of chars) if (c >= low && c <= high) return true;
+    for (const code of characters) if (code >= low && code <= high) return true;
     return false;
   });
 }
@@ -717,16 +745,16 @@ async function toDataUrl(url: string): Promise<string> {
   });
 }
 
-async function embeddedFonts(families: Set<string>, chars: Set<number>): Promise<string> {
+async function embeddedFonts(families: Set<string>, characters: Set<number>): Promise<string> {
   const links = [...document.querySelectorAll<HTMLLinkElement>('link[href*="fonts.googleapis.com/css2"]:not([data-preview])')];
-  if (!links.length || !chars.size) return '';
+  if (!links.length || !characters.size) return '';
   try {
     const sheets = await Promise.all(links.map(async (link) => (await fetch(link.href)).text()));
     const faces = sheets.join('\n').match(/@font-face\s*{[^}]*}/g) ?? [];
     const wanted = faces.filter((face) => {
       const family = face.match(/font-family:\s*'([^']+)'/)?.[1] ?? '';
       const range = face.match(/unicode-range:\s*([^;]+);/)?.[1];
-      return families.has(family) && (!range || inRange(range, chars));
+      return families.has(family) && (!range || inRange(range, characters));
     });
     const embedded = await Promise.all(
       wanted.map(async (face) => {
@@ -746,40 +774,40 @@ export type SvgCanvas = {
 };
 
 export function svgCanvas(laser: (Laser & { trim: number }) | null = null): SvgCanvas {
-  const target = { width: 0, height: 0, getContext: () => ctx };
-  const ctx = new SvgContext(() => [target.width, target.height], laser);
+  const target = { width: 0, height: 0, getContext: () => context };
+  const context = new SvgContext(() => [target.width, target.height], laser);
   return {
     canvas: target as unknown as HTMLCanvasElement,
     toSvg: async ({ width, height }) => {
-      ctx.finish();
+      context.finish();
       if (laser) {
-        const t = laser.trim;
+        const trim = laser.trim;
         return [
           `<?xml version="1.0" encoding="UTF-8"?>`,
           `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${target.width} ${target.height}">`,
           `<g id="engrave-lines">`,
-          ...ctx.laserPaths(),
+          ...context.laserPaths(),
           `</g>`,
           `<g id="engrave-solid" fill="none" stroke="#0000ff" stroke-width="${LASER_LINE}">`,
-          ...ctx.solidPaths(),
+          ...context.solidPaths(),
           `</g>`,
           `<g id="engrave-text" fill="none" stroke="#0000ff" stroke-width="${LASER_LINE}">`,
-          ...ctx.textParts,
+          ...context.textParts,
           `</g>`,
           `<g id="cut" fill="none" stroke="#ff0000" stroke-width="${LASER_LINE}">`,
-          `<rect x="${num(t)}" y="${num(t)}" width="${num(target.width - t * 2)}" height="${num(target.height - t * 2)}"/>`,
+          `<rect x="${rounded(trim)}" y="${rounded(trim)}" width="${rounded(target.width - trim * 2)}" height="${rounded(target.height - trim * 2)}"/>`,
           `</g>`,
           `</svg>`,
         ].join('\n');
       }
-      const fonts = await embeddedFonts(ctx.families, ctx.chars);
+      const fonts = await embeddedFonts(context.families, context.characters);
       return [
         `<?xml version="1.0" encoding="UTF-8"?>`,
         `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${target.width} ${target.height}">`,
         fonts ? `<style><![CDATA[${fonts}]]></style>` : '',
         `<clipPath id="frame"><rect width="${target.width}" height="${target.height}"/></clipPath>`,
         `<g clip-path="url(#frame)">`,
-        ...ctx.parts.filter(Boolean),
+        ...context.parts.filter(Boolean),
         `</g>`,
         `</svg>`,
       ].join('\n');

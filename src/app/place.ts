@@ -1,37 +1,37 @@
 import { LngLat } from 'maplibre-gl';
-import { MIN_ZOOM, MAX_ZOOM, COUNTRY_MIN_ZOOM, COUNTRY_MAX_ZOOM } from '../picker';
+import { MINIMUM_ZOOM, MAXIMUM_ZOOM, COUNTRY_MINIMUM_ZOOM, COUNTRY_MAXIMUM_ZOOM } from '../picker';
 import { searchPlaces, suggestPlaces, matchCities, loadCities, samePlace, type Place } from '../search';
 import { loadCountries, loadCountryData, matchCountries, findCountry, countryPlace, type Country } from '../countries';
 import { openStep } from '../panel';
 import { posterLayout } from '../poster';
-import { $, frame, loading, map, narrow, preset, presetView, settings, state, titleInput, zoomLevel } from './state';
+import { find, frame, loading, map, narrow, preset, presetView, settings, state, titleInput, zoomLevel } from './state';
 import { setNormalMap, sketchWhenReady } from './redraw';
 import { showSummaries } from './look';
 import { showHighlightWord, updateCursor } from './extras';
 
-const searchForm = $<HTMLFormElement>('#search-form');
-const searchInput = $<HTMLInputElement>('#search');
-const searchStatus = $<HTMLParagraphElement>('#search-status');
-const searchResults = $<HTMLUListElement>('#search-results');
-const suggestionList = $<HTMLUListElement>('#suggestions');
-const framing = $<HTMLDivElement>('#framing');
-const start = $<HTMLDivElement>('#start');
-const fitAreaButton = $<HTMLButtonElement>('#fit-area');
-const closeUpButton = $<HTMLButtonElement>('#close-up');
-const lockButton = $<HTMLButtonElement>('#lock-button');
-const recenterButton = $<HTMLButtonElement>('#recenter-button');
-const rotateSlider = $<HTMLInputElement>('#rotate');
-const rotateValue = $<HTMLSpanElement>('#rotate-value');
-const straightenButton = $<HTMLButtonElement>('#straighten');
+const searchForm = find<HTMLFormElement>('#search-form');
+const searchInput = find<HTMLInputElement>('#search');
+const searchStatus = find<HTMLParagraphElement>('#search-status');
+const searchResults = find<HTMLUListElement>('#search-results');
+const suggestionList = find<HTMLUListElement>('#suggestions');
+const framing = find<HTMLDivElement>('#framing');
+const start = find<HTMLDivElement>('#start');
+const fitAreaButton = find<HTMLButtonElement>('#fit-area');
+const closeUpButton = find<HTMLButtonElement>('#close-up');
+const lockButton = find<HTMLButtonElement>('#lock-button');
+const recenterButton = find<HTMLButtonElement>('#recenter-button');
+const rotateSlider = find<HTMLInputElement>('#rotate');
+const rotateValue = find<HTMLSpanElement>('#rotate-value');
+const straightenButton = find<HTMLButtonElement>('#straighten');
 
 const SHACKLE_OPEN = 'M8 10.5V7.5a4 4 0 0 1 7.8-1.2';
 const SHACKLE_SHUT = 'M8 10.5V7.5a4 4 0 0 1 8 0v3';
-const AREA_MIN_ZOOM = 13;
-const SEARCH_MAX_ZOOM = 17;
+const AREA_MINIMUM_ZOOM = 13;
+const SEARCH_MAXIMUM_ZOOM = 17;
 const CLOSE_UP_ZOOM = 16;
 const SUGGEST_DELAY = 200;
-const MAX_SUGGESTIONS = 6;
-const FIELDS = 'input, textarea, select, [contenteditable="true"]';
+const MAXIMUM_SUGGESTIONS = 6;
+const EDITABLE_FIELDS = 'input, textarea, select, [contenteditable="true"]';
 
 let lastPlace: Place | null = null;
 let focusCapital: Country['capital'] = null;
@@ -44,25 +44,25 @@ function showZoom(): void {
   zoomLevel.textContent = `Zoom ${map.getZoom().toFixed(1)}`;
 }
 
-function setLocked(on: boolean): void {
-  state.locked = on;
+function setLocked(locked: boolean): void {
+  state.locked = locked;
   for (const handler of [map.dragPan, map.scrollZoom, map.touchZoomRotate, map.boxZoom, map.keyboard]) {
-    if (on) handler.disable();
+    if (locked) handler.disable();
     else handler.enable();
   }
   updateCursor();
-  frame.classList.toggle('locked', on);
-  const label = on ? 'Unlock the map' : 'Lock the map';
-  lockButton.setAttribute('aria-pressed', String(on));
+  frame.classList.toggle('locked', locked);
+  const label = locked ? 'Unlock the map' : 'Lock the map';
+  lockButton.setAttribute('aria-pressed', String(locked));
   lockButton.setAttribute('aria-label', label);
   lockButton.title = `${label} (L)`;
-  lockButton.querySelector('.shackle')!.setAttribute('d', on ? SHACKLE_SHUT : SHACKLE_OPEN);
+  lockButton.querySelector('.shackle')!.setAttribute('d', locked ? SHACKLE_SHUT : SHACKLE_OPEN);
 }
 
 export function showRecenter(): void {
-  const p = map.project(state.home);
+  const homePoint = map.project(state.home);
   const box = map.getContainer();
-  recenterButton.disabled = Math.hypot(p.x - box.clientWidth / 2, p.y - box.clientHeight / 2) < 2;
+  recenterButton.disabled = Math.hypot(homePoint.x - box.clientWidth / 2, homePoint.y - box.clientHeight / 2) < 2;
 }
 
 function flyTo(center: [number, number], zoom: number): void {
@@ -70,9 +70,9 @@ function flyTo(center: [number, number], zoom: number): void {
   state.fresh = true;
   loading.hidden = false;
   const here = map.getCenter();
-  const same = Math.abs(here.lng - center[0]) < 1e-6 && Math.abs(here.lat - center[1]) < 1e-6;
+  const sameCenter = Math.abs(here.lng - center[0]) < 1e-6 && Math.abs(here.lat - center[1]) < 1e-6;
   state.home = center;
-  if (same && Math.abs(map.getZoom() - zoom) < 0.01) {
+  if (sameCenter && Math.abs(map.getZoom() - zoom) < 0.01) {
     showRecenter();
     sketchWhenReady();
     return;
@@ -89,15 +89,15 @@ function setMode(country: boolean): void {
     focusCapital = null;
   }
   if (country) {
-    map.setMinZoom(COUNTRY_MIN_ZOOM);
-    map.setMaxZoom(COUNTRY_MAX_ZOOM);
+    map.setMinZoom(COUNTRY_MINIMUM_ZOOM);
+    map.setMaxZoom(COUNTRY_MAXIMUM_ZOOM);
   } else {
-    map.setMaxZoom(MAX_ZOOM);
-    map.setMinZoom(MIN_ZOOM);
+    map.setMaxZoom(MAXIMUM_ZOOM);
+    map.setMinZoom(MINIMUM_ZOOM);
   }
-  const projection = () => map.setProjection({ type: country ? 'globe' : 'mercator' });
-  if (map.isStyleLoaded()) projection();
-  else map.once('load', projection);
+  const applyProjection = () => map.setProjection({ type: country ? 'globe' : 'mercator' });
+  if (map.isStyleLoaded()) applyProjection();
+  else map.once('load', applyProjection);
   showHighlightWord();
   closeUpButton.textContent = country ? 'Capital close up' : 'Close up';
 }
@@ -111,26 +111,26 @@ function frameArea(place: Place): void {
     const { map: area } = posterLayout(width, height, settings.border, title);
     const room = 24;
     const padding = {
-      top: area.y0 + room,
-      bottom: height - area.y1 + room,
-      left: area.x0 + room,
-      right: width - area.x1 + room,
+      top: area.top + room,
+      bottom: height - area.bottom + room,
+      left: area.left + room,
+      right: width - area.right + room,
     };
     const camera = map.cameraForBounds(place.bounds, { padding });
-    const zoom = Math.min(COUNTRY_MAX_ZOOM, Math.max(COUNTRY_MIN_ZOOM, camera?.zoom ?? 5));
+    const zoom = Math.min(COUNTRY_MAXIMUM_ZOOM, Math.max(COUNTRY_MINIMUM_ZOOM, camera?.zoom ?? 5));
     const center = camera?.center ? (LngLat.convert(camera.center).toArray() as [number, number]) : place.center;
     flyTo(center, zoom);
     return;
   }
-  const fit = map.cameraForBounds(place.bounds, { padding: 20 })?.zoom ?? CLOSE_UP_ZOOM;
-  flyTo(place.center, Math.min(SEARCH_MAX_ZOOM, Math.max(AREA_MIN_ZOOM, fit)));
+  const fitZoom = map.cameraForBounds(place.bounds, { padding: 20 })?.zoom ?? CLOSE_UP_ZOOM;
+  flyTo(place.center, Math.min(SEARCH_MAXIMUM_ZOOM, Math.max(AREA_MINIMUM_ZOOM, fitZoom)));
 }
 
 export function frameTrip(bounds: [[number, number], [number, number]]): void {
   const [[west, south], [east, north]] = bounds;
   setMode(false);
-  const fit = map.cameraForBounds(bounds, { padding: 60 })?.zoom ?? CLOSE_UP_ZOOM;
-  flyTo([(west + east) / 2, (south + north) / 2], Math.min(SEARCH_MAX_ZOOM, Math.max(MIN_ZOOM, fit)));
+  const fitZoom = map.cameraForBounds(bounds, { padding: 60 })?.zoom ?? CLOSE_UP_ZOOM;
+  flyTo([(west + east) / 2, (south + north) / 2], Math.min(SEARCH_MAXIMUM_ZOOM, Math.max(MINIMUM_ZOOM, fitZoom)));
 }
 
 function setPlace(place: Place): void {
@@ -225,11 +225,11 @@ function pickSuggestion(place: Place): void {
 
 function showSuggestions(): void {
   suggestionList.replaceChildren(
-    ...suggestions.map((place, i) => {
+    ...suggestions.map((place, index) => {
       const [item, button] = placeItem(place, () => pickSuggestion(place));
-      button.className = i === activeSuggestion ? 'active' : '';
+      button.className = index === activeSuggestion ? 'active' : '';
       button.setAttribute('role', 'option');
-      button.setAttribute('aria-selected', String(i === activeSuggestion));
+      button.setAttribute('aria-selected', String(index === activeSuggestion));
       button.addEventListener('mousedown', (event) => event.preventDefault());
       return item;
     }),
@@ -252,7 +252,7 @@ function rotateTo(bearing: number): void {
 }
 
 function shortcut(event: KeyboardEvent): boolean {
-  return !(event.ctrlKey || event.metaKey || event.altKey) && !(event.target as HTMLElement).closest(FIELDS);
+  return !(event.ctrlKey || event.metaKey || event.altKey) && !(event.target as HTMLElement).closest(EDITABLE_FIELDS);
 }
 
 function focusSearch(): void {
@@ -291,9 +291,17 @@ function setupFraming(): void {
       flyTo(lastPlace.center, CLOSE_UP_ZOOM);
       return;
     }
-    const [name, lng, lat] = capital;
-    setPlace({ name, label: name, center: [lng, lat], bounds: [[lng - 0.05, lat - 0.05], [lng + 0.05, lat + 0.05]] });
-    flyTo([lng, lat], CLOSE_UP_ZOOM);
+    const [name, longitude, latitude] = capital;
+    setPlace({
+      name,
+      label: name,
+      center: [longitude, latitude],
+      bounds: [
+        [longitude - 0.05, latitude - 0.05],
+        [longitude + 0.05, latitude + 0.05],
+      ],
+    });
+    flyTo([longitude, latitude], CLOSE_UP_ZOOM);
   });
 }
 
@@ -309,7 +317,7 @@ function setupSearch(): void {
     let local: Place[] = [];
     Promise.all([matchCountries(query), matchCities(query)]).then(([countries, cities]) => {
       if (searchInput.value !== query) return;
-      const nearby = [...countries, ...cities].slice(0, MAX_SUGGESTIONS);
+      const nearby = [...countries, ...cities].slice(0, MAXIMUM_SUGGESTIONS);
       local = nearby;
       suggestions = nearby;
       activeSuggestion = -1;
@@ -323,8 +331,8 @@ function setupSearch(): void {
         const places = await suggestPlaces(query, request.signal);
         if (request.signal.aborted || searchInput.value !== query) return;
         const base = local.length ? local : suggestions;
-        const extra = places.filter((p) => !base.some((c) => samePlace(c, p)));
-        const merged = [...base, ...extra].slice(0, MAX_SUGGESTIONS);
+        const extra = places.filter((place) => !base.some((listed) => samePlace(listed, place)));
+        const merged = [...base, ...extra].slice(0, MAXIMUM_SUGGESTIONS);
         const active = suggestions[activeSuggestion];
         suggestions = merged;
         activeSuggestion = active ? merged.indexOf(active) : -1;
@@ -406,7 +414,7 @@ function setupRotation(): void {
 }
 
 function setupSearchShortcuts(): void {
-  $<HTMLButtonElement>('#search-focus').addEventListener('click', focusSearch);
+  find<HTMLButtonElement>('#search-focus').addEventListener('click', focusSearch);
   document.addEventListener('keydown', (event) => {
     if (event.key !== '/' || !shortcut(event)) return;
     event.preventDefault();

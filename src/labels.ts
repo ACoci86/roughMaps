@@ -49,8 +49,8 @@ const TRADITIONAL: Area[] = [
 ];
 const JAPAN: Area[] = [[122.5, 24, 154, 46]];
 
-function within([lng, lat]: [number, number], areas: Area[]): boolean {
-  return areas.some(([w, s, e, n]) => lng >= w && lng <= e && lat >= s && lat <= n);
+function within([longitude, latitude]: [number, number], areas: Area[]): boolean {
+  return areas.some(([west, south, east, north]) => longitude >= west && longitude <= east && latitude >= south && latitude <= north);
 }
 
 export function fontFamily(text: string, center: [number, number]): string {
@@ -90,7 +90,7 @@ export async function loadMapFont(family: string): Promise<void> {
 }
 
 function allLabels(scene: Scene): string[] {
-  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks].map((l) => l.name);
+  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks].map((label) => label.name);
 }
 
 export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void> {
@@ -98,19 +98,19 @@ export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void
   for (const text of allLabels(scene)) {
     const family = chosenFamily(text, scene.center, chosen);
     if (!byFamily.has(family)) byFamily.set(family, new Set());
-    for (const char of text) byFamily.get(family)!.add(char);
+    for (const character of text) byFamily.get(family)!.add(character);
   }
   byFamily.set(chosen, new Set([...(byFamily.get(chosen) ?? []), ...'Aa0123456789,m ']));
   await Promise.all(
-    [...byFamily].flatMap(([family, chars]) => {
-      const sample = [...chars].join('');
+    [...byFamily].flatMap(([family, characters]) => {
+      const sample = [...characters].join('');
       return [400, 700].map((weight) => document.fonts.load(`${weight} 16px "${family}"`, sample).catch(() => []));
     }),
   );
 }
 
 type Box = [number, number, number, number];
-type Glyph = { char: string; x: number; y: number; angle: number; width: number };
+type Glyph = { text: string; centerX: number; centerY: number; angle: number; width: number };
 
 export type PlacedLabel = {
   glyphs: Glyph[];
@@ -145,14 +145,14 @@ const STREET_SIZES: Record<string, number> = {
 };
 
 const SAME_NAME_GAP = 260;
-const MAX_PEAKS = 40;
+const MAXIMUM_PEAKS = 40;
 const PEAK_NAME_SIZE = 15;
 const PEAK_HEIGHT_SIZE = 12;
 
 export function formatHeight(metres: number): string {
   return `${metres.toLocaleString('en-US')} m`;
 }
-const MAX_BEND = 0.6;
+const MAXIMUM_BEND = 0.6;
 
 export class Placer {
   private boxes: Box[] = [];
@@ -161,12 +161,12 @@ export class Placer {
 
   fits(boxes: Box[]): boolean {
     return boxes.every(
-      ([x0, y0, x1, y1]) =>
-        x0 >= 4 &&
-        y0 >= 4 &&
-        x1 <= this.width - 4 &&
-        y1 <= this.height - 4 &&
-        !this.boxes.some(([a0, b0, a1, b1]) => x0 < a1 && x1 > a0 && y0 < b1 && y1 > b0),
+      ([left, top, right, bottom]) =>
+        left >= 4 &&
+        top >= 4 &&
+        right <= this.width - 4 &&
+        bottom <= this.height - 4 &&
+        !this.boxes.some(([placedLeft, placedTop, placedRight, placedBottom]) => left < placedRight && right > placedLeft && top < placedBottom && bottom > placedTop),
     );
   }
 
@@ -189,71 +189,71 @@ export function textFont(size: number, bold: boolean, family: string): string {
 
 function glyphBoxes(glyphs: Glyph[], size: number): Box[] {
   const half = size * 0.45;
-  return glyphs.flatMap(({ x, y, angle, width }) => {
+  return glyphs.flatMap(({ centerX, centerY, angle, width }) => {
     const steps = Math.max(1, Math.ceil(width / (half * 2)));
-    return Array.from({ length: steps }, (_, i): Box => {
-      const offset = steps === 1 ? 0 : (i / (steps - 1) - 0.5) * (width - half * 2);
-      const cx = x + Math.cos(angle) * offset;
-      const cy = y + Math.sin(angle) * offset;
-      return [cx - half, cy - half, cx + half, cy + half];
+    return Array.from({ length: steps }, (_, step): Box => {
+      const offset = steps === 1 ? 0 : (step / (steps - 1) - 0.5) * (width - half * 2);
+      const middleX = centerX + Math.cos(angle) * offset;
+      const middleY = centerY + Math.sin(angle) * offset;
+      return [middleX - half, middleY - half, middleX + half, middleY + half];
     });
   });
 }
 
-function straight(ctx: CanvasRenderingContext2D, text: string, [x, y]: Point): Glyph[] {
-  return [{ char: text, x, y, angle: 0, width: ctx.measureText(text).width }];
+function straight(context: CanvasRenderingContext2D, text: string, [centerX, centerY]: Point): Glyph[] {
+  return [{ text, centerX, centerY, angle: 0, width: context.measureText(text).width }];
 }
 
-function along(ctx: CanvasRenderingContext2D, text: string, points: Point[], size: number): Glyph[] | null {
-  const pts = points[points.length - 1][0] < points[0][0] ? [...points].reverse() : points;
+function along(context: CanvasRenderingContext2D, text: string, points: Point[], size: number): Glyph[] | null {
+  const ordered = points[points.length - 1][0] < points[0][0] ? [...points].reverse() : points;
   const cumulative = [0];
-  for (let i = 1; i < pts.length; i++) {
-    cumulative.push(cumulative[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let index = 1; index < ordered.length; index++) {
+    cumulative.push(cumulative[index - 1] + Math.hypot(ordered[index][0] - ordered[index - 1][0], ordered[index][1] - ordered[index - 1][1]));
   }
   const length = cumulative[cumulative.length - 1];
-  const widths = [...text].map((char) => ctx.measureText(char).width);
-  const total = JOINED.test(text) ? ctx.measureText(text).width : widths.reduce((a, b) => a + b, 0);
+  const widths = [...text].map((character) => context.measureText(character).width);
+  const total = JOINED.test(text) ? context.measureText(text).width : widths.reduce((sum, width) => sum + width, 0);
   if (total > length * 0.85) return null;
 
   const at = (distance: number) => {
-    let i = 1;
-    while (i < pts.length - 1 && cumulative[i] < distance) i++;
-    const [x0, y0] = pts[i - 1];
-    const [x1, y1] = pts[i];
-    const span = cumulative[i] - cumulative[i - 1] || 1;
-    const t = (distance - cumulative[i - 1]) / span;
-    return { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, angle: Math.atan2(y1 - y0, x1 - x0) };
+    let index = 1;
+    while (index < ordered.length - 1 && cumulative[index] < distance) index++;
+    const [fromX, fromY] = ordered[index - 1];
+    const [toX, toY] = ordered[index];
+    const span = cumulative[index] - cumulative[index - 1] || 1;
+    const fraction = (distance - cumulative[index - 1]) / span;
+    return { pointX: fromX + (toX - fromX) * fraction, pointY: fromY + (toY - fromY) * fraction, angle: Math.atan2(toY - fromY, toX - fromX) };
   };
 
   if (JOINED.test(text)) {
     const start = at((length - total) / 2);
     const end = at((length + total) / 2);
-    const angle = Math.atan2(end.y - start.y, end.x - start.x);
-    for (let k = 1; k < 8; k++) {
-      const p = at((length - total) / 2 + (total * k) / 8);
-      const offLine = Math.abs((p.x - start.x) * Math.sin(angle) - (p.y - start.y) * Math.cos(angle));
+    const angle = Math.atan2(end.pointY - start.pointY, end.pointX - start.pointX);
+    for (let step = 1; step < 8; step++) {
+      const point = at((length - total) / 2 + (total * step) / 8);
+      const offLine = Math.abs((point.pointX - start.pointX) * Math.sin(angle) - (point.pointY - start.pointY) * Math.cos(angle));
       if (offLine > size * 0.4) return null;
     }
-    return [{ char: text, x: (start.x + end.x) / 2, y: (start.y + end.y) / 2, angle, width: total }];
+    return [{ text, centerX: (start.pointX + end.pointX) / 2, centerY: (start.pointY + end.pointY) / 2, angle, width: total }];
   }
 
   const glyphs: Glyph[] = [];
   let cursor = (length - total) / 2;
-  for (const [i, char] of [...text].entries()) {
-    const { x, y, angle } = at(cursor + widths[i] / 2);
+  for (const [index, character] of [...text].entries()) {
+    const { pointX, pointY, angle } = at(cursor + widths[index] / 2);
     const previous = glyphs[glyphs.length - 1];
     if (previous) {
       const bend = Math.abs(Math.atan2(Math.sin(angle - previous.angle), Math.cos(angle - previous.angle)));
-      if (bend > MAX_BEND) return null;
+      if (bend > MAXIMUM_BEND) return null;
     }
-    glyphs.push({ char, x, y, angle, width: widths[i] });
-    cursor += widths[i];
+    glyphs.push({ text: character, centerX: pointX, centerY: pointY, angle, width: widths[index] });
+    cursor += widths[index];
   }
   return glyphs;
 }
 
 export function layoutLabels(
-  ctx: CanvasRenderingContext2D,
+  context: CanvasRenderingContext2D,
   scene: Scene,
   placer: Placer,
   scale: number,
@@ -265,9 +265,9 @@ export function layoutLabels(
   const placePoint = (label: Label, base: number, bold: boolean, role: PlacedLabel['role']) => {
     const size = Math.round(base * scale * 10) / 10;
     const family = chosenFamily(label.name, scene.center, chosen);
-    ctx.font = textFont(size, bold, family);
+    context.font = textFont(size, bold, family);
     for (const spot of [label.points[0], ...(label.spots ?? [])]) {
-      const glyphs = straight(ctx, label.name, spot);
+      const glyphs = straight(context, label.name, spot);
       if (placer.tryAdd(glyphBoxes(glyphs, size))) {
         placed.push({ glyphs, size, bold, role, family });
         return;
@@ -275,60 +275,60 @@ export function layoutLabels(
     }
   };
 
-  const placeLines = (labels: Label[], size: (l: Label) => number, role: PlacedLabel['role']) => {
+  const placeLines = (labels: Label[], size: (label: Label) => number, role: PlacedLabel['role']) => {
     const centres = new Map<string, Point[]>();
     for (const label of labels) {
-      const s = Math.round(size(label) * scale * 10) / 10;
+      const textSize = Math.round(size(label) * scale * 10) / 10;
       const family = chosenFamily(label.name, scene.center, chosen);
-      ctx.font = textFont(s, false, family);
-      const glyphs = along(ctx, label.name, label.points, s);
+      context.font = textFont(textSize, false, family);
+      const glyphs = along(context, label.name, label.points, textSize);
       if (!glyphs) continue;
       const middle = glyphs[Math.floor(glyphs.length / 2)];
       const same = centres.get(label.name) ?? [];
-      if (same.some(([x, y]) => Math.hypot(x - middle.x, y - middle.y) < SAME_NAME_GAP)) continue;
-      if (!placer.tryAdd(glyphBoxes(glyphs, s))) continue;
-      centres.set(label.name, [...same, [middle.x, middle.y]]);
-      placed.push({ glyphs, size: s, bold: false, role, family });
+      if (same.some(([centreX, centreY]) => Math.hypot(centreX - middle.centerX, centreY - middle.centerY) < SAME_NAME_GAP)) continue;
+      if (!placer.tryAdd(glyphBoxes(glyphs, textSize))) continue;
+      centres.set(label.name, [...same, [middle.centerX, middle.centerY]]);
+      placed.push({ glyphs, size: textSize, bold: false, role, family });
     }
   };
 
   [...scene.places]
-    .sort((a, b) => (PLACE_SIZES[b.kind] ?? 18) - (PLACE_SIZES[a.kind] ?? 18))
+    .sort((first, second) => (PLACE_SIZES[second.kind] ?? 18) - (PLACE_SIZES[first.kind] ?? 18))
     .forEach((label) => placePoint(label, PLACE_SIZES[label.kind] ?? 18, true, 'place'));
 
   const placePeak = (peak: Peak) => {
-    const [x, y] = peak.point;
+    const [peakX, peakY] = peak.point;
     const nameSize = Math.round(PEAK_NAME_SIZE * scale * 10) / 10;
     const heightSize = Math.round(PEAK_HEIGHT_SIZE * scale * 10) / 10;
     const family = chosenFamily(peak.name, scene.center, chosen);
-    const markBox: Box = [x - 7, y - 7, x + 7, y + 6];
+    const markBox: Box = [peakX - 7, peakY - 7, peakX + 7, peakY + 6];
     const lines: { text: string; size: number; bold: boolean; family: string }[] = [];
     if (peak.name) lines.push({ text: peak.name, size: nameSize, bold: true, family });
     if (peak.ele !== null) lines.push({ text: formatHeight(peak.ele), size: heightSize, bold: false, family: chosen });
-    const tall = lines.reduce((sum, l) => sum + l.size * 1.1, 0);
-    for (const top of [y + 8, y - 9 - tall]) {
+    const tall = lines.reduce((sum, line) => sum + line.size * 1.1, 0);
+    for (const top of [peakY + 8, peakY - 9 - tall]) {
       let cursor = top;
-      const made = lines.map((l) => {
-        ctx.font = textFont(l.size, l.bold, l.family);
-        const glyphs = straight(ctx, l.text, [x, cursor + l.size * 0.55]);
-        cursor += l.size * 1.1;
-        return { glyphs, size: l.size, bold: l.bold, role: 'peak' as const, family: l.family };
+      const made = lines.map((line) => {
+        context.font = textFont(line.size, line.bold, line.family);
+        const glyphs = straight(context, line.text, [peakX, cursor + line.size * 0.55]);
+        cursor += line.size * 1.1;
+        return { glyphs, size: line.size, bold: line.bold, role: 'peak' as const, family: line.family };
       });
-      if (!placer.tryAdd([markBox, ...made.flatMap((m) => glyphBoxes(m.glyphs, m.size))])) continue;
-      placed.push(...made.map((m, i) => (i === 0 ? { ...m, mark: { kind: peak.kind, point: peak.point } } : m)));
+      if (!placer.tryAdd([markBox, ...made.flatMap((label) => glyphBoxes(label.glyphs, label.size))])) continue;
+      placed.push(...made.map((label, index) => (index === 0 ? { ...label, mark: { kind: peak.kind, point: peak.point } } : label)));
       return;
     }
   };
   [...scene.peaks]
-    .sort((a, b) => Number(a.kind === 'saddle') - Number(b.kind === 'saddle') || (b.ele ?? 0) - (a.ele ?? 0) || b.name.length - a.name.length)
-    .slice(0, MAX_PEAKS)
+    .sort((first, second) => Number(first.kind === 'saddle') - Number(second.kind === 'saddle') || (second.ele ?? 0) - (first.ele ?? 0) || second.name.length - first.name.length)
+    .slice(0, MAXIMUM_PEAKS)
     .forEach(placePeak);
 
   scene.waterNames
-    .filter((l) => l.points.length === 1)
+    .filter((label) => label.points.length === 1)
     .forEach((label) => placePoint(label, 15, false, 'water'));
   placeLines(
-    scene.waterNames.filter((l) => l.points.length > 1).sort((a, b) => lineLength(b.points) - lineLength(a.points)),
+    scene.waterNames.filter((label) => label.points.length > 1).sort((first, second) => lineLength(second.points) - lineLength(first.points)),
     () => 17,
     'water',
   );
@@ -336,9 +336,9 @@ export function layoutLabels(
   const streetRank = (kind: string) => STREET_SIZES[kind] ?? 0;
   placeLines(
     scene.streetNames
-      .filter((l) => streetRank(l.kind) > 0)
-      .sort((a, b) => streetRank(b.kind) - streetRank(a.kind) || lineLength(b.points) - lineLength(a.points)),
-    (l) => streetRank(l.kind),
+      .filter((label) => streetRank(label.kind) > 0)
+      .sort((first, second) => streetRank(second.kind) - streetRank(first.kind) || lineLength(second.points) - lineLength(first.points)),
+    (label) => streetRank(label.kind),
     'street',
   );
 
@@ -347,60 +347,60 @@ export function layoutLabels(
   return placed;
 }
 
-function wiggle(n: number): number {
-  const x = Math.sin(n * 91.7 + 17.3) * 43758.5453;
-  return (x - Math.floor(x)) * 2 - 1;
+function wiggle(seed: number): number {
+  const value = Math.sin(seed * 91.7 + 17.3) * 43758.5453;
+  return (value - Math.floor(value)) * 2 - 1;
 }
 
-function letters(ctx: CanvasRenderingContext2D, glyphs: Glyph[]): Glyph[] {
-  return glyphs.flatMap((g) => {
-    const chars = [...g.char];
-    if (chars.length < 2 || JOINED.test(g.char)) return [g];
-    const widths = chars.map((c) => ctx.measureText(c).width);
-    const total = widths.reduce((a, b) => a + b, 0);
+function letters(context: CanvasRenderingContext2D, glyphs: Glyph[]): Glyph[] {
+  return glyphs.flatMap((glyph) => {
+    const characters = [...glyph.text];
+    if (characters.length < 2 || JOINED.test(glyph.text)) return [glyph];
+    const widths = characters.map((character) => context.measureText(character).width);
+    const total = widths.reduce((sum, width) => sum + width, 0);
     let cursor = -total / 2;
-    return chars.map((char, i) => {
-      const middle = cursor + widths[i] / 2;
-      cursor += widths[i];
-      return { char, x: g.x + Math.cos(g.angle) * middle, y: g.y + Math.sin(g.angle) * middle, angle: g.angle, width: widths[i] };
+    return characters.map((character, index) => {
+      const middle = cursor + widths[index] / 2;
+      cursor += widths[index];
+      return { text: character, centerX: glyph.centerX + Math.cos(glyph.angle) * middle, centerY: glyph.centerY + Math.sin(glyph.angle) * middle, angle: glyph.angle, width: widths[index] };
     });
   });
 }
 
 export function drawLabel(
-  ctx: CanvasRenderingContext2D,
+  context: CanvasRenderingContext2D,
   label: PlacedLabel,
   ink: string,
   halo: string,
   jitter = 0,
 ): void {
-  ctx.save();
-  ctx.font = textFont(label.size, label.bold, label.family);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(2.5, label.size * 0.22);
-  ctx.strokeStyle = halo;
-  ctx.fillStyle = ink;
-  const glyphs = jitter > 0 ? letters(ctx, label.glyphs) : label.glyphs;
+  context.save();
+  context.font = textFont(label.size, label.bold, label.family);
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.lineJoin = 'round';
+  context.lineWidth = Math.max(2.5, label.size * 0.22);
+  context.strokeStyle = halo;
+  context.fillStyle = ink;
+  const glyphs = jitter > 0 ? letters(context, label.glyphs) : label.glyphs;
   for (const pass of ['halo', 'ink'] as const) {
-    glyphs.forEach(({ char, x, y, angle }, i) => {
-      const seed = Math.round(x * 7 + y * 13) + i * 31;
-      ctx.save();
-      ctx.translate(x, y + wiggle(seed) * label.size * 0.08 * jitter);
-      ctx.rotate(angle + wiggle(seed + 1) * 0.12 * jitter);
+    glyphs.forEach(({ text, centerX, centerY, angle }, index) => {
+      const seed = Math.round(centerX * 7 + centerY * 13) + index * 31;
+      context.save();
+      context.translate(centerX, centerY + wiggle(seed) * label.size * 0.08 * jitter);
+      context.rotate(angle + wiggle(seed + 1) * 0.12 * jitter);
       const scale = 1 + wiggle(seed + 2) * 0.08 * jitter;
-      ctx.scale(scale, scale);
-      if (pass === 'ink') ctx.fillText(char, 0, 0);
-      else if (char !== ' ') ctx.strokeText(char, 0, 0);
+      context.scale(scale, scale);
+      if (pass === 'ink') context.fillText(text, 0, 0);
+      else if (text !== ' ') context.strokeText(text, 0, 0);
       else {
-        const w = ctx.measureText(' ').width + ctx.lineWidth;
-        ctx.fillStyle = halo;
-        ctx.fillRect(-w / 2, -label.size * 0.25, w, label.size * 0.5);
-        ctx.fillStyle = ink;
+        const spaceWidth = context.measureText(' ').width + context.lineWidth;
+        context.fillStyle = halo;
+        context.fillRect(-spaceWidth / 2, -label.size * 0.25, spaceWidth, label.size * 0.5);
+        context.fillStyle = ink;
       }
-      ctx.restore();
+      context.restore();
     });
   }
-  ctx.restore();
+  context.restore();
 }
