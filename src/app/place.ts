@@ -1,6 +1,6 @@
 import { LngLat } from 'maplibre-gl';
 import { MINIMUM_ZOOM, MAXIMUM_ZOOM, COUNTRY_MINIMUM_ZOOM, COUNTRY_MAXIMUM_ZOOM } from '../picker';
-import { searchPlaces, suggestPlaces, matchCities, loadCities, samePlace, type Place } from '../search';
+import { searchPlaces, suggestPlaces, matchCities, loadCities, nearestCity, samePlace, type Place } from '../search';
 import { loadCountries, loadCountryData, matchCountries, findCountry, countryPlace, type Country } from '../countries';
 import { openStep } from '../panel';
 import { posterLayout } from '../poster';
@@ -19,7 +19,12 @@ const start = find<HTMLDivElement>('#start');
 const fitAreaButton = find<HTMLButtonElement>('#fit-area');
 const closeUpButton = find<HTMLButtonElement>('#close-up');
 const lockButton = find<HTMLButtonElement>('#lock-button');
-const recenterButton = find<HTMLButtonElement>('#recenter-button');
+const zoomInButton = find<HTMLButtonElement>('#zoom-in-button');
+const zoomOutButton = find<HTMLButtonElement>('#zoom-out-button');
+const locate = find<HTMLDivElement>('#locate');
+const locateButton = find<HTMLButtonElement>('#locate-button');
+const locateStatus = find<HTMLParagraphElement>('#locate-status');
+const locateResults = find<HTMLUListElement>('#locate-results');
 const rotateSlider = find<HTMLInputElement>('#rotate');
 const rotateValue = find<HTMLSpanElement>('#rotate-value');
 const straightenButton = find<HTMLButtonElement>('#straighten');
@@ -32,6 +37,10 @@ const CLOSE_UP_ZOOM = 16;
 const SUGGEST_DELAY = 200;
 const MAXIMUM_SUGGESTIONS = 6;
 const EDITABLE_FIELDS = 'input, textarea, select, [contenteditable="true"]';
+const LOCATE_TIMEOUT = 15000;
+const LOCATE_MINIMUM_METRES = 250;
+const LOCATE_ROUGH_METRES = 5000;
+const NEAR_CITY_KILOMETRES = 25;
 
 let lastPlace: Place | null = null;
 let focusCapital: Country['capital'] = null;
@@ -39,9 +48,13 @@ let suggestTimer = 0;
 let suggestRequest: AbortController | null = null;
 let suggestions: Place[] = [];
 let activeSuggestion = -1;
+let locateRequest = 0;
 
 function showZoom(): void {
-  zoomLevel.textContent = `Zoom ${map.getZoom().toFixed(1)}`;
+  const zoom = map.getZoom();
+  zoomLevel.textContent = `Zoom ${zoom.toFixed(1)}`;
+  zoomInButton.disabled = state.locked || zoom >= map.getMaxZoom() - 0.01;
+  zoomOutButton.disabled = state.locked || zoom <= map.getMinZoom() + 0.01;
 }
 
 function setLocked(locked: boolean): void {
@@ -51,6 +64,7 @@ function setLocked(locked: boolean): void {
     else handler.enable();
   }
   updateCursor();
+  showZoom();
   frame.classList.toggle('locked', locked);
   const label = locked ? 'Unlock the map' : 'Lock the map';
   lockButton.setAttribute('aria-pressed', String(locked));
@@ -59,21 +73,13 @@ function setLocked(locked: boolean): void {
   lockButton.querySelector('.shackle')!.setAttribute('d', locked ? SHACKLE_SHUT : SHACKLE_OPEN);
 }
 
-export function showRecenter(): void {
-  const homePoint = map.project(state.home);
-  const box = map.getContainer();
-  recenterButton.disabled = Math.hypot(homePoint.x - box.clientWidth / 2, homePoint.y - box.clientHeight / 2) < 2;
-}
-
 function flyTo(center: [number, number], zoom: number): void {
   setNormalMap(false);
   state.fresh = true;
   loading.hidden = false;
   const here = map.getCenter();
   const sameCenter = Math.abs(here.lng - center[0]) < 1e-6 && Math.abs(here.lat - center[1]) < 1e-6;
-  state.home = center;
   if (sameCenter && Math.abs(map.getZoom() - zoom) < 0.01) {
-    showRecenter();
     sketchWhenReady();
     return;
   }
@@ -98,6 +104,7 @@ function setMode(country: boolean): void {
   const applyProjection = () => map.setProjection({ type: country ? 'globe' : 'mercator' });
   if (map.isStyleLoaded()) applyProjection();
   else map.once('load', applyProjection);
+  showZoom();
   showHighlightWord();
   closeUpButton.textContent = country ? 'Capital close up' : 'Close up';
 }
@@ -134,12 +141,16 @@ export function frameTrip(bounds: [[number, number], [number, number]]): void {
 }
 
 function setPlace(place: Place): void {
+  locateRequest += 1;
   state.placeName = place.name;
   titleInput.value = place.name;
   showSummaries();
   lastPlace = place;
   framing.hidden = false;
   start.hidden = true;
+  framing.after(locate);
+  showLocateStatus('');
+  locateResults.replaceChildren();
 }
 
 async function enterCountry(country: Country): Promise<void> {
@@ -178,6 +189,90 @@ async function goTo(place: Place): Promise<void> {
   setMode(false);
   setPlace(place);
   frameArea(place);
+}
+
+function locateError(error: GeolocationPositionError): string {
+  if (error.code === error.PERMISSION_DENIED) return 'Location is turned off for this site. Allow it in your browser settings, or search instead.';
+  if (error.code === error.TIMEOUT) return 'Finding your location took too long. Try again, or search instead.';
+  return 'Your browser could not find your location. Search for your place instead.';
+}
+
+function showLocateStatus(text: string, busy = false): void {
+  locateStatus.textContent = text;
+  locateStatus.hidden = !text;
+  locateStatus.classList.toggle('busy', busy);
+}
+
+function findPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: false,
+      timeout: LOCATE_TIMEOUT,
+      maximumAge: 0,
+    }),
+  );
+}
+
+async function findLocation(): Promise<void> {
+  const request = ++locateRequest;
+  locateButton.disabled = true;
+  locateResults.replaceChildren();
+  showLocateStatus('Finding your location...', true);
+  try {
+    await showLocation(request);
+  } finally {
+    locateButton.disabled = false;
+  }
+}
+
+async function showLocation(request: number): Promise<void> {
+  let position: GeolocationPosition;
+  try {
+    position = await findPosition();
+  } catch (error) {
+    if (request === locateRequest) showLocateStatus(locateError(error as GeolocationPositionError));
+    return;
+  }
+  if (request !== locateRequest) return;
+  const { longitude, latitude, accuracy } = position.coords;
+  const rough = accuracy > LOCATE_ROUGH_METRES;
+  const city = await nearestCity(longitude, latitude, rough ? Math.max(NEAR_CITY_KILOMETRES, accuracy / 1000) : NEAR_CITY_KILOMETRES);
+  if (request !== locateRequest) return;
+  if (rough) {
+    showRoughLocation(accuracy, city);
+    return;
+  }
+  const latitudeSpan = Math.max(accuracy, LOCATE_MINIMUM_METRES) / 111320;
+  const longitudeSpan = latitudeSpan / Math.max(0.2, Math.cos((latitude * Math.PI) / 180));
+  const around: Place['bounds'] = [
+    [longitude - longitudeSpan, latitude - latitudeSpan],
+    [longitude + longitudeSpan, latitude + latitudeSpan],
+  ];
+  const name = city?.name ?? 'My place';
+  showLocateStatus('');
+  searchResults.replaceChildren();
+  searchStatus.textContent = city ? `Your location, near ${city.label}` : 'Your location';
+  setMode(false);
+  setPlace({ name, label: name, center: [longitude, latitude], bounds: city?.bounds ?? around });
+  const fitZoom = map.cameraForBounds(around, { padding: 20 })?.zoom ?? CLOSE_UP_ZOOM;
+  flyTo([longitude, latitude], Math.min(CLOSE_UP_ZOOM, Math.max(AREA_MINIMUM_ZOOM, fitZoom)));
+}
+
+function showRoughLocation(accuracy: number, city: Place | null): void {
+  const within = `within about ${Math.round(accuracy / 1000)} km`;
+  if (!city) {
+    showLocateStatus(`Your browser only knows roughly where you are (${within}). Search for your place instead.`);
+    return;
+  }
+  showLocateStatus(`Your browser only knows roughly where you are (${within}). Search for your place, or start near:`);
+  const [item] = placeItem(city, () => {
+    showLocateStatus('');
+    locateResults.replaceChildren();
+    searchResults.replaceChildren();
+    searchStatus.textContent = city.label;
+    goTo(city);
+  });
+  locateResults.replaceChildren(item);
 }
 
 function placeItem(place: Place, onClick: () => void): [HTMLLIElement, HTMLButtonElement] {
@@ -269,12 +364,21 @@ export function setupView(): void {
 
 function setupLock(): void {
   lockButton.addEventListener('click', () => setLocked(!state.locked));
-  recenterButton.addEventListener('click', () => map.easeTo({ center: state.home, duration: 600 }));
-  map.on('moveend', showRecenter);
+  zoomInButton.addEventListener('click', () => map.zoomIn({ duration: 300 }));
+  zoomOutButton.addEventListener('click', () => map.zoomOut({ duration: 300 }));
   document.addEventListener('keydown', (event) => {
-    if (event.key.toLowerCase() !== 'l' || !shortcut(event)) return;
-    setLocked(!state.locked);
+    if (!shortcut(event)) return;
+    const key = event.key.toLowerCase();
+    if (key === 'l') setLocked(!state.locked);
+    if ((event.target as HTMLElement).closest('.maplibregl-canvas-container') || state.locked) return;
+    if (key === '+' || key === '=') map.zoomIn({ duration: 300 });
+    if (key === '-' || key === '_') map.zoomOut({ duration: 300 });
   });
+}
+
+function setupLocate(): void {
+  locate.hidden = !('geolocation' in navigator) || !window.isSecureContext;
+  locateButton.addEventListener('click', findLocation);
 }
 
 function setupFraming(): void {
@@ -430,4 +534,5 @@ export function setupPlace(): void {
   setupSearch();
   setupRotation();
   setupSearchShortcuts();
+  setupLocate();
 }

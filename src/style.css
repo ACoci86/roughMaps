@@ -1170,6 +1170,63 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   color: var(--accent-strong);
 }
 
+.start-locate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.locate {
+  display: grid;
+  gap: 10px;
+}
+
+#framing + .locate {
+  margin-top: 10px;
+}
+
+.locate-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.locate-status.busy::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: locate-spin 0.8s linear infinite;
+}
+
+@keyframes locate-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.locate-results {
+  margin: 0;
+}
+
+.locate-results:empty {
+  display: none;
+}
+
 .try {
   display: flex;
   flex-wrap: wrap;
@@ -2454,6 +2511,10 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   .cup img,
   .steam path {
     animation: none !important;
+  }
+
+  .locate-status.busy::before {
+    animation: none;
   }
 }
 

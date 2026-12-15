@@ -34,7 +34,6 @@ export function createPicker(container: HTMLElement): maplibregl.Map {
 
   map.dragRotate.disable();
   map.touchZoomRotate.disableRotation();
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
   return map;
 }

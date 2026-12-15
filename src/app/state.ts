@@ -41,7 +41,6 @@ export const state = {
   fresh: true,
   normalMap: false,
   locked: false,
-  home: presetView(preset).center,
   placeName: preset.place,
   pins: [] as Pin[],
   routes: [] as Route[],

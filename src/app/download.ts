@@ -154,7 +154,6 @@ export async function applyConfig(config: Config): Promise<void> {
   showOutput();
   fitPreview();
   await restoreCountry(config.country);
-  state.home = config.center;
   map.jumpTo({ center: config.center, zoom: config.zoom, bearing: config.bearing, pitch: config.settings.blocks ? config.settings.tilt : 0 });
   showTilt();
   showRotation();

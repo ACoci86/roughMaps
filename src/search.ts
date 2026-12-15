@@ -157,6 +157,21 @@ export async function matchCities(query: string, limit = 5): Promise<Place[]> {
   return [...starts, ...words].slice(0, limit).map(cityPlace);
 }
 
+export async function nearestCity(longitude: number, latitude: number, maximumKilometres: number): Promise<Place | null> {
+  const cities = await loadCities();
+  const shrink = Math.cos((latitude * Math.PI) / 180);
+  let best: City | null = null;
+  let bestKilometres = maximumKilometres;
+  for (const city of cities) {
+    const kilometres = 111 * Math.hypot((city[4] - longitude) * shrink, city[5] - latitude);
+    if (kilometres < bestKilometres) {
+      best = city;
+      bestKilometres = kilometres;
+    }
+  }
+  return best ? cityPlace(best) : null;
+}
+
 export function samePlace(first: Place, second: Place): boolean {
   const near = Math.abs(first.center[0] - second.center[0]) < 1.5 && Math.abs(first.center[1] - second.center[1]) < 1.5;
   return fold(first.label) === fold(second.label) || (near && fold(first.name) === fold(second.name));

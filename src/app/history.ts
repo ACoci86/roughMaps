@@ -4,10 +4,9 @@ import { find, exportStatus, settings, state, titleInput } from './state';
 import { showTerrain } from './redraw';
 import { applyTilt, showNote, showSummaries, showTilt, styleSelect, syncControls, tintInput, trackLook } from './look';
 import { loadExtras, placeExtras } from './extras';
-import { showRecenter } from './place';
 import { applyConfig, currentConfig } from './download';
 
-type Saved = Config & { tint: string; home: [number, number] };
+type Saved = Config & { tint: string };
 type Entry = { state: string; label: string };
 
 const undoButton = find<HTMLButtonElement>('#undo-button');
@@ -71,7 +70,6 @@ function snapshot(): string {
     center: [round(config.center[0], 6), round(config.center[1], 6)],
     zoom: round(config.zoom, 3),
     tint: tintInput.value,
-    home: [round(state.home[0], 6), round(state.home[1], 6)],
   };
   return JSON.stringify(saved);
 }
@@ -166,8 +164,6 @@ async function restore(text: string): Promise<void> {
   }
   await applyConfig(saved);
   tintInput.value = saved.tint;
-  state.home = saved.home;
-  showRecenter();
   changes.current = snapshot();
   showHistory();
 }
