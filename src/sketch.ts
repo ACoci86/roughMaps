@@ -10,6 +10,7 @@ import { areaPainter } from './sketch/areas';
 import type { Drawing, Placed, SketchPart, Step } from './sketch/context';
 import { drawCountry } from './sketch/country';
 import { drawTrees } from './sketch/doodling';
+import { drawFlags } from './sketch/wild';
 import { drawExtras } from './sketch/extras';
 import { drawGround } from './sketch/ground';
 import type { Point, Scene, Shape } from './sketch/scene';
@@ -246,7 +247,10 @@ export async function drawSketch(
   const areas = areaPainter(drawing);
   drawGround(drawing, areas);
   if (scene.land.length) drawCountry(drawing, areas);
-  if (settings.doodles) drawTrees(drawing);
+  if (settings.doodles) {
+    drawTrees(drawing);
+    drawFlags(drawing);
+  }
   drawStreets(drawing, areas);
 
   let helpers: Promise<void> | null = null;

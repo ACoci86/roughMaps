@@ -34,6 +34,27 @@ export function lineLength(points: Point[]): number {
   return total;
 }
 
+type Spot = { x: number; y: number; alongX: number; alongY: number };
+
+export function spaced(points: Point[], gap: number): Spot[] {
+  const spots: Spot[] = [];
+  let left = gap / 2;
+  for (let pointIndex = 1; pointIndex < points.length; pointIndex++) {
+    const [startX, startY] = points[pointIndex - 1];
+    const [endX, endY] = points[pointIndex];
+    const span = Math.hypot(endX - startX, endY - startY);
+    if (!span) continue;
+    const [alongX, alongY] = [(endX - startX) / span, (endY - startY) / span];
+    let at = left;
+    while (at <= span) {
+      spots.push({ x: startX + alongX * at, y: startY + alongY * at, alongX, alongY });
+      at += gap;
+    }
+    left = at - span;
+  }
+  return spots;
+}
+
 export function insideRing([pointX, pointY]: Point, ring: Point[]): boolean {
   let hit = false;
   for (let current = 0, previous = ring.length - 1; current < ring.length; previous = current++) {

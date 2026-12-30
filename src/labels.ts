@@ -132,6 +132,9 @@ const PLACE_SIZES: Record<string, number> = {
   suburb: 22,
   quarter: 19,
   neighbourhood: 18,
+  island: 24,
+  isle: 20,
+  islet: 16,
 };
 
 const STREET_SIZES: Record<string, number> = {
@@ -142,6 +145,7 @@ const STREET_SIZES: Record<string, number> = {
   tertiary: 14,
   minor: 13,
   service: 12,
+  raceway: 12,
 };
 
 const SAME_NAME_GAP = 260;

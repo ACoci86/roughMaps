@@ -1,5 +1,5 @@
 export const WIDTH = 480;
-export const HEIGHT = 540;
+export const HEIGHT = 660;
 
 const ZOOM = 15.2;
 const CENTER = [10, 45];
@@ -46,6 +46,7 @@ const point = (cls, p, name, more = {}) => feature('Point', at(p), { class: cls,
 
 const pitch = (id, points) => ({ ...area(points), id });
 const sport = (id, p, subclass) => ({ ...point('pitch', p, '', { subclass }), id });
+const border = (points, disputed = 0) => feature('LineString', points.map(at), { admin_level: 2, maritime: 0, disputed });
 const bridge = (cls, points) => feature('LineString', points.map(at), { class: cls, brunnel: 'bridge' });
 
 const blob = (x, y, rx, ry) =>
@@ -57,6 +58,11 @@ const blob = (x, y, rx, ry) =>
 
 const river = [[-40, 250], [60, 238], [140, 250], [230, 228], [330, 238], [420, 215], [520, 225]];
 const below = river.map(([x, y]) => [x, y + 26]).reverse();
+
+const meadow = area([[306, 510], [388, 506], [390, 566], [308, 570]]);
+const moor = area([[306, 440], [385, 436], [388, 500], [308, 504]]);
+const golf = area([[142, 440], [292, 436], [296, 566], [146, 570]]);
+const raceTrack = [[20, 455], [100, 446], [125, 470], [90, 500], [40, 505], [15, 480], [20, 455]];
 
 const houses = [];
 for (let row = 0; row < 4; row++) {
@@ -72,7 +78,7 @@ houses.push(area([[392, 60], [450, 64], [446, 112], [388, 108]], [[408, 76], [43
 
 export const features = {
   water: [area([...river, ...below]), area(blob(60, 150, 34, 24))],
-  green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22))],
+  green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22)), meadow, moor, golf],
   forest: [area(blob(420, 24, 70, 28)), area([[300, 262], [480, 246], [500, 330], [310, 330]])],
   fields: [area([[-10, 285], [90, 272], [130, 290], [120, 345], [-10, 345]])],
   vines: [area([[165, 300], [248, 296], [250, 340], [172, 342]])],
@@ -88,6 +94,15 @@ export const features = {
   marsh: [area([[398, 352], [500, 338], [500, 450], [408, 450]])],
   runways: [line('runway', [[-20, 398], [160, 384]]), line('taxiway', [[20, 395], [40, 362], [120, 356], [140, 386]])],
   aprons: [area([[50, 352], [100, 348], [102, 364], [52, 368]])],
+  meadow: [meadow],
+  moor: [moor],
+  golf: [golf],
+  scree: [area([[410, 520], [458, 516], [458, 566], [412, 570]])],
+  crags: [area([[410, 456], [458, 452], [458, 512], [412, 514]])],
+  cliffs: [feature('LineString', [[400, 450], [404, 490], [399, 530], [402, 570]].map(at), { class: 'cliff' })],
+  races: [line('raceway', raceTrack), line('raceway', [[100, 446], [92, 474], [40, 505]])],
+  ferries: [line('ferry', river.map(([x, y]) => [x, y + 13]))],
+  borders: [border([[470, -20], [464, 120], [474, 250], [468, 400]]), border([[468, 400], [476, 520], [466, 680]], 1)],
   sand: [area([[150, 276], [225, 258], [285, 266], [280, 282], [160, 292]])],
   ice: [area(blob(20, 200, 24, 16))],
   rock: [area(blob(110, 205, 22, 14))],
@@ -119,8 +134,9 @@ export const features = {
     line('primary', [[256, 10], [258, 120], [256, 215]], 'Mill Street'),
     line('tertiary', [[140, 70], [380, 72]], 'Baker Street'),
     line('motorway', [[-20, 225], [120, 226], [250, 206], [500, 190]], 'North Road'),
+    line('raceway', [[20, 455], [100, 446]], 'Straight'),
   ],
-  places: [point('town', [230, 125], 'Testford'), point('suburb', [400, 140], 'Eastside')],
+  places: [point('town', [230, 125], 'Testford'), point('suburb', [400, 140], 'Eastside'), point('island', [420, 236], 'Gull Isle', { rank: 6 }), point('island', [230, 310], 'Mainland', { rank: 1 })],
   waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), point('lake', [60, 150], 'Round Pond')],
   pois: [
     point('cafe', [165, 90], 'Cafe', { rank: 1 }),

@@ -77,6 +77,15 @@ export type Scene = {
   runways?: { shape: Shape; kind: string }[];
   railBridges?: Shape[];
   spans?: Shape[];
+  meadow?: Shape[];
+  moor?: Shape[];
+  golf?: Shape[];
+  scree?: Shape[];
+  crags?: Shape[];
+  cliffs?: Shape[];
+  races?: Shape[];
+  ferries?: Shape[];
+  borders?: { shape: Shape; disputed: boolean }[];
 };
 
 type Box = [number, number, number, number];
@@ -87,7 +96,10 @@ const MINIMUM_PITCH_AREA = 25;
 const STREAM_OVERLAP = 3;
 const STAIRS_ZOOM = 15;
 const SHORTEST_STAIRS = 9;
-const PATH_KINDS = ['path', 'track', 'ferry'];
+const PATH_KINDS = ['path', 'track'];
+const ISLAND_ZOOMS = [0, 8.5, 12, 14.5, 15.5];
+const ISLAND_KINDS = ['island', 'island', 'island', 'island', 'isle'];
+const ISLAND_SHIFT = 24;
 
 function positionKey(position: Position | undefined): number {
   if (!position) return 0;
@@ -290,6 +302,17 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     runways: features.runways.map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: String(properties.class) })).filter((way) => onScreen(way.shape)),
     railBridges: shapes(geometries(features.railways.filter(({ properties }) => isBridge(properties)))),
     spans: shapes(splitPolygons(merged(features.bridges.filter(({ properties }) => properties.class === 'bridge')).map((geometry) => ({ geometry })))),
+    meadow: plots(features.meadow),
+    moor: plots(features.moor),
+    golf: plots(features.golf),
+    scree: plots(features.scree),
+    crags: plots(features.crags),
+    cliffs: shapes(geometries(features.cliffs)),
+    races: shapes(geometries(features.races)),
+    ferries: shapes(geometries(features.ferries)),
+    borders: features.borders
+      .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), disputed: Number(properties.disputed) === 1 }))
+      .filter((border) => onScreen(border.shape)),
     ...prepareNames(map, features, width, height, language),
     language,
     kmGrid: prepareGrid(map, width, height),
@@ -330,9 +353,15 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
       const point = project(feature.geometry.coordinates);
       if (!visible(point)) return [];
       seen.add(name(feature));
-      return [{ name: name(feature), kind: String(feature.properties.class), points: [point] }];
+      const { class: kind, rank } = feature.properties;
+      if (kind !== 'island') return [{ name: name(feature), kind: String(kind), points: [point] }];
+      const spots = [ISLAND_SHIFT, -ISLAND_SHIFT].map((shift): Point => [point[0], point[1] + shift]);
+      return [{ name: name(feature), kind: ISLAND_KINDS[Number(rank)] ?? 'islet', points: [point], spots }];
     });
   };
+
+  const isIsland = (feature: GeoJSONFeature) => feature.properties.class === 'island';
+  const islandFits = (feature: GeoJSONFeature) => map.getZoom() <= (ISLAND_ZOOMS[Number(feature.properties.rank)] ?? Infinity);
 
   const seenPoi = new Set<string>();
   const pois = features.pois
@@ -363,7 +392,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
 
   return {
     streetNames: lines(features.streetNames).filter((label) => label.name),
-    places: points(features.places),
+    places: points([...features.places.filter((feature) => !isIsland(feature)), ...features.places.filter((feature) => isIsland(feature) && islandFits(feature))]),
     waterNames: [
       ...points(features.waterNames.filter((feature) => feature.geometry.type === 'Point')),
       ...lines(features.waterNames.filter((feature) => feature.geometry.type !== 'Point')),

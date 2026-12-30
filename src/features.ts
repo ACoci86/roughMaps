@@ -28,12 +28,21 @@ export type MapFeatures = {
   marsh: GeoJSONFeature[];
   runways: GeoJSONFeature[];
   aprons: GeoJSONFeature[];
+  meadow: GeoJSONFeature[];
+  moor: GeoJSONFeature[];
+  golf: GeoJSONFeature[];
+  scree: GeoJSONFeature[];
+  crags: GeoJSONFeature[];
+  cliffs: GeoJSONFeature[];
+  races: GeoJSONFeature[];
+  ferries: GeoJSONFeature[];
+  borders: GeoJSONFeature[];
 };
 
 const SOURCE = 'openmaptiles';
 
 const RAIL = ['rail', 'transit'];
-const NOT_ROADS = [...RAIL, 'aerialway'];
+const NOT_ROADS = [...RAIL, 'aerialway', 'raceway', 'raceway_construction', 'ferry'];
 
 export const POI_ICONS: Record<string, string> = {
   cafe: 'cafe',
@@ -98,7 +107,7 @@ export function readFeatures(map: Map): MapFeatures {
     roads: read(map, 'transportation', ['all', isLine, notRail, ['!', ['all', isPath, isTunnel]]]),
     railways: read(map, 'transportation', ['all', isLine, isRail, ['!', isTunnel]]),
     streetNames: read(map, 'transportation_name', ['has', 'name']),
-    places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood'], true, false]),
+    places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'island'], true, false]),
     waterNames: [...read(map, 'water_name', ['has', 'name']), ...streams.filter((stream) => 'name' in stream.properties)],
     pois: read(map, 'poi', [
       'all',
@@ -115,5 +124,14 @@ export function readFeatures(map: Map): MapFeatures {
     marsh: read(map, 'landcover', ['all', ['==', ['get', 'class'], 'wetland'], ['!', planted(['tidalflat', 'saltern', 'mud'])]]),
     runways: read(map, 'aeroway', ['all', isLine, ['match', ['get', 'class'], ['runway', 'taxiway'], true, false]]),
     aprons: read(map, 'aeroway', ['all', isArea, ['==', ['get', 'class'], 'apron']]),
+    meadow: read(map, 'landcover', planted(['meadow', 'grassland'])),
+    moor: read(map, 'landcover', planted(['heath', 'scrub', 'shrubbery', 'fell', 'tundra'])),
+    golf: read(map, 'landcover', planted(['golf_course'])),
+    scree: read(map, 'landcover', planted(['scree'])),
+    crags: read(map, 'landcover', planted(['bare_rock'])),
+    cliffs: read(map, 'mountain_peak', ['all', isLine, ['==', ['get', 'class'], 'cliff']]),
+    races: read(map, 'transportation', ['all', isLine, ['==', ['get', 'class'], 'raceway'], ['!', isTunnel]]),
+    ferries: read(map, 'transportation', ['all', isLine, ['==', ['get', 'class'], 'ferry']]),
+    borders: read(map, 'boundary', ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]]),
   };
 }

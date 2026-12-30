@@ -3,7 +3,7 @@ import { rippleLines, type Ripple } from '../ripples';
 import { splitFields } from '../fields';
 import { hash } from '../ink';
 import { plantRows, rowAngle, type Plant } from '../planting';
-import { boundsOf, finder } from '../shapes';
+import { boundsOf, finder, lineLength, spaced } from '../shapes';
 import { spotsFor } from './doodling';
 import type { Line, Point, Scene, Shape } from './scene';
 
@@ -105,4 +105,57 @@ export const sceneReeds = remembered((scene: Scene): Plant[] => {
     .flatMap((shape) => plantRows(shape, 0, 11.5 * size, 18 * size, scene.width, scene.height))
     .map(({ x, y, seed }) => ({ x: x + (hash(seed + 0.9) - 0.5) * 14 * size, y: y + (hash(seed + 0.7) - 0.5) * 6 * size, seed }))
     .filter(({ x, y, seed }) => hash(seed + 0.3) > 0.3 && !dry([x, y]));
+});
+
+const solidGround = remembered((scene: Scene) =>
+  finder([...scene.water, ...scene.ice, ...scene.forest, ...(scene.pitches ?? []).map((pitch) => pitch.shape), ...scene.buildings], scene.height),
+);
+
+function growing(scene: Scene, shapes: Shape[] | undefined, gap: number, step: number, share: number): Plant[] {
+  if (!shapes?.length) return [];
+  const size = siteSize(scene);
+  const taken = solidGround(scene);
+  return shapes
+    .flatMap((shape) => plantRows(shape, 0, gap * size, step * size, scene.width, scene.height))
+    .map(({ x, y, seed }) => ({ x: x + (hash(seed + 0.9) - 0.5) * step * 0.8 * size, y: y + (hash(seed + 0.7) - 0.5) * gap * 0.6 * size, seed }))
+    .filter(({ x, y, seed }) => hash(seed + 0.3) < share && !taken([x, y]));
+}
+
+export const sceneWild = remembered((scene: Scene) => ({
+  grass: growing(scene, scene.meadow, 21, 30, 0.7),
+  bushes: growing(scene, scene.moor, 13, 19, 0.75),
+  stones: growing(scene, scene.scree, 10, 13, 0.7),
+  crags: growing(scene, scene.crags, 15, 19, 0.75),
+}));
+
+export const sceneFlags = remembered((scene: Scene): Plant[] => {
+  const flags = growing(scene, scene.golf, 50, 64, 0.9);
+  if (!flags.length) return [];
+  const nearRoad = cellsNear(scene.roads.flatMap((road) => road.shape.map((line) => line.points)), 5 * siteSize(scene), scene);
+  return flags.filter(({ x, y }) => !nearRoad(x, y));
+});
+
+const BOAT_ROOM = 15;
+const BOAT_EDGE = 30;
+const SHORTEST_FERRY = 70;
+const FERRY_SPOTS = [0.5, 0.38, 0.62, 0.25, 0.75];
+
+export const sceneBoats = remembered((scene: Scene): { spots: Point[]; seed: number }[] => {
+  const ferries = (scene.ferries ?? []).flat().filter(({ points }) => lineLength(points) >= SHORTEST_FERRY);
+  if (!ferries.length) return [];
+  const afloat = finder(scene.water, scene.height);
+  const crossings = [...scene.roads.filter((road) => road.bridge).map((road) => road.shape), ...(scene.railBridges ?? []), ...(scene.spans ?? [])];
+  const nearBridge = cellsNear(crossings.flatMap((shape) => shape.map((line) => line.points)), BOAT_ROOM + 4, scene);
+  return ferries
+    .map(({ points, key = 0 }) => {
+      const seen = spaced(points, 12).filter(({ x, y }) => x > BOAT_EDGE && y > BOAT_EDGE && x < scene.width - BOAT_EDGE && y < scene.height - BOAT_EDGE);
+      const spots = FERRY_SPOTS.flatMap((share): Point[] => {
+        const spot = seen[Math.floor(seen.length * share)];
+        if (!spot || nearBridge(spot.x, spot.y) || ![-BOAT_ROOM, 0, BOAT_ROOM].every((shift) => afloat([spot.x + shift, spot.y + 3]))) return [];
+        return [[spot.x, spot.y]];
+      });
+      return { spots, seed: key % 1000, long: seen.length };
+    })
+    .filter(({ spots }) => spots.length > 0)
+    .sort((first, second) => second.long - first.long);
 });

@@ -1,15 +1,18 @@
 import { layoutLabels, drawLabel, type Placer } from '../labels';
 import { icon, ICON_RADIUS } from '../doodles';
+import { hash } from '../ink';
 import { gridNumber } from '../kmgrid';
 import type { Rect } from '../poster';
 import type { Drawing } from './context';
 import { doodleDrawer } from './doodling';
-import { sceneContours } from './layers';
+import { sceneBoats, sceneContours } from './layers';
 import type { Label, Point } from './scene';
 import { mix } from './settings';
 
 const MAXIMUM_ICONS = 40;
 const ICON_SPACING = 34;
+const MAXIMUM_BOATS = 6;
+const BOAT_SPACING = 170;
 
 export function drawGridNumbers(drawing: Drawing, placer: Placer, area: Rect): void {
   const { style, settings, context, kmGrid, steps } = drawing;
@@ -65,6 +68,45 @@ function drawIcons(drawing: Drawing, placer: Placer): void {
   }
 }
 
+function drawBoats({ scene, style, context, text, steps }: Drawing, placer: Placer): void {
+  const boats: { point: Point; seed: number }[] = [];
+  for (const { spots, seed } of sceneBoats(scene)) {
+    if (boats.length >= MAXIMUM_BOATS) break;
+    const point = spots.find(
+      ([x, y]) => boats.every((boat) => Math.hypot(boat.point[0] - x, boat.point[1] - y) >= BOAT_SPACING) && placer.tryAdd([[x - 15, y - 14, x + 15, y + 6]]),
+    );
+    if (point) boats.push({ point, seed });
+  }
+  if (!boats.length) return;
+  steps.push(() => {
+    context.save();
+    context.lineJoin = 'round';
+    context.lineCap = 'round';
+    context.strokeStyle = text;
+    context.fillStyle = style.paper;
+    context.lineWidth = 1.2;
+    for (const { point: [x, y], seed } of boats) {
+      const side = hash(seed) < 0.5 ? 1 : -1;
+      const loose = (value: number, place: number) => value + (hash(seed + place * 0.37) - 0.5) * 1.3;
+      const outline = (corners: Point[], from: number) => {
+        context.beginPath();
+        corners.forEach(([alongX, up], index) => {
+          const [cornerX, cornerY] = [x + side * loose(alongX, from + index), y + loose(up, from + index + 0.5)];
+          if (index) context.lineTo(cornerX, cornerY);
+          else context.moveTo(cornerX, cornerY);
+        });
+        context.closePath();
+        context.fill();
+        context.stroke();
+      };
+      outline([[1, -7], [1.3, -12.4], [4.8, -12.6], [5, -7]], 1);
+      outline([[-7.5, -2], [-7, -7.4], [7, -7.6], [7.6, -2]], 6);
+      outline([[-12.5, -2], [14, -2.8], [9.5, 4.6], [-10, 4.8]], 11);
+    }
+    context.restore();
+  });
+}
+
 export function drawNames(drawing: Drawing, placer: Placer): void {
   const { scene, style, settings, context, roughCanvas, roughness, decor, text, relief, reliefInk, steps } = drawing;
   const contourLabels =
@@ -75,7 +117,10 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
       : [];
   const labels = settings.labels ? layoutLabels(context, scene, placer, settings.labelScale, settings.labelFont, contourLabels) : [];
 
-  if (settings.doodles) drawIcons(drawing, placer);
+  if (settings.doodles) {
+    drawBoats(drawing, placer);
+    drawIcons(drawing, placer);
+  }
 
   const waterInk = style.water.patternColor ? mix(style.water.patternColor, text, 0.35) : text;
   labels.forEach((label, index) => {

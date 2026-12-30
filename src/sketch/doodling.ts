@@ -35,7 +35,13 @@ export function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
         { areas: rings(scene.forest), spacing: 16, seed: 11 },
       ],
       [scene.width, scene.height],
-      rings([...scene.water, ...(scene.pitches ?? []).map((pitch) => pitch.shape)]),
+      rings([
+        ...scene.water,
+        ...(scene.pitches ?? []).map((pitch) => pitch.shape),
+        ...(scene.meadow ?? []),
+        ...(scene.moor ?? []),
+        ...(scene.golf ?? []),
+      ]),
     );
     treeCache.set(scene, (spots = { green, forest }));
   }

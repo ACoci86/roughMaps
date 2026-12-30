@@ -1,11 +1,12 @@
 import { hash } from '../ink';
+import { spaced } from '../shapes';
 import type { Areas } from './areas';
 import { blockLift } from './blocks';
 import { drawDecks, drawRails, planBridges } from './bridges';
 import type { Drawing } from './context';
 import { drawHighlights } from './highlights';
-import type { Point } from './scene';
 import { fade, lineInk, mix } from './settings';
+import { drawBorders } from './wild';
 
 const ROAD_WIDTHS: Record<string, number> = {
   motorway: 8,
@@ -17,27 +18,6 @@ const ROAD_WIDTHS: Record<string, number> = {
   service: 2.5,
   path: 1.2,
 };
-
-type Spot = { x: number; y: number; alongX: number; alongY: number };
-
-function spaced(points: Point[], gap: number): Spot[] {
-  const spots: Spot[] = [];
-  let left = gap / 2;
-  for (let pointIndex = 1; pointIndex < points.length; pointIndex++) {
-    const [startX, startY] = points[pointIndex - 1];
-    const [endX, endY] = points[pointIndex];
-    const span = Math.hypot(endX - startX, endY - startY);
-    if (!span) continue;
-    const [alongX, alongY] = [(endX - startX) / span, (endY - startY) / span];
-    let at = left;
-    while (at <= span) {
-      spots.push({ x: startX + alongX * at, y: startY + alongY * at, alongX, alongY });
-      at += gap;
-    }
-    left = at - span;
-  }
-  return spots;
-}
 
 function drawStairs(drawing: Drawing, inner: number): void {
   const { scene, style, context, roughness, steps } = drawing;
@@ -192,6 +172,8 @@ export function drawStreets(drawing: Drawing, areas: Areas): void {
       );
     });
   }
+
+  drawBorders(drawing);
 
   const liftInk = style.lift ?? style.ink;
   scene.lifts.forEach((shape, liftIndex) => {

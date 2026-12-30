@@ -133,6 +133,11 @@ export function colorGap(first: string, second: string): number {
   return Math.hypot(...rgb(first).map((value, channel) => value - other[channel]));
 }
 
+export function vividness(hex: string): number {
+  const channels = rgb(hex);
+  return Math.max(...channels) - Math.min(...channels);
+}
+
 export function lineInk(style: StyleSpec): string {
   return colorGap(style.ink, style.paper) > 100 ? style.ink : mix(style.road.path, style.text ?? style.road.path, 0.5);
 }

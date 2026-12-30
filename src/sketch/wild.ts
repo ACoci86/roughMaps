@@ -1,0 +1,257 @@
+import { hash } from '../ink';
+import type { Plant } from '../planting';
+import { lineLength, spaced } from '../shapes';
+import type { StyleSpec } from '../styles';
+import type { Drawing } from './context';
+import { sceneFlags, sceneWild, siteSize } from './layers';
+import type { Point, Shape } from './scene';
+import { colorGap, fade, focusColor, lineInk, mix, vividness } from './settings';
+
+type Pen = { stroke: string; width: number; fill?: string; halo?: string };
+
+const TRACK_METRES = 13;
+const EARTH_METRES = 40075016.686;
+const SHORTEST_CLIFF = 6;
+const BORDER_DASH = [13, 6, 2, 6];
+const DISPUTED_DASH = [5, 6];
+const BORDER_WASH = [15, 10, 5];
+const CLEAR_GAP = 100;
+
+function scatter({ scene, context, steps }: Drawing, plants: Plant[], pen: Pen, draw: (plant: Plant, size: number) => void): void {
+  if (!plants.length) return;
+  const size = siteSize(scene);
+  steps.push(() => {
+    context.save();
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.strokeStyle = pen.stroke;
+    context.lineWidth = pen.width * size;
+    context.beginPath();
+    for (const plant of plants) draw(plant, size);
+    if (pen.fill) {
+      context.fillStyle = pen.fill;
+      context.fill();
+    }
+    if (pen.halo) {
+      context.strokeStyle = pen.halo;
+      context.lineWidth = pen.width * size + 2.4;
+      context.stroke();
+      context.strokeStyle = pen.stroke;
+      context.lineWidth = pen.width * size;
+    }
+    context.stroke();
+    context.restore();
+  });
+}
+
+export function drawWild(drawing: Drawing): void {
+  const { scene, style, context } = drawing;
+  const { grass, bushes, stones, crags } = sceneWild(scene);
+  const leaf = mix(style.wood.patternColor ?? style.wood.color, style.ink, 0.35);
+  const stone = mix(lineInk(style), style.paper, 0.3);
+  const ground = style.park.color.startsWith('#') ? style.park.color : undefined;
+
+  scatter(drawing, grass, { stroke: leaf, width: 0.8, halo: ground }, ({ x, y, seed }, size) => {
+    const tall = (2.6 + 2 * hash(seed)) * size;
+    [-1.7, 0.1, 1.8].forEach((lean, blade) => {
+      const bend = (hash(seed + 0.2 + blade * 0.3) - 0.5) * 1.2;
+      context.moveTo(x + lean * 0.4 * size, y);
+      context.lineTo(x + (lean + bend) * size, y - tall * (blade === 1 ? 1 : 0.7));
+    });
+  });
+
+  scatter(drawing, bushes, { stroke: leaf, width: 0.9, fill: ground ? mix(ground, leaf, 0.12) : fade(leaf, 0.18), halo: ground }, ({ x, y, seed }, size) => {
+    const wide = (2.4 + 1.8 * hash(seed)) * size;
+    const tall = wide * (1 + 0.4 * hash(seed + 0.4));
+    const lean = (hash(seed + 0.6) - 0.5) * wide * 0.4;
+    context.moveTo(x - wide, y);
+    context.bezierCurveTo(x - wide * 1.4, y - tall, x - wide * 0.2 + lean, y - tall * 1.3, x + lean, y - tall * 0.65);
+    context.bezierCurveTo(x + wide * 0.3 + lean, y - tall * 1.5, x + wide * 1.5, y - tall * 0.8, x + wide, y);
+  });
+
+  scatter(drawing, stones, { stroke: stone, width: 0.8 }, ({ x, y, seed }, size) => {
+    const reach = (0.7 + 2.1 * hash(seed) ** 2) * size;
+    const corners = 4 + Math.floor(hash(seed + 0.8) * 3);
+    for (let corner = 0; corner <= corners; corner++) {
+      const turn = ((corner % corners) / corners) * Math.PI * 2 + seed;
+      const far = reach * (0.75 + 0.5 * hash(seed + (corner % corners) * 1.7));
+      const [cornerX, cornerY] = [x + Math.cos(turn) * far, y + Math.sin(turn) * far * 0.8];
+      if (corner) context.lineTo(cornerX, cornerY);
+      else context.moveTo(cornerX, cornerY);
+    }
+  });
+
+  scatter(drawing, crags, { stroke: stone, width: 0.9 }, ({ x, y, seed }, size) => {
+    const wide = (2.6 + 3 * hash(seed)) * size;
+    const tall = (2.4 + 2.6 * hash(seed + 0.2)) * size;
+    const top = x + (hash(seed + 0.4) - 0.5) * wide;
+    context.moveTo(x - wide, y);
+    context.lineTo(top, y - tall);
+    context.lineTo(x + wide, y + (hash(seed + 0.6) - 0.5) * 2 * size);
+    if (hash(seed + 0.9) < 0.3) return;
+    context.moveTo(top + wide * 0.15, y - tall * 0.5);
+    context.lineTo(top + wide * 0.3, y - tall * 0.05);
+  });
+}
+
+export function drawFlags({ scene, style, context, steps }: Drawing): void {
+  const flags = style.trees === 'none' ? [] : sceneFlags(scene);
+  if (!flags.length) return;
+  const size = siteSize(scene);
+  const leaf = mix(style.wood.patternColor ?? style.wood.color, style.ink, 0.35);
+  const ink = lineInk(style);
+  steps.push(() => {
+    context.save();
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    for (const { x, y, seed } of flags) {
+      const [wide, high] = [(8 + 3 * hash(seed + 0.1)) * size, (4 + 1.4 * hash(seed + 0.2)) * size];
+      context.beginPath();
+      for (let step = 0; step <= 12; step++) {
+        const turn = (step / 12) * Math.PI * 2;
+        const uneven = 1 + (hash(seed + (step % 12) * 1.3) - 0.5) * 0.18;
+        const [edgeX, edgeY] = [x + Math.cos(turn) * wide * uneven, y + Math.sin(turn) * high * uneven];
+        if (step) context.lineTo(edgeX, edgeY);
+        else context.moveTo(edgeX, edgeY);
+      }
+      context.fillStyle = fade(style.paper, 0.8);
+      context.fill();
+      context.strokeStyle = leaf;
+      context.lineWidth = 0.8 * size;
+      context.stroke();
+
+      const tall = (11 + 2.5 * hash(seed)) * size;
+      const side = hash(seed + 0.5) < 0.7 ? 1 : -1;
+      const top: Point = [x + (hash(seed + 0.3) - 0.5) * 1.6 * size, y - tall];
+      context.strokeStyle = ink;
+      context.lineWidth = 1.1 * size;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(top[0], top[1]);
+      context.stroke();
+      context.fillStyle = style.buildings[Math.floor(hash(seed + 0.8) * style.buildings.length)];
+      context.beginPath();
+      context.moveTo(top[0], top[1]);
+      context.lineTo(top[0] + side * (6.8 + 1.4 * hash(seed + 0.7)) * size, top[1] + 2.6 * size);
+      context.lineTo(top[0] + (x - top[0]) * 0.45, top[1] + 5.3 * size);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    }
+    context.restore();
+  });
+}
+
+export function drawCliffs({ scene, style, context, steps }: Drawing): void {
+  const edges = (scene.cliffs ?? []).flat().filter(({ points }) => lineLength(points) >= SHORTEST_CLIFF);
+  if (!edges.length) return;
+  const size = siteSize(scene);
+  steps.push(() => {
+    context.save();
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.strokeStyle = lineInk(style);
+    for (const { points, key = 0 } of edges) {
+      context.lineWidth = 1.4 * size;
+      context.beginPath();
+      points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+      context.stroke();
+      context.lineWidth = 0.85 * size;
+      context.beginPath();
+      spaced(points, 3.4 * size).forEach(({ x, y, alongX, alongY }, index) => {
+        const seed = (key % 1000) + index * 2.3;
+        const long = (index % 2 ? 4.4 : 7.6) * size * (0.8 + 0.45 * hash(seed));
+        const lean = (hash(seed + 0.4) - 0.5) * 1.6 * size;
+        context.moveTo(x, y);
+        context.lineTo(x - alongY * long + alongX * lean, y + alongX * long + alongY * lean);
+      });
+      context.stroke();
+    }
+    context.restore();
+  });
+}
+
+function drawDashes({ context, roughness, steps }: Drawing, shapes: Shape[], stroke: string, width: number, dash: number[]): void {
+  const loose = Math.min(1.4, roughness);
+  steps.push(() => {
+    context.save();
+    context.lineJoin = 'round';
+    context.strokeStyle = stroke;
+    context.lineWidth = width;
+    context.setLineDash(dash);
+    context.beginPath();
+    for (const { points, key = 0 } of shapes.flat()) {
+      const shaky = (place: number, reach: number) => (hash((key % 1000) + place * 1.9) - 0.5) * reach * loose;
+      points.forEach(([x, y], index) => {
+        const [endX, endY] = [x + shaky(index, 0.9), y + shaky(index + 0.5, 0.9)];
+        if (!index) {
+          context.moveTo(endX, endY);
+          return;
+        }
+        const [beforeX, beforeY] = points[index - 1];
+        const bend = shaky(index + 0.25, Math.min(3, Math.hypot(x - beforeX, y - beforeY) * 0.06));
+        context.bezierCurveTo(
+          beforeX + (x - beforeX) * 0.35 + bend,
+          beforeY + (y - beforeY) * 0.35 - bend,
+          beforeX + (x - beforeX) * 0.7 - bend,
+          beforeY + (y - beforeY) * 0.7 + bend,
+          endX,
+          endY,
+        );
+      });
+    }
+    context.stroke();
+    context.restore();
+  });
+}
+
+export function drawRaces(drawing: Drawing): void {
+  const { scene, style, sketched, paint, line } = drawing;
+  const races = scene.races ?? [];
+  if (!races.length) return;
+  const metre = (512 * 2 ** scene.zoom) / (EARTH_METRES * Math.cos((scene.center[1] * Math.PI) / 180));
+  const wide = Math.max(2.4, TRACK_METRES * metre);
+  const ink = lineInk(style);
+  for (const [stroke, strokeWidth] of [[ink, wide + 1.8], [mix(style.paper, ink, 0.4), wide]] as const) {
+    races.forEach((shape, index) => sketched(() => paint(line('race', shape, index), { stroke, strokeWidth })));
+  }
+  if (wide >= 4) drawDashes(drawing, races, style.paper, Math.max(0.7, wide * 0.13), [wide * 1.2, wide * 1.2]);
+}
+
+export function drawFerries(drawing: Drawing): void {
+  const { scene, style, text } = drawing;
+  const ferries = scene.ferries ?? [];
+  if (!ferries.length) return;
+  const { color, patternColor = style.ink } = style.water;
+  const stroke = [style.ink, text, style.paper].find((ink) => colorGap(ink, color) > CLEAR_GAP && colorGap(ink, patternColor) > CLEAR_GAP / 2) ?? patternColor;
+  drawDashes(drawing, ferries, stroke, 1.4, [2.2, 5.8]);
+}
+
+function borderColor(style: StyleSpec): string {
+  const lively = [style.road.colors?.primary, style.road.path, ...style.buildings].find((color) => color && vividness(color) >= 60 && colorGap(color, style.paper) > CLEAR_GAP);
+  return lively ?? (vividness(style.water.color) >= 40 ? focusColor(style) : style.ink);
+}
+
+export function drawBorders(drawing: Drawing): void {
+  const { scene, style, context, steps } = drawing;
+  const borders = scene.borders ?? [];
+  if (!borders.length) return;
+  steps.push(() => {
+    context.save();
+    context.lineJoin = 'round';
+    context.strokeStyle = fade(borderColor(style), 0.19);
+    context.beginPath();
+    for (const { points } of borders.flatMap((border) => border.shape)) {
+      points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+    }
+    for (const width of BORDER_WASH) {
+      context.lineWidth = width;
+      context.stroke();
+    }
+    context.restore();
+  });
+  for (const disputed of [false, true]) {
+    const shapes = borders.filter((border) => border.disputed === disputed).map((border) => border.shape);
+    if (shapes.length) drawDashes(drawing, shapes, lineInk(style), 2, disputed ? DISPUTED_DASH : BORDER_DASH);
+  }
+}
