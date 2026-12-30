@@ -11,6 +11,10 @@ const BOX_MARGIN = 14;
 const BOX_GAP = 8;
 const COVER_ROOM = 8;
 
+export function groundScale(latitude: number, zoom: number): number {
+  return (EARTH_CIRCUMFERENCE * Math.cos((latitude * Math.PI) / 180)) / (512 * 2 ** zoom);
+}
+
 export function compassRadius(width: number, height: number): number {
   const side = Math.min(width, height);
   return Math.round(Math.min(38, Math.max(Math.min(18, side * 0.07), side * 0.04)));
@@ -22,7 +26,7 @@ function compassCenter(area: Rect, radius: number, bearing = 0): [number, number
 }
 
 function scaleLength(zoom: number, latitude: number, maximumPixels: number): { pixels: number; label: string } {
-  const metresPerPixel = (EARTH_CIRCUMFERENCE * Math.cos((latitude * Math.PI) / 180)) / (512 * 2 ** zoom);
+  const metresPerPixel = groundScale(latitude, zoom);
   const target = metresPerPixel * maximumPixels;
   const power = 10 ** Math.floor(Math.log10(target));
   const step = [5, 2, 1].find((factor) => factor * power <= target) ?? 1;

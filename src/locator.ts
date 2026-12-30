@@ -72,8 +72,11 @@ function overlaps(first: Box, second: Box): boolean {
   return first[0] <= second[2] && first[2] >= second[0] && first[1] <= second[3] && first[3] >= second[1];
 }
 
-export async function findLocator(point: Point): Promise<Locator | null> {
+export async function findLocator(place: Point): Promise<Locator | null> {
   const countries = await loadCountries();
+  const around: Point = [place[0] + (place[0] < 0 ? 360 : -360), place[1]];
+  const holds = (spot: Point) => countries.some((candidate) => candidate.shapes.some((polygon) => inPolygon(spot, polygon)));
+  const point = !holds(place) && holds(around) ? around : place;
   const spot: Box = [point[0], point[1], point[0], point[1]];
   let country = countries.find((candidate) => candidate.shapes.some((polygon) => inPolygon(point, polygon)));
   let own = country?.shapes.find((polygon) => inPolygon(point, polygon));

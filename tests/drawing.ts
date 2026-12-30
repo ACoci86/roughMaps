@@ -1,7 +1,7 @@
 export { prepareScene, drawSketch, DEFAULT_SETTINGS } from '../src/sketch';
 export { STYLES } from '../src/styles';
 export { canDrawAccents, withoutAccents } from '../src/accents';
-export { sceneFalls, sceneFences, sceneFerries, scenePeaks, sceneReserves, sceneShallows, sceneTracks } from '../src/sketch/layers';
+export { sceneContours, sceneFalls, sceneFences, sceneFerries, sceneHachures, scenePeaks, sceneReserves, sceneShallows, sceneTracks } from '../src/sketch/layers';
 export { labelName, layoutLabels, Placer } from '../src/labels';
 export { mergeAreas } from '../src/sketch/merge';
 export { spotsFor } from '../src/sketch/doodling';
@@ -10,3 +10,7 @@ export { ridgeLines } from '../src/terrain';
 export { fetchAgain } from '../src/retry';
 export { mendMap } from '../src/app/mending';
 export { loadCountryData, loadDetails, prepareCountryScene } from '../src/countries';
+export { quietness } from '../src/sketch/streets';
+export { findLocator } from '../src/locator';
+export { besideView } from '../src/dateline';
+export { prepareGrid } from '../src/kmgrid';

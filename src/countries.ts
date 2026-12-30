@@ -1,8 +1,9 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Label, Point, Scene } from './sketch';
 import { fold, loadCities, type City, type Place } from './search';
+import { nearestLongitude } from './dateline';
 import { fetchAgain } from './retry';
-import { insideShape, simplifyShape } from './shapes';
+import { boundsOf, insideShape, lineDistance, simplifyShape } from './shapes';
 
 type Ring = [number, number][];
 type Polygon = Ring[];
@@ -169,6 +170,7 @@ export async function matchCountries(query: string, limit = 3): Promise<Place[]>
   const starts: Country[] = [];
   const words: Country[] = [];
   for (const country of countries) {
+    if (!country.short) continue;
     const names = country.names.map(fold);
     if (names.some((name) => name.startsWith(search))) starts.push(country);
     else if (search.length > 2 && names.some((name) => name.includes(` ${search}`))) words.push(country);
@@ -193,6 +195,10 @@ function facing(center: [number, number], limit: number) {
 }
 
 const FOCUS_SIZE = 'nation-focus';
+const ROOM_STEP = 22;
+const LEAST_ROOM = 14;
+const MOST_SPOTS = 6;
+const SPOT_GAP = 40;
 
 function findHorizon(
   [centerLongitude, centerLatitude]: [number, number],
@@ -250,6 +256,27 @@ function freeSpot(start: Point, name: string, shape: Shape, towns: Town[]): Poin
   return start;
 }
 
+function roomySpots(shape: Shape, name: string, width: number, height: number): Point[] {
+  const half = name.length * 4.8 + 8;
+  const outer = shape.map(({ points }) => boundsOf(points));
+  const found: { point: Point; room: number }[] = [];
+  for (let spotY = 30; spotY < height - 24; spotY += ROOM_STEP) {
+    for (let spotX = half + 12; spotX < width - half - 12; spotX += ROOM_STEP) {
+      if (!outer.some(([left, top, right, bottom]) => spotX > left && spotX < right && spotY > top && spotY < bottom)) continue;
+      if (![-1, 0, 1].every((side) => insideShape([spotX + side * half * 0.9, spotY], shape))) continue;
+      const shore = Math.min(...shape.map(({ points }) => lineDistance([spotX, spotY], points)));
+      const room = Math.min(shore, spotX, width - spotX, spotY, height - spotY);
+      if (room >= LEAST_ROOM) found.push({ point: [spotX, spotY], room });
+    }
+  }
+  const kept: Point[] = [];
+  for (const { point } of found.sort((first, second) => second.room - first.room)) {
+    if (kept.length === MOST_SPOTS) break;
+    if (kept.every((other) => Math.hypot(other[0] - point[0], other[1] - point[1]) > SPOT_GAP)) kept.push(point);
+  }
+  return kept;
+}
+
 export function prepareCountryScene(map: MapLibreMap, focus: string | null, title: string): Scene {
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   const center = map.getCenter().toArray() as [number, number];
@@ -257,7 +284,7 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
   const margin = 40;
   const onScreen = ([pointX, pointY]: Point) => pointX > -margin && pointY > -margin && pointX < width + margin && pointY < height + margin;
   const project = (longitude: number, latitude: number): Point => {
-    const projected = map.project([longitude, latitude]);
+    const projected = map.project([nearestLongitude(longitude, center[0]), latitude]);
     return [projected.x, projected.y];
   };
   const [middleX, middleY] = project(center[0], center[1]);
@@ -291,7 +318,9 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
   const land: Shape[] = [];
   const places: Label[] = [];
   const towns: Town[] = [];
-  const capitals: { name: string; point: Point; focus: boolean }[] = [];
+  const capitals: { name: string; point: Point; focus: boolean; people: number }[] = [];
+  const people = new Map<string, number>();
+  for (const city of loaded.cities) if (!people.has(city[0])) people.set(city[0], city[6]);
   let focusIndex = -1;
 
   const detailed = zoom >= DETAIL_ZOOM;
@@ -303,19 +332,23 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     land.push(shape);
     const [labelLongitude, labelLatitude] = country.label;
     const point = clear(labelLongitude, labelLatitude) ? project(labelLongitude, labelLatitude) : null;
-    if (point && onScreen(point)) places.push({ name: isFocus || country.short.includes('.') ? country.names[0] : country.short, kind: isFocus ? FOCUS_SIZE : 'nation', points: [point] });
-    else if (isFocus) places.push({ name: country.names[0], kind: FOCUS_SIZE, points: [[width / 2, height / 2]] });
+    const name = isFocus || country.short.includes('.') ? country.names[0] : country.short;
+    if (isFocus) places.push({ name, kind: FOCUS_SIZE, points: [point && onScreen(point) ? point : [width / 2, height / 2]] });
+    else {
+      const [first, ...spots] = [...(point && onScreen(point) ? [point] : []), ...roomySpots(shape, name, width, height)];
+      if (name && first) places.push({ name, kind: 'nation', points: [first], spots });
+    }
     if (country.capital) {
       const [name, capitalLongitude, capitalLatitude] = country.capital;
       const point = clear(capitalLongitude, capitalLatitude) ? project(capitalLongitude, capitalLatitude) : null;
       if (point && point[0] > 10 && point[1] > 10 && point[0] < width - 10 && point[1] < height - 10) {
-        capitals.push({ name, point, focus: isFocus });
+        capitals.push({ name, point, focus: isFocus, people: people.get(name) ?? 0 });
       }
     }
   }
 
   const crowded = ([pointX, pointY]: Point) => towns.some((town) => Math.hypot(town.point[0] - pointX, town.point[1] - pointY) < 36);
-  capitals.sort((first, second) => Number(second.focus) - Number(first.focus));
+  capitals.sort((first, second) => Number(second.focus) - Number(first.focus) || second.people - first.people);
   for (const { name, point, focus: isFocus } of capitals) {
     if (!isFocus && crowded(point)) continue;
     towns.push({ name, point, capital: true });
@@ -367,7 +400,7 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
       right = Math.max(right, pointX);
       bottom = Math.max(bottom, pointY);
     }
-    if (name && (right - left) * (bottom - top) > 4000) waterNames.push({ name, kind: 'lake', points: [[(left + right) / 2, (top + bottom) / 2]] });
+    if (name && clear(...polygons[0][0][0]) && (right - left) * (bottom - top) > 4000) waterNames.push({ name, kind: 'lake', points: [[(left + right) / 2, (top + bottom) / 2]] });
   }
 
   const rivers: { shape: Shape; rank: number }[] = [];
@@ -380,7 +413,11 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     );
     if (!shape.length || !shape.some((line) => line.points.some(onScreen))) continue;
     rivers.push({ shape, rank });
-    if (name && rank <= 5) for (const line of shape) waterNames.push({ name, kind: 'river', points: line.points });
+    if (!name || rank > 5) continue;
+    for (const part of parts) {
+      const line = projectRing(part.filter(([longitude, latitude]) => clear(longitude, latitude)), false);
+      if (line) waterNames.push({ name, kind: 'river', points: line.points });
+    }
   }
 
   const padding = 30;

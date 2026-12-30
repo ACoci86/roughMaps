@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { nearestLongitude } from './dateline';
 import type { Point } from './sketch';
 
 export type GridLine = { from: Point; to: Point; value: number; axis: 'east' | 'north' };
@@ -48,7 +49,7 @@ export function prepareGrid(map: MapLibreMap, width: number, height: number): Km
   const south = middle.lat < 0;
   const utmAt = (screenX: number, screenY: number) => {
     const { lng: longitude, lat: latitude } = map.unproject([screenX, screenY]);
-    return toUtm(longitude, latitude, zone, south);
+    return toUtm(nearestLongitude(longitude, zone * 6 - 183), latitude, zone, south);
   };
   const origin = utmAt(0, 0);
   const right = utmAt(width, 0);

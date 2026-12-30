@@ -3,6 +3,7 @@ import { PIN_COLOR, PIN_ICONS, pinAt, pinIconSvg, type Pin, type PinIcon } from 
 import { ROUTE_COLOR, type Route } from '../routes';
 import { sampleHeights } from '../terrain';
 import { densify, distances, type Profile } from '../profile';
+import { nearestLongitude } from '../dateline';
 import { gpxImportMessage, parseGpx, tripBounds } from '../gpx';
 import { formatHeight } from '../labels';
 import { dropdown } from '../dropdown';
@@ -58,7 +59,8 @@ function iconPicker(select: HTMLSelectElement, color: () => string) {
 }
 
 function project(longitudeLatitude: [number, number]): [number, number] {
-  const pixel = map.project(longitudeLatitude);
+  const [longitude, latitude] = longitudeLatitude;
+  const pixel = map.project([nearestLongitude(longitude, map.getCenter().lng), latitude]);
   return [pixel.x, pixel.y];
 }
 

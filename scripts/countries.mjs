@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { acrossDateLine } from './dateline.mjs';
 
 const folder = process.argv[2];
 if (!folder) {
@@ -221,22 +222,23 @@ for (const { properties: p } of places) {
   }
 }
 
-const details = new Map(load('ne_10m_admin_0_countries').map(({ properties: p, geometry }) => [p.ADMIN, polygons(geometry, true)]));
+const details = new Map(load('ne_10m_admin_0_countries').map(({ properties: p, geometry }) => [p.ADMIN, acrossDateLine(polygons(geometry, true))]));
 
+const NO_COUNTRY = ['Siachen Glacier'];
 const NAME_KEYS = ['NAME_EN', 'NAME_LONG', 'ADMIN', 'NAME', 'NAME_CIAWF', 'NAME_SORT', 'NAME_ALT', 'FORMAL_EN'];
 
 const countries = load('ne_50m_admin_0_countries')
   .map(({ properties: p, geometry }) => {
     const keys = [...NAME_KEYS, ...Object.keys(p).filter((k) => /^NAME_[A-Z]{2,3}$/.test(k) && !NAME_KEYS.includes(k))];
     const names = [...new Set(keys.map((k) => p[k]).filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim()))];
-    const shapes = polygons(geometry);
+    const shapes = acrossDateLine(polygons(geometry));
     const detail = details.get(p.ADMIN) ?? shapes;
     const found = capitals.get(p.ADM0_A3) ?? capitals.get(p.ADMIN) ?? capitals.get(p.NAME_LONG) ?? localCapital(detail);
     const missing = MISSING_CAPITALS[p.NAME_EN] ?? MISSING_CAPITALS[p.ADMIN];
     const capital = SEATS[p.NAME_EN] ?? SEATS[p.ADMIN] ?? (found ? [found.name, found.lng, found.lat] : missing ?? null);
     return [
       names,
-      p.NAME ?? names[0],
+      NO_COUNTRY.includes(p.NAME) ? '' : p.NAME ?? names[0],
       capital,
       [round(p.LABEL_X), round(p.LABEL_Y)],
       withCapital(mainBounds(detail, capital), capital, detail),

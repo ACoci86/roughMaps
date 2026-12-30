@@ -4,7 +4,7 @@ import type { Areas } from './areas';
 import { blockLift } from './blocks';
 import { beside, drawDecks, drawRails, planBridges } from './bridges';
 import type { Drawing } from './context';
-import type { Shape } from './scene';
+import type { Scene, Shape } from './scene';
 import { drawHighlights } from './highlights';
 import { drawTracks } from './rails';
 import { colorGap, fade, lineInk, mix } from './settings';
@@ -24,6 +24,8 @@ const ROAD_WIDTHS: Record<string, number> = {
 
 const FAR_WIDTHS: Record<string, number> = { motorway: 2.6, trunk: 2.2, primary: 1.7, secondary: 1.2, tertiary: 0.8 };
 const FAR_EDGE = 0.75;
+const LANE_EDGE = 0.55;
+const QUIET_LENGTH = 6;
 const NEAR_ZOOM = 15;
 const WIDE_TUNNEL = 3;
 
@@ -72,6 +74,23 @@ function roadWidths({ scene, style }: Drawing, inner: number): (kind: string) =>
   return (kind) => (kind === 'path' && trail ? Math.max(trail, ROAD_WIDTHS.path * scale) * inner : Math.max(FAR_WIDTHS[kind] ?? 0.6, (ROAD_WIDTHS[kind] ?? 1) * scale) * inner * share);
 }
 
+export function quietness(scene: Scene): number {
+  const most = (scene.width + scene.height) * QUIET_LENGTH;
+  let length = 0;
+  for (const { shape, kind } of scene.roads) {
+    if (kind !== 'minor') continue;
+    for (const { points } of shape) {
+      for (let index = 1; index < points.length; index++) {
+        const [[fromX, fromY], [toX, toY]] = [points[index - 1], points[index]];
+        const [x, y] = [(fromX + toX) / 2, (fromY + toY) / 2];
+        if (x > 0 && y > 0 && x < scene.width && y < scene.height) length += Math.hypot(toX - fromX, toY - fromY);
+      }
+    }
+    if (length > most * 2) return 0;
+  }
+  return Math.min(1, 2 - length / most);
+}
+
 function drawRoads(drawing: Drawing, inner: number): void {
   const { scene, style, sketched, paint, line } = drawing;
   const roadStyle = style.road;
@@ -79,6 +98,7 @@ function drawRoads(drawing: Drawing, inner: number): void {
   const roadFill = blank ? mix(style.ink, style.paper, 0.3) : null;
   const roadWidth = roadWidths(drawing, inner);
   const farEdge = FAR_EDGE * inner * Math.min(1, Math.max(0, (NEAR_ZOOM - scene.zoom) / 2));
+  const laneEdge = farEdge > 0 ? ((farEdge * LANE_EDGE) / FAR_EDGE) * quietness(scene) : 0;
   const trailDash = roadStyle.trail ? [roadStyle.trail * 3.5, roadStyle.trail * 2.2] : [4, 3];
   const roads = scene.roads
     .map((road, index) => ({ ...road, index, width: roadWidth(road.kind) }))
@@ -92,7 +112,7 @@ function drawRoads(drawing: Drawing, inner: number): void {
       );
     } else if (roadStyle.edgeRatio > 0) {
       sketched(() =>
-        paint(line('road', road.shape, road.index), { stroke: roadStyle.edge, strokeWidth: road.width + 2 * Math.max(road.width * roadStyle.edgeRatio, FAR_WIDTHS[road.kind] ? farEdge : 0) }),
+        paint(line('road', road.shape, road.index), { stroke: roadStyle.edge, strokeWidth: road.width + 2 * Math.max(road.width * roadStyle.edgeRatio, FAR_WIDTHS[road.kind] ? farEdge : road.kind === 'minor' ? laneEdge : 0) }),
       );
     }
   }

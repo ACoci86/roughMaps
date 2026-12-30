@@ -38,7 +38,36 @@ function fromCyrillic(word: string, ukrainian: boolean): string {
   return start + letters.map((letter, index) => (ukrainian && (index > 0 || letter === 'г' || letter === 'и') ? UKRAINIAN[letter] : undefined) ?? CYRILLIC[letter] ?? letter).join('');
 }
 
-export function inLatin(name: string): string {
+const LATIN_LETTER = /\p{Script=Latin}/u;
+const LATIN_WORD = /\p{Script=Latin}{3}/u;
+const LOCAL_LETTER = /[^\P{L}\p{Script=Latin}]/u;
+const NUMERAL = /(?<![\p{L}\p{N}])[IVXLC]+(?![\p{L}\p{N}])/gu;
+const UPRIGHT = /[\u1800-\u18af\u202f]+/g;
+const PARTING = /\s+[-–—|]\s+|\s*\/\s*/;
+const STRAY = /^[\s\-–—'.,;:/&|・]+(?=\s)|\s+[\s\-–—'.,;:/&|・]+$/g;
+
+function latinPart(name: string): string {
+  if (!LOCAL_LETTER.test(name) || !LATIN_WORD.test(name.replace(NUMERAL, ''))) return name;
+  const parts = name.split(PARTING);
+  const plain = parts.filter((part) => !LOCAL_LETTER.test(part) && LATIN_WORD.test(part));
+  if (plain.length && plain.length < parts.length && parts.every((part) => plain.includes(part) || !LATIN_WORD.test(part))) return plain.join(' / ');
+  if (FOREIGN.test(name)) return name;
+  const words = name.split(/\s+/).filter((word) => !LOCAL_LETTER.test(word));
+  return words.some((word) => LATIN_WORD.test(word)) ? words.join(' ').replace(STRAY, '').trim() : name;
+}
+
+export function withoutUpright(name: string): string {
+  const rest = name.replace(UPRIGHT, ' ').replace(/\s+/g, ' ').trim();
+  return /\p{L}/u.test(rest) ? rest : name;
+}
+
+export function inLocal(name: string, given: string): string {
+  if (!LATIN_LETTER.test(name.replace(NUMERAL, ''))) return name;
+  return given.replace(STRAY, '').trim() || name;
+}
+
+export function inLatin(mixed: string): string {
+  const name = latinPart(mixed);
   if (!FOREIGN.test(name)) return name;
   const ukrainian = /[іїєґ]/i.test(name);
   return name.replace(FOREIGN_WORDS, (word) => {

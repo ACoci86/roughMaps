@@ -275,7 +275,7 @@ test('mountains sit on the ridgelines, and the height chart leaves the route fre
 });
 
 test('a close country map has the finer lakes, and every capital has a name', async () => {
-  const { loadCountryData, loadDetails, prepareCountryScene, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?country`);
+  const { findLocator, loadCountryData, loadDetails, prepareCountryScene, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?country`);
   const asked = globalThis.fetch;
   globalThis.fetch = async (url) => new Response(readFileSync(`${root}public${url}`));
   const view = (center, zoom) => {
@@ -298,13 +298,27 @@ test('a close country map has the finer lakes, and every capital has a name', as
   const scene = prepareCountryScene(close, 'Switzerland', '');
   assert.ok(scene.lakes.length > rough + 5);
   assert.ok(scene.waterNames.every((label) => label.name !== 'Lago di Como' || label.points[0][0] > 500));
-  const italy = prepareCountryScene(view([12.6, 41.5], 5), 'Italy', '');
-  globalThis.fetch = asked;
   const pen = createCanvas(10, 10).getContext('2d');
-  const placer = new Placer(960, 640);
-  placer.add(italy.towns.map(({ point: [x, y] }) => [x - 7, y - 7, x + 7, y + 7]));
-  const names = layoutLabels(pen, italy, placer, 1, 'Gaegu').map(({ glyphs }) => glyphs.map((glyph) => glyph.text).join(''));
-  assert.ok(names.includes('San Marino'));
+  const written = (country) => {
+    const placer = new Placer(960, 640);
+    placer.add(country.towns.map(({ point: [x, y] }) => [x - 7, y - 7, x + 7, y + 7]));
+    return layoutLabels(pen, country, placer, 1, 'Gaegu').map(({ glyphs }) => glyphs.map((glyph) => glyph.text).join(''));
+  };
+  const italy = prepareCountryScene(view([12.6, 41.5], 5), 'Italy', '');
+  const egypt = prepareCountryScene(view([30.8, 25.5], 4.8), 'Egypt', '');
+  const india = prepareCountryScene(view([79, 28], 4.6), 'India', '');
+  assert.ok(!written(india).includes('Siachen Glacier') && written(india).includes('Pakistan'));
+  for (const middle of [179.2, -180.8]) {
+    const fiji = prepareCountryScene(view([middle, -17.7], 6), 'Fiji', '');
+    const across = fiji.land[fiji.focus].flatMap(({ points }) => points.map(([x]) => x));
+    assert.ok(Math.min(...across) > 0 && Math.max(...across) < 960);
+  }
+  const suva = await findLocator([178.44, -18.14]);
+  const taveuni = await findLocator([-179.98, -16.85]);
+  assert.ok(suva.bounds[2] - suva.bounds[0] < 10 && taveuni.bounds[2] - taveuni.bounds[0] < 10);
+  globalThis.fetch = asked;
+  assert.ok(written(italy).includes('San Marino'));
+  assert.deepEqual(['Libya', 'Sudan', 'Saudi Arabia'].filter((name) => !written(egypt).includes(name)), []);
   assert.ok(italy.places.every((place) => !place.name.includes('. ')));
 });
 
@@ -329,6 +343,68 @@ test('names in Cyrillic and Greek get Latin letters when the map has none', asyn
   assert.equal(english('東京'), '東京');
   assert.equal(labelName({ name: 'Афины', 'name:en': 'Athens' }, 'en'), 'Athens');
   assert.equal(labelName({ name: 'Афины' }, 'local'), 'Афины');
+  assert.equal(english('Θηρασιά - Thirasia Summit'), 'Thirasia Summit');
+  assert.equal(english("聖馬太堂 St. Matthew's Church"), "St. Matthew's Church");
+  assert.equal(english('Café - Bar Ελλάς'), 'Café - Bar Ellas');
+  assert.equal(english('Dublin - Heuston'), 'Dublin - Heuston');
+  assert.equal(labelName({ name: 'Цар Борис III', 'name:nonlatin': 'Цар Борис' }, 'nonlatin'), 'Цар Борис III');
+  assert.equal(labelName({ name: '中環 Central', 'name:nonlatin': '中環 -' }, 'nonlatin'), '中環');
+  assert.equal(labelName({ name: 'Улаанбаатар \u1824\u182f\u1820' }, 'local'), 'Улаанбаатар');
+  assert.equal(labelName({ name: '\u1824\u182f\u1820' }, 'local'), '\u1824\u182f\u1820');
+});
+
+test('land cut by the date line is one piece', async () => {
+  const { acrossDateLine } = await import('../scripts/dateline.mjs');
+  const box = (west, east) => [[[west, 0], [east, 0], [east, 10], [west, 10], [west, 0]]];
+  const joined = acrossDateLine([box(170, 180), box(-180, -175), box(100, 110)]);
+  const reach = joined.map(([ring]) => [Math.min(...ring.map(([x]) => x)), Math.max(...ring.map(([x]) => x))]);
+  assert.deepEqual(reach.sort((first, second) => first[0] - second[0]), [[100, 110], [170, 185]]);
+  const whole = [box(-10, 10)];
+  assert.equal(acrossDateLine(whole), whole);
+  const cut = JSON.parse(readFileSync(`${root}public/countries.json`)).filter((country) => country[5].some(([ring]) => ring.some(([x]) => x < -179.99)));
+  assert.deepEqual(cut.map(([names]) => names[0]), ['Antarctica']);
+});
+
+test('a map on the date line has both of its sides', async () => {
+  const { besideView, prepareGrid } = await import(`${bundle}drawing.mjs?beside`);
+  const view = (middle) => ({
+    getBounds: () => ({ getWest: () => middle - 0.4, getEast: () => middle + 0.4 }),
+    getCenter: () => ({ lng: middle, lat: -16.8 }),
+    unproject: ([x, y]) => ({ lng: middle - 0.4 + x / 1000, lat: -16.5 - y / 1000 }),
+  });
+  const dot = (longitude) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [longitude, 5] } });
+  const field = { type: 'Feature', properties: { name: 'Field' }, geometry: { type: 'MultiPolygon', coordinates: [[[[179.8, 1], [179.9, 1], [179.9, 2], [179.8, 1]]]] } };
+  const [west, east, plot] = besideView(view(-179.9), [dot(179.9), dot(-179.8), field]);
+  assert.ok(Math.abs(west.geometry.coordinates[0] + 180.1) < 1e-6);
+  assert.equal(east.geometry.coordinates[0], -179.8);
+  assert.ok(Math.abs(plot.geometry.coordinates[0][0][0][0] + 180.2) < 1e-6 && plot.properties.name === 'Field');
+  assert.equal(field.geometry.coordinates[0][0][0][0], 179.8);
+  const list = [dot(-179.9)];
+  assert.equal(besideView(view(12), list), list);
+  const grid = prepareGrid(view(179.9), 800, 600);
+  assert.ok(grid.lines.length > 4 && grid.lines.length < 60);
+  assert.ok(prepareGrid(view(-179.9), 800, 600).lines.length < 60);
+});
+
+test('running tracks have no trees inside, hill strokes stay off the water, and only quiet lanes get an edge', async () => {
+  const { prepareScene, quietness, sceneContours, sceneHachures, spotsFor } = await import(`${bundle}drawing.mjs?ground`);
+  const scene = prepareScene(map, features, 'Testford');
+  const square = (left, top, right, bottom) => [{ points: [[left, top], [right, top], [right, bottom], [left, bottom]], closed: true }];
+  const [oval] = scene.tracks;
+  const lawn = { ...scene, green: [square(0, 900, 200, 1070)], allotments: [], buildings: [] };
+  const middle = ([x, y]) => Math.abs(x - 70) < 30 && Math.abs(y - 985) < 20;
+  assert.equal(oval.length, 2);
+  assert.equal(spotsFor(lawn).green.filter(middle).length, 0);
+  assert.ok(spotsFor({ ...lawn, tracks: [] }).green.some(middle));
+  const hills = { ...scene, terrain: terrain(), water: [square(100, 100, 300, 500)], sea: [square(100, 100, 300, 500)] };
+  const wet = ([x, y]) => x > 101 && x < 299 && y > 101 && y < 499;
+  const strokes = (from) => sceneHachures(from).filter(({ from: start, to }) => wet(start) || wet(to)).length;
+  const lines = (from) => sceneContours(from).filter(({ points }) => points.some(wet)).length;
+  assert.deepEqual([strokes(hills), lines(hills)], [0, 0]);
+  const dry = { ...hills, water: [], sea: [] };
+  assert.ok(strokes(dry) > 0 && lines(dry) > 0);
+  const lanes = (count) => ({ width: 100, height: 100, roads: Array.from({ length: count }, (_, index) => ({ kind: 'minor', shape: [{ points: [[-500, index], [0, index], [100, index]] }] })) });
+  assert.deepEqual([quietness(lanes(4)), quietness(lanes(19)), quietness(lanes(40))], [1, 0.5, 0]);
 });
 
 test('low hills need a name, streams have no name inside a lake, and trees leave road tunnels free', async () => {

@@ -2,6 +2,7 @@ import type { Map as MapLibreMap, VectorTileSource } from 'maplibre-gl';
 import type { Feature } from 'geojson';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { besideView } from './dateline';
 import { fetchAgain } from './retry';
 
 const SOURCE = 'openmaptiles';
@@ -62,10 +63,10 @@ export async function loadHouses(map: MapLibreMap): Promise<Feature[] | null> {
   const [firstRow, lastRow] = [Math.min(...cornerRows), Math.max(...cornerRows)];
   if ((lastColumn - firstColumn + 1) * (lastRow - firstRow + 1) > MAXIMUM_TILES) return null;
   const requests: Promise<Feature[] | null>[] = [];
-  for (let column = Math.max(0, firstColumn); column <= Math.min(tileCount - 1, lastColumn); column++) {
-    for (let row = Math.max(0, firstRow); row <= Math.min(tileCount - 1, lastRow); row++) requests.push(readTile(template, column, row));
+  for (let column = firstColumn; column <= lastColumn; column++) {
+    for (let row = Math.max(0, firstRow); row <= Math.min(tileCount - 1, lastRow); row++) requests.push(readTile(template, ((column % tileCount) + tileCount) % tileCount, row));
   }
   const tiles = await Promise.all(requests);
   if (tiles.some((tile) => tile === null)) return null;
-  return (tiles as Feature[][]).flat();
+  return besideView(map, (tiles as Feature[][]).flat());
 }

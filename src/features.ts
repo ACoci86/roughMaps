@@ -1,5 +1,6 @@
 import type { Map, GeoJSONFeature, FilterSpecification, ExpressionSpecification } from 'maplibre-gl';
 import type { Feature } from 'geojson';
+import { besideView } from './dateline';
 
 export type MapFeatures = {
   water: GeoJSONFeature[];
@@ -124,7 +125,7 @@ function planted(kinds: string[]): ExpressionSpecification {
 }
 
 function read(map: Map, sourceLayer: string, filter?: FilterSpecification): GeoJSONFeature[] {
-  return map.querySourceFeatures(SOURCE, { sourceLayer, filter });
+  return besideView(map, map.querySourceFeatures(SOURCE, { sourceLayer, filter }));
 }
 
 function landcover(map: Map, classes: string[]): GeoJSONFeature[] {

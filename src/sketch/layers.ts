@@ -21,17 +21,33 @@ const bands = remembered(heightBands);
 const hachures = remembered(hachureStrokes);
 const ridges = remembered(ridgeLines);
 
-export function sceneContours(scene: Scene): Contour[] {
-  return scene.terrain ? contours(scene.terrain) : [];
-}
+export const sceneContours = remembered((scene: Scene): Contour[] => {
+  if (!scene.terrain) return [];
+  const sea = scene.sea ?? [];
+  if (!sea.length) return contours(scene.terrain);
+  const wet = finder(sea, scene.height);
+  return contours(scene.terrain).flatMap((contour) => {
+    if (!contour.points.some(wet)) return [contour];
+    const points = contour.closed ? [...contour.points, contour.points[0]] : contour.points;
+    const runs: Point[][] = [[]];
+    for (const point of points) {
+      if (!wet(point)) runs[runs.length - 1].push(point);
+      else if (runs[runs.length - 1].length) runs.push([]);
+    }
+    return runs.filter((run) => run.length > 2).map((run) => ({ ...contour, points: run, closed: false }));
+  });
+});
 
 export function sceneBands(scene: Scene): ReturnType<typeof heightBands> | null {
   return scene.terrain ? bands(scene.terrain) : null;
 }
 
-export function sceneHachures(scene: Scene): Hachure[] {
-  return scene.terrain ? hachures(scene.terrain) : [];
-}
+export const sceneHachures = remembered((scene: Scene): Hachure[] => {
+  if (!scene.terrain) return [];
+  if (!scene.water.length) return hachures(scene.terrain);
+  const wet = finder(scene.water, scene.height);
+  return hachures(scene.terrain).filter(({ from, to }) => !wet(from) && !wet(to));
+});
 
 export function sceneRidges(scene: Scene): Point[][] {
   return scene.terrain ? ridges(scene.terrain) : [];

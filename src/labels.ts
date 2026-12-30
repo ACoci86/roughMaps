@@ -3,7 +3,7 @@ import { ICON_RADIUS } from './doodles';
 import type { Poi, Shape } from './sketch/scene';
 import { accentHidesLetter, borrowedLetters, canDrawAccents, drawAccent, hasAccent, withoutAccents } from './accents';
 import { HERSHEY_FONTS } from './hershey';
-import { inLatin } from './latin';
+import { inLatin, inLocal, withoutUpright } from './latin';
 import { boundsOf, finder, insideRing, insideShape, lineDistance, lineLength } from './shapes';
 
 export const LABEL_LANGUAGES = [
@@ -19,10 +19,10 @@ export const LABEL_LANGUAGES = [
 ];
 
 export function labelName(properties: Record<string, unknown>, language: string): string {
-  const get = (key: string) => String(properties[key] ?? '').trim().normalize('NFC').replace(/[\u2018\u2019\u02bc]/g, "'");
+  const get = (key: string) => withoutUpright(String(properties[key] ?? '')).trim().normalize('NFC').replace(/[\u2018\u2019\u02bc]/g, "'");
   const local = get('name');
   if (language === 'local') return local;
-  if (language === 'nonlatin') return get('name:nonlatin') || local;
+  if (language === 'nonlatin') return inLocal(local, get('name:nonlatin'));
   if (language === 'latin') return get('name:latin') || inLatin(local);
   return get(`name:${language}`) || get('name:latin') || inLatin(local);
 }
@@ -214,7 +214,7 @@ const PART_GAP_GROWTH = 4;
 const MAXIMUM_LANDMARKS = 10;
 const LANDMARK_GAP = 60;
 const OPEN_SEA = 90;
-const OPEN_LAKE = 20;
+const OPEN_LAKE = 9;
 
 export function formatHeight(metres: number): string {
   return `${metres.toLocaleString('en-US')} m`;

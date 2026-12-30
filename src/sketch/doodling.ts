@@ -1,5 +1,6 @@
 import type { AreaPaint } from '../styles';
-import { finder, lineDistance } from '../shapes';
+import { finder, lineDistance, ringArea } from '../shapes';
+import { groundScale } from '../furniture';
 import { treeSpots, tree, type Doodle } from '../doodles';
 import type { Drawing } from './context';
 import type { Point, Scene, Shape } from './scene';
@@ -9,6 +10,7 @@ export type DrawDoodle = (key: string, index: number, make: () => Doodle[], fill
 
 const MAIN_ROADS = ['motorway', 'trunk', 'primary'];
 const TUNNEL_ROOM = 9;
+const LARGEST_TRACK = 30000;
 
 const doodleCache = new WeakMap<Scene, Map<string, Doodle[][]>>();
 const treeCache = new WeakMap<Scene, { green: Point[]; forest: Point[] }>();
@@ -54,9 +56,12 @@ export function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
     );
     const built = finder(scene.buildings, scene.height);
     const flying = finder(scene.airfields ?? [], scene.height);
+    const scale = groundScale(scene.center[1], scene.zoom);
+    const ovals = (scene.tracks ?? []).map((shape) => shape.slice(0, 1)).filter(([outer]) => ringArea(outer.points) * scale ** 2 <= LARGEST_TRACK);
+    const sporting = finder(ovals, scene.height);
     const tunnels = (scene.roadTunnels ?? []).filter(({ kind }) => MAIN_ROADS.includes(kind)).flatMap(({ shape }) => shape.map((line) => line.points));
     const outside = (list: Point[]) => list.filter((spot) => !built(spot) && tunnels.every((points) => lineDistance(spot, points) > TUNNEL_ROOM));
-    treeCache.set(scene, (spots = { green: outside(green).filter((spot) => !flying(spot)), forest: outside(forest) }));
+    treeCache.set(scene, (spots = { green: outside(green).filter((spot) => !flying(spot) && !sporting(spot)), forest: outside(forest) }));
   }
   return spots;
 }
