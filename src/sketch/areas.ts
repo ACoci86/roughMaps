@@ -17,6 +17,9 @@ const SMALL_BUILDING_AREA = 45;
 const SMALL_BATCH = 1500;
 const TINY_BUILDING_AREA = 22;
 const MINIMUM_HOLE_AREA = 80;
+const CALM_ZOOM = 12;
+const CALM_LAYERS = ['green', 'forest'];
+const CALM_PEN = 0.55;
 const OPEN_WATER_REACH = 32;
 const OPEN_WATER_STEP = 24;
 const OPEN_WATER_COVER = 0.12;
@@ -299,9 +302,10 @@ export function areaPainter(drawing: Drawing): Areas {
         }
         context.restore();
         if (!hasOutline) return;
-        const pen = layer === 'buildings' ? Math.max(0.8, outlineWidth * 1.3) : Math.max(1.1, outlineWidth * 1.9);
+        const calm = scene.zoom < CALM_ZOOM && CALM_LAYERS.includes(layer) ? CALM_PEN : 1;
+        const pen = (layer === 'buildings' ? Math.max(0.8, outlineWidth * 1.3) : Math.max(1.1, outlineWidth * 1.9)) * calm;
         if (inked) drawing.ink(base, pen, id + 7);
-        else paint(onlyLines(base), { stroke: style.ink, strokeWidth: outlineWidth });
+        else paint(onlyLines(base), { stroke: style.ink, strokeWidth: outlineWidth * calm });
       };
       sketched(() => {
         const areaPaint = look(id);

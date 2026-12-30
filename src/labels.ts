@@ -3,6 +3,7 @@ import { ICON_RADIUS } from './doodles';
 import type { Poi, Shape } from './sketch/scene';
 import { accentHidesLetter, borrowedLetters, canDrawAccents, drawAccent, hasAccent, withoutAccents } from './accents';
 import { HERSHEY_FONTS } from './hershey';
+import { inLatin } from './latin';
 import { boundsOf, finder, insideRing, insideShape, lineDistance, lineLength } from './shapes';
 
 export const LABEL_LANGUAGES = [
@@ -22,8 +23,8 @@ export function labelName(properties: Record<string, unknown>, language: string)
   const local = get('name');
   if (language === 'local') return local;
   if (language === 'nonlatin') return get('name:nonlatin') || local;
-  if (language === 'latin') return get('name:latin') || local;
-  return get(`name:${language}`) || get('name:latin') || local;
+  if (language === 'latin') return get('name:latin') || inLatin(local);
+  return get(`name:${language}`) || get('name:latin') || inLatin(local);
 }
 
 const LATIN_FONT = 'Gaegu';
@@ -327,9 +328,9 @@ function straight(context: CanvasRenderingContext2D, text: string, [centerX, cen
 
 function twoLines(name: string): string[] {
   if (name.length <= LONGEST_LINE || JOINED.test(name)) return [name];
-  const breaks = [...name.matchAll(/ [-–] | |(?<=\/)/g)].map((found) => {
+  const breaks = [...name.matchAll(/ [-–] | (?!\/)|(?<=\/)(?! )/g)].map((found) => {
     const lines = [name.slice(0, found.index), name.slice(found.index + found[0].length)];
-    return { lines, cost: Math.max(...lines.map((line) => line.length)) - (found[0] === ' ' ? 0 : BREAK_BONUS) };
+    return { lines, cost: Math.max(...lines.map((line) => line.length)) - (found[0] !== ' ' || name[found.index - 1] === '/' || name[found.index + 1] === '(' ? BREAK_BONUS : 0) };
   });
   return breaks.sort((first, second) => first.cost - second.cost)[0]?.lines ?? [name];
 }
@@ -434,7 +435,8 @@ export function layoutLabels(
     }
   };
 
-  const sea = scene.sea?.length ? finder(scene.sea, scene.height) : null;
+  const openWater = [...(scene.sea ?? []), ...(scene.openLakes ?? [])];
+  const sea = openWater.length ? finder(openWater, scene.height) : null;
   const atSea = ({ centerX, centerY, angle }: Glyph) =>
     sea !== null &&
     [-OPEN_SEA, -OPEN_SEA / 2, 0, OPEN_SEA / 2, OPEN_SEA].every((reach) => {

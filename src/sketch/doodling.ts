@@ -1,11 +1,14 @@
 import type { AreaPaint } from '../styles';
-import { finder } from '../shapes';
+import { finder, lineDistance } from '../shapes';
 import { treeSpots, tree, type Doodle } from '../doodles';
 import type { Drawing } from './context';
 import type { Point, Scene, Shape } from './scene';
 import { mix } from './settings';
 
 export type DrawDoodle = (key: string, index: number, make: () => Doodle[], fill: string, stroke: string) => void;
+
+const MAIN_ROADS = ['motorway', 'trunk', 'primary'];
+const TUNNEL_ROOM = 9;
 
 const doodleCache = new WeakMap<Scene, Map<string, Doodle[][]>>();
 const treeCache = new WeakMap<Scene, { green: Point[]; forest: Point[] }>();
@@ -51,7 +54,8 @@ export function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
     );
     const built = finder(scene.buildings, scene.height);
     const flying = finder(scene.airfields ?? [], scene.height);
-    const outside = (list: Point[]) => list.filter((spot) => !built(spot));
+    const tunnels = (scene.roadTunnels ?? []).filter(({ kind }) => MAIN_ROADS.includes(kind)).flatMap(({ shape }) => shape.map((line) => line.points));
+    const outside = (list: Point[]) => list.filter((spot) => !built(spot) && tunnels.every((points) => lineDistance(spot, points) > TUNNEL_ROOM));
     treeCache.set(scene, (spots = { green: outside(green).filter((spot) => !flying(spot)), forest: outside(forest) }));
   }
   return spots;

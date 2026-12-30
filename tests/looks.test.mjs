@@ -308,6 +308,55 @@ test('a close country map has the finer lakes, and every capital has a name', as
   assert.ok(italy.places.every((place) => !place.name.includes('. ')));
 });
 
+test('hill land cut into pieces becomes one, and separate meadows stay apart', async () => {
+  const { mergeAreas } = await import(`${bundle}drawing.mjs?pieces`);
+  const piece = (left, right) => ({ geometry: { type: 'Polygon', coordinates: [[[left, 10], [right + 1, 10.5], [right, 100], [left + 0.3, 101], [left, 10]]] }, properties: {} });
+  const view = { box: [-500, -500, 500, 500], squeeze: 1, pixel: 1, tolerance: 0.5 };
+  const pieces = [piece(0, 80), piece(81.5, 160)];
+  const joined = mergeAreas(pieces, view, undefined, () => true);
+  assert.equal(joined.flatMap((geometry) => geometry.coordinates).length, 1);
+  assert.equal(mergeAreas(pieces, view).length, 2);
+});
+
+test('names in Cyrillic and Greek get Latin letters when the map has none', async () => {
+  const { labelName } = await import(`${bundle}drawing.mjs?letters`);
+  const english = (name) => labelName({ name }, 'en');
+  assert.equal(english('Москва-Товарная-Смоленская'), 'Moskva-Tovarnaya-Smolenskaya');
+  assert.equal(english('Невский проспект'), 'Nevsky prospekt');
+  assert.equal(english('Майдан Незалежності'), 'Maidan Nezalezhnosti');
+  assert.equal(english('Ναυάρχου Νικοδήμου'), 'Navarchou Nikodimou');
+  assert.equal(english('ΑΘΗΝΑ'), 'ATHINA');
+  assert.equal(english('東京'), '東京');
+  assert.equal(labelName({ name: 'Афины', 'name:en': 'Athens' }, 'en'), 'Athens');
+  assert.equal(labelName({ name: 'Афины' }, 'local'), 'Афины');
+});
+
+test('low hills need a name, streams have no name inside a lake, and trees leave road tunnels free', async () => {
+  const { prepareScene, layoutLabels, Placer, spotsFor } = await import(`${bundle}drawing.mjs?hills`);
+  const heights = (properties) => prepareScene(map, { ...features, peaks: [{ ...features.peaks[0], properties: { class: 'peak', ...properties } }] }, 'Testford').peaks.length;
+  assert.deepEqual([heights({ ele: 21 }), heights({ ele: 340 }), heights({ ele: 21, name: 'Low Hill' })], [0, 1, 1]);
+  const scene = prepareScene(map, features, 'Testford');
+  const box = (left, top, right, bottom) => [{ points: [[left, top], [right, top], [right, bottom], [left, bottom]], closed: true }];
+  const pen = createCanvas(10, 10).getContext('2d');
+  const lines = (changed) => layoutLabels(pen, { ...scene, ...changed }, new Placer(scene.width, scene.height), 1, 'Gaegu').map(({ glyphs }) => glyphs.map((glyph) => glyph.text));
+  assert.ok(!lines({ openLakes: [box(-20, 0, 500, 700)] }).some((parts) => parts.join('') === 'River Plume'));
+  const [first, second] = lines({ places: [{ name: 'Baile an Fheamrogaigh / Pembrokestown', kind: 'town', points: [[240, 660]] }] }).find((parts) => parts[0].startsWith('Baile'));
+  assert.deepEqual([first, second], ['Baile an Fheamrogaigh /', 'Pembrokestown']);
+  const tunnel = { kind: 'primary', shape: [{ points: [[300, 290], [480, 290]], closed: false }] };
+  const close = (changed) => spotsFor({ ...scene, ...changed }).forest.filter(([x, y]) => x > 310 && x < 470 && Math.abs(y - 290) < 8).length;
+  assert.ok(close({ roadTunnels: [] }) > 0);
+  assert.equal(close({ roadTunnels: [tunnel] }), 0);
+});
+
+test('capitals and city names are right', () => {
+  const countries = JSON.parse(readFileSync(`${root}public/countries.json`));
+  const capital = (country) => countries.find(([names]) => names[0] === country)[2][0];
+  assert.deepEqual(['South Africa', 'Kazakhstan', 'Tanzania', 'Denmark', 'Ireland'].map(capital), ['Pretoria', 'Astana', 'Dodoma', 'Copenhagen', 'Dublin']);
+  const cities = JSON.parse(readFileSync(`${root}public/cities.json`));
+  assert.ok(cities.every(([name]) => !name.includes('  ')));
+  assert.ok(cities.some(([name, other]) => name === 'Copenhagen' && other.includes('København')));
+});
+
 test('ferry lines side by side become one', async () => {
   const { prepareScene, sceneFerries } = await import(`${bundle}drawing.mjs?ferries`);
   const scene = prepareScene(map, features, 'Testford');

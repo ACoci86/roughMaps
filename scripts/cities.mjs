@@ -9,13 +9,22 @@ if (!input) {
 const { features } = JSON.parse(readFileSync(input, 'utf8'));
 const round = (n) => Math.round(n * 1e4) / 1e4;
 
-const COMMON_NAMES = { Muineachan: 'Monaghan', 'Ros Comain': 'Roscommon' };
+const COMMON_NAMES = {
+  'Ireland|Muineachan': ['Monaghan', 'Muineachan'],
+  'Ireland|Ros Comain': ['Roscommon', 'Ros Comain'],
+  'Denmark|København': ['Copenhagen', 'Kobenhavn København'],
+  'Kazakhstan|Nur-Sultan': ['Astana', 'Nur-Sultan'],
+  'Colombia|Bogota': ['Bogotá', 'Bogota'],
+  'Andorra|Andorra': ['Andorra la Vella', ''],
+  'Guam|Agana': ['Hagåtña', 'Agana'],
+  'United States of America|Washington,  D.C.': ['Washington, D.C.', ''],
+};
 
 const cities = features
   .map((feature) => {
     const { name, adm0name } = feature.properties;
-    const common = adm0name === 'Ireland' && COMMON_NAMES[name];
-    return common ? { ...feature, properties: { ...feature.properties, name: common, nameascii: name } } : feature;
+    const common = COMMON_NAMES[`${adm0name}|${name}`];
+    return common ? { ...feature, properties: { ...feature.properties, name: common[0], nameascii: common[1] } } : feature;
   })
   .map(({ properties: p }) => [
     p.name,

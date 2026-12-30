@@ -181,6 +181,24 @@ const MISSING_CAPITALS = {
   'French Southern and Antarctic Lands': ['Port-aux-Français', 70.22, -49.35],
 };
 
+const SEATS = {
+  'South Africa': ['Pretoria', 28.23, -25.7],
+  Benin: ['Porto-Novo', 2.62, 6.48],
+  Burundi: ['Gitega', 29.93, -3.43],
+  'Ivory Coast': ['Yamoussoukro', -5.28, 6.82],
+  Kazakhstan: ['Astana', 71.43, 51.18],
+  Myanmar: ['Naypyidaw', 96.12, 19.77],
+  Tanzania: ['Dodoma', 35.75, -6.18],
+  Palestine: ['Ramallah', 35.21, 31.9],
+  Palau: ['Ngerulmud', 134.62, 7.5],
+  'Turkish Republic of Northern Cyprus': ['North Nicosia', 33.36, 35.19],
+  'United States Virgin Islands': ['Charlotte Amalie', -64.93, 18.34],
+  Denmark: ['Copenhagen', 12.56, 55.68],
+  Colombia: ['Bogotá', -74.09, 4.6],
+  Andorra: ['Andorra la Vella', 1.52, 42.5],
+  Guam: ['Hagåtña', 144.75, 13.47],
+};
+
 function localCapital(shapes) {
   let best = null;
   for (const { properties: p } of places) {
@@ -215,7 +233,7 @@ const countries = load('ne_50m_admin_0_countries')
     const detail = details.get(p.ADMIN) ?? shapes;
     const found = capitals.get(p.ADM0_A3) ?? capitals.get(p.ADMIN) ?? capitals.get(p.NAME_LONG) ?? localCapital(detail);
     const missing = MISSING_CAPITALS[p.NAME_EN] ?? MISSING_CAPITALS[p.ADMIN];
-    const capital = found ? [found.name, found.lng, found.lat] : missing ?? null;
+    const capital = SEATS[p.NAME_EN] ?? SEATS[p.ADMIN] ?? (found ? [found.name, found.lng, found.lat] : missing ?? null);
     return [
       names,
       p.NAME ?? names[0],

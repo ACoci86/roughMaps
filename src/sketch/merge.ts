@@ -13,6 +13,8 @@ const merges = new Map<string, Merge>();
 const KEEP_MERGES = 3;
 const LAST_TILE_ZOOM = 14;
 const TILE_OVERHANG = 0.08;
+const SEAM_LENGTH = 12;
+const SEAM_REACH = 0.4;
 let mergeRound = 0;
 
 export function clipRing(ring: Position[], [west, south, east, north]: Box): Position[] {
@@ -92,7 +94,34 @@ export function mergeView(map: MapLibreMap): MergeView {
   };
 }
 
-function thinned(polygons: Position[][][], view: MergeView): Position[][][] {
+const seamReach = ({ pixel, squeeze, tolerance }: MergeView) => tolerance + pixel * squeeze * SEAM_REACH;
+
+function widened(points: Point[], hole: boolean, view: MergeView): Point[] {
+  const count = points.length > 1 && points[0][0] === points[points.length - 1][0] && points[0][1] === points[points.length - 1][1] ? points.length - 1 : points.length;
+  if (count < 3) return points;
+  const unit = view.pixel * view.squeeze;
+  const reach = seamReach(view);
+  let turn = 0;
+  for (let index = 0; index < count; index++) {
+    const [start, end] = [points[index], points[(index + 1) % count]];
+    turn += start[0] * end[1] - end[0] * start[1];
+  }
+  const side = turn > 0 !== hole ? reach : -reach;
+  const moved = points.slice(0, count).map(([x, y]): Point => [x, y]);
+  for (let index = 0; index < count; index++) {
+    const next = (index + 1) % count;
+    const [stepX, stepY] = [points[next][0] - points[index][0], points[next][1] - points[index][1]];
+    const span = Math.hypot(stepX, stepY);
+    if (span < unit * SEAM_LENGTH) continue;
+    for (const corner of [index, next]) {
+      moved[corner][0] += (stepY / span) * side;
+      moved[corner][1] -= (stepX / span) * side;
+    }
+  }
+  return [...moved, [moved[0][0], moved[0][1]]];
+}
+
+function thinned(polygons: Position[][][], view: MergeView, joined: boolean): Position[][][] {
   const { squeeze, tolerance } = view;
   return polygons.flatMap((rings) => {
     const kept = rings.flatMap((ring, ringIndex) => {
@@ -100,20 +129,21 @@ function thinned(polygons: Position[][][], view: MergeView): Position[][][] {
       if (clipped.length < 4) return ringIndex === 0 ? [null] : [];
       const line = { points: clipped.map(([longitude, latitude]): Point => [longitude * squeeze, latitude]), closed: true };
       const [simple] = simplifyShape([line], tolerance);
-      return [(simple ?? line).points.map(([longitude, latitude]) => [longitude / squeeze, latitude])];
+      const kept = (simple ?? line).points;
+      return [(joined ? widened(kept, ringIndex > 0, view) : kept).map(([longitude, latitude]) => [longitude / squeeze, latitude])];
     });
     return kept[0] ? [kept as Position[][]] : [];
   });
 }
 
-function patchOf(geometry: Geometry, view: MergeView): Patch | null {
+function patchOf(geometry: Geometry, view: MergeView, joined: boolean): Patch | null {
   const polygons =
     geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : null;
   if (!polygons) return null;
   let [minimumX, minimumY, maximumX, maximumY] = [Infinity, Infinity, -Infinity, -Infinity];
   let count = 0;
   let sum = 0;
-  let cut = false;
+  let cut = joined;
   const longX = view.pixel * 2;
   const longY = longX * view.squeeze;
   for (const rings of polygons) {
@@ -136,13 +166,14 @@ function patchOf(geometry: Geometry, view: MergeView): Patch | null {
   if (!count) return null;
   const [west, south, east, north] = view.box;
   if (maximumX < west || minimumX > east || maximumY < south || minimumY > north) return null;
-  const simple = thinned(polygons, view);
+  const simple = thinned(polygons, view, joined);
   if (!simple.length) return null;
+  const reach = joined ? seamReach(view) : 0;
   return {
     cut,
     geometry: { type: 'MultiPolygon', coordinates: simple },
     polygons: simple,
-    box: [minimumX, minimumY, maximumX, maximumY],
+    box: [minimumX - reach / view.squeeze, minimumY - reach, maximumX + reach / view.squeeze, maximumY + reach],
     mark: `${count}|${minimumX}|${minimumY}|${maximumX}|${maximumY}|${sum}`,
   };
 }
@@ -179,12 +210,12 @@ function touching(patches: Patch[]): Patch[][] {
   return [...groups.values()];
 }
 
-export function mergeAreas(list: GeoJSONFeature[], view: MergeView, joins: (feature: GeoJSONFeature) => boolean = () => false): Geometry[] {
+export function mergeAreas(list: GeoJSONFeature[], view: MergeView, joins: (feature: GeoJSONFeature) => boolean = () => false, closes: (feature: GeoJSONFeature) => boolean = () => false): Geometry[] {
   if (list.length < 2) return list.map((feature) => feature.geometry);
   const seen = new Set<string>();
   const patches: Patch[] = [];
   for (const feature of list) {
-    const patch = patchOf(feature.geometry, view);
+    const patch = patchOf(feature.geometry, view, closes(feature));
     if (!patch || seen.has(patch.mark)) continue;
     seen.add(patch.mark);
     patches.push(joins(feature) ? { ...patch, cut: true } : patch);

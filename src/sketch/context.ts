@@ -24,6 +24,7 @@ export type Drawing = {
   decor: Options;
   text: string;
   names: [number, number, number, number][];
+  shownNames: Set<string> | null;
   outlineWidth: number;
   hasOutline: boolean;
   inked: boolean;
@@ -35,6 +36,6 @@ export type Drawing = {
   fixed: (step: Step) => void;
   shaped: (key: string, index: number, shape: Shape, options: Options) => Placed;
   paint: (drawable: Placed, options: Options) => void;
-  ink: (drawable: Placed, pen: number, seed: number) => void;
+  ink: (drawable: Placed, pen: number, seed: number, color?: string) => void;
   line: (layer: string, shape: Shape, index: number) => Placed;
 };

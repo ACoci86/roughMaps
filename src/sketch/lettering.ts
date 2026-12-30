@@ -4,6 +4,7 @@ import { hash } from '../ink';
 import { gridNumber } from '../kmgrid';
 import type { Rect } from '../poster';
 import type { Drawing } from './context';
+import { bareName } from './country';
 import { drawSwings } from './gardens';
 import { drawExits, drawRoadSigns } from './signs';
 import { drawHelipads } from './sites';
@@ -130,6 +131,7 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
   const labels = settings.labels ? layoutLabels(context, named, placer, settings.labelScale, settings.labelFont, contourLabels, settings.doodles) : [];
 
   drawing.names.push(...labels.flatMap(labelBoxes));
+  if (settings.labels) drawing.shownNames = new Set(labels.filter(({ role }) => role === 'place').map(({ glyphs }) => bareName(glyphs.map((glyph) => glyph.text).join(''))));
   if (settings.labels) {
     drawRoadSigns(drawing, placer);
     drawExits(drawing, placer);

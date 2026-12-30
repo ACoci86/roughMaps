@@ -25,7 +25,7 @@ type River = [string, number, Ring[]];
 type Nature = { lakes: Lake[]; rivers: River[]; cells?: string[] };
 type Waters = { lakes: [number, ...Lake][]; rivers: [number, ...River][] };
 
-export type Town = { point: Point; capital: boolean };
+export type Town = { name: string; point: Point; capital: boolean };
 
 let countryList: Promise<Country[]> | null = null;
 let natureData: Promise<Nature> | null = null;
@@ -322,7 +322,7 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
   capitals.sort((first, second) => Number(second.focus) - Number(first.focus));
   for (const { name, point, focus: isFocus } of capitals) {
     if (!isFocus && crowded(point)) continue;
-    towns.push({ point, capital: true });
+    towns.push({ name, point, capital: true });
     places.push({ name, kind: 'capital', points: [[point[0], point[1] - 16]], spots: around(point, name, 16) });
   }
 
@@ -334,7 +334,7 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     const point = project(longitude, latitude);
     if (point[0] < 20 || point[1] < 20 || point[0] > width - 20 || point[1] > height - 20) continue;
     if (crowded(point)) continue;
-    towns.push({ point, capital: false });
+    towns.push({ name, point, capital: false });
     places.push({ name, kind: 'city-dot', points: [[point[0], point[1] - 15]], spots: around(point, name, 15) });
     added++;
   }

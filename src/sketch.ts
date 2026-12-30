@@ -216,6 +216,7 @@ export async function drawSketch(
       : { roughness: 1, bowing: 1 },
     text: style.text ?? style.ink,
     names: [],
+    shownNames: null,
     outlineWidth,
     hasOutline: outlineWidth > 0,
     inked: settings.inked,
@@ -234,7 +235,7 @@ export async function drawSketch(
     },
     shaped,
     paint: (drawable, options) => moved(drawable, () => roughCanvas.draw({ ...drawable, options: { ...drawable.options, ...options } })),
-    ink: (drawable, pen, seed) => moved(drawable, () => inkLines(context, onlyLines(drawable), style.ink, pen, seed)),
+    ink: (drawable, pen, seed, color = style.ink) => moved(drawable, () => inkLines(context, onlyLines(drawable), color, pen, seed)),
     line: (layer, shape, index) =>
       shaped(`${layer}|line|${roughness}`, index, shape, {
         ...wobble,

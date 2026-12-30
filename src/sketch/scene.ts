@@ -76,6 +76,7 @@ export type Scene = {
   marsh?: Shape[];
   airfields?: Shape[];
   sea?: Shape[];
+  openLakes?: Shape[];
   shallows?: Shape[];
   aprons?: Shape[];
   runways?: { shape: Shape; kind: string }[];
@@ -148,7 +149,9 @@ const HELIPAD_ZOOM = 14;
 const HELIPAD_GAP = 22;
 const SMALLEST_SETTLED = 24;
 const SETTLED_DETAIL = 1.3;
+const LOWEST_NAMELESS_HILL = 100;
 const STILL_WATER = ['pond', 'swimming_pool'];
+const OPEN_LAND = ['heath', 'fell', 'tundra', 'scrub', 'grassland'];
 const HELIPORT = /heli(port|pad|copter)|h[ée]li(station|port|surface)|eli(porto|superficie)|hubschrauber|seaplane/i;
 const PARK_ORDER = ['national_park', 'park', 'nature_reserve', 'golf_course', 'cemetery', 'garden'];
 
@@ -316,9 +319,9 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
   nextMergeRound();
   const view = mergeView(map);
   const tilted = map.getPitch() > 0;
-  const merged = (list: GeoJSONFeature[], joins?: (feature: GeoJSONFeature) => boolean) => {
+  const merged = (list: GeoJSONFeature[], joins?: (feature: GeoJSONFeature) => boolean, closes?: (feature: GeoJSONFeature) => boolean) => {
     const from = performance.now();
-    const result = mergeAreas(list, view, joins);
+    const result = mergeAreas(list, view, joins, closes);
     merging += performance.now() - from;
     return result;
   };
@@ -372,8 +375,8 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
         ? shapes(geometries(features.settled)).map((shape) => simplifyShape(shape.filter((line) => ringArea(line.points) >= SMALLEST_SETTLED), SETTLED_DETAIL)).filter((shape) => shape.length > 0)
         : [],
     helipads: map.getZoom() >= HELIPAD_ZOOM ? apart(shapes(geometries(features.helipads)).map(centreOf), HELIPAD_GAP) : [],
-    green: shapes(merged(features.green), MINIMUM_GREEN_AREA),
-    forest: shapes(merged(features.forest), MINIMUM_GREEN_AREA),
+    green: shapes(merged(features.green, undefined, ({ properties }) => OPEN_LAND.includes(String(properties.subclass))), MINIMUM_GREEN_AREA),
+    forest: shapes(merged(features.forest, undefined, () => true), MINIMUM_GREEN_AREA),
     fields: plots(features.fields),
     sand: shapes(merged(features.sand)),
     ice: shapes(merged(features.ice)),
@@ -403,6 +406,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     marsh: plots(features.marsh),
     airfields: plots(features.airfields),
     sea: shapes(merged(features.sea)),
+    openLakes: shapes(geometries(features.water.filter(({ properties }) => properties.class === 'lake'))),
     shallows: features.sea.length ? plots(features.shallows) : [],
     aprons: plots(features.aprons),
     runways: features.runways.map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: String(properties.class) })).filter((way) => onScreen(way.shape)),
@@ -511,7 +515,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     if (feature.geometry.type !== 'Point') return [];
     const elevation = Number(feature.properties.ele);
     const known = feature.properties.ele !== undefined && Number.isFinite(elevation);
-    if (!name(feature) && !known) return [];
+    if (!name(feature) && !(known && elevation >= LOWEST_NAMELESS_HILL)) return [];
     const point = project(feature.geometry.coordinates);
     const key = `${Math.round(point[0] / 4)}|${Math.round(point[1] / 4)}`;
     if (!visible(point) || seenPeak.has(key)) return [];
