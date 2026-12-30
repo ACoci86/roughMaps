@@ -158,6 +158,17 @@ test('road tunnels, motorway exits and famous places are read from the map', asy
   assert.deepEqual(near.pois.filter((poi) => poi.fame >= 8).map((poi) => poi.name), ['Test Arena']);
 });
 
+test('a fountain without its own water gets no name', async () => {
+  const { prepareScene, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?names`);
+  const scene = prepareScene(map, features, 'Testford');
+  const pen = createCanvas(10, 10).getContext('2d');
+  const names = layoutLabels(pen, scene, new Placer(scene.width, scene.height), 1, 'Gaegu').map(({ glyphs }) => glyphs.map((glyph) => glyph.text).join(''));
+  assert.ok(names.includes('Round Pond'));
+  assert.ok(names.includes('Test Arena'));
+  assert.ok(!names.includes('Dry Fountain'));
+  assert.ok(!names.includes('Little Old Fountain'));
+});
+
 test('water stored twice in the map is drawn once', async () => {
   const { prepareScene } = await import(`${bundle}drawing.mjs?water`);
   assert.equal(prepareScene(map, features, 'Testford').waterParts.length, features.water.length - 1);

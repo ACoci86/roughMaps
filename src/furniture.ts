@@ -77,7 +77,7 @@ export function drawCompass(
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.lineJoin = 'round';
-  context.lineWidth = 3;
+  context.lineWidth = 7;
   context.strokeStyle = colors.paper;
   context.fillStyle = colors.ink;
   const [northX, northY] = at(0, -radius - Math.round(radius * 0.3 + 3) - 3);

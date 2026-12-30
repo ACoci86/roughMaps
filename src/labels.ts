@@ -104,7 +104,8 @@ function measured(text: string, family: string): string {
 
 function landmarksOf(scene: Scene): Poi[] {
   if (scene.zoom < LANDMARK_ZOOM) return [];
-  return scene.pois.filter(({ name, fame = 0 }) => fame >= LEAST_FAME && name.length <= LONGEST_LANDMARK).sort((first, second) => (second.fame ?? 0) - (first.fame ?? 0));
+  const worth = ({ icon, fame = 0 }: Poi) => fame * (icon === 'star' ? SIGHT_SHARE : 1);
+  return scene.pois.filter(({ name, fame = 0 }) => fame >= LEAST_FAME && name.length <= LONGEST_LANDMARK).sort((first, second) => worth(second) - worth(first));
 }
 
 function allLabels(scene: Scene): string[] {
@@ -192,6 +193,7 @@ const SMALL_ISLANDS = ['isle', 'islet'];
 const MAXIMUM_AIRPORTS = 6;
 const LANDMARK_ZOOM = 13;
 const LEAST_FAME = 8;
+const SIGHT_SHARE = 0.9;
 const LONGEST_LANDMARK = 30;
 const MAXIMUM_LANDMARKS = 10;
 const LANDMARK_GAP = 60;
@@ -466,17 +468,18 @@ export function layoutLabels(
     context.font = textFont(base * scale, bold, family);
     return context.measureText(measured(label.name, family)).width;
   };
-  const roomAt = ([x, y]: Point, shapes: Shape[], slack = 0) =>
+  const roomAt = ([x, y]: Point, shapes: Shape[]) =>
     shapes.reduce((most, shape) => {
       if (!shape.length) return most;
       const [left, top, right, bottom] = boundsOf(shape[0].points);
-      if (x < left - slack || x > right + slack || y < top - slack || y > bottom + slack || (!slack && !insideShape([x, y], shape))) return most;
+      if (x < left || x > right || y < top || y > bottom || !insideShape([x, y], shape)) return most;
       return Math.max(most, Math.min(scene.width, right) - Math.max(0, left));
     }, 0);
 
   const parks = [...scene.green, ...scene.forest, ...(scene.graves ?? []), ...(scene.golf ?? [])];
   const parkSpots: Point[] = [];
   for (const label of scene.parkNames ?? []) {
+    if (landmarks.has(label.name)) continue;
     const [x, y] = label.points[0];
     if (parkSpots.some((spot) => Math.hypot(spot[0] - x, spot[1] - y) < PARK_NAME_GAP)) continue;
     const wide = nameWidth(label, 16, true);
@@ -526,10 +529,10 @@ export function layoutLabels(
       if (x < left || x > right || y < top || y > bottom || !insideShape([x, y], shape)) return least;
       return Math.min(least, ...shape.map((line) => lineDistance([x, y], line.points)));
     }, Infinity);
-  const famous = new Set(scene.pois.filter((poi) => poi.icon === 'star').map((poi) => poi.name));
+  const famous = new Set(scene.pois.filter((poi) => poi.icon === 'star' && (poi.fame ?? 0) >= LEAST_FAME).map((poi) => poi.name));
   scene.waterNames
-    .filter((label) => label.points.length === 1)
-    .filter((label) => label.kind !== 'lake' || famous.has(label.name) || (roomAt(label.points[0], lakes, 2) >= nameWidth(label, 15, false) * SMALLEST_NAMED_WATER && shoreGap(label.points[0]) >= NARROWEST_NAMED_WATER))
+    .filter((label) => label.points.length === 1 && !landmarks.has(label.name))
+    .filter((label) => label.kind !== 'lake' || famous.has(label.name) || (roomAt(label.points[0], lakes) >= nameWidth(label, 15, false) * SMALLEST_NAMED_WATER && shoreGap(label.points[0]) >= NARROWEST_NAMED_WATER))
     .forEach((label) => placePoint(label, 15, false, 'water'));
 
   const holes = scene.water.flatMap((shape) => shape.filter((line) => line.key === undefined).map((line) => ({ points: line.points, box: boundsOf(line.points) })));

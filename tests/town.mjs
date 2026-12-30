@@ -187,7 +187,7 @@ export const features = {
     line('raceway', [[20, 455], [100, 446]], 'Straight'),
   ],
   places: [point('town', [230, 125], 'Testford'), point('suburb', [400, 140], 'Eastside'), point('hamlet', [400, 600], 'Littleham'), point('island', [420, 236], 'Gull Isle', { rank: 6 }), point('island', [230, 310], 'Mainland', { rank: 1 })],
-  waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), line('lake', [[40, 880], [80, 840], [120, 872], [160, 846], [200, 860]], 'Lough Test'), point('lake', [60, 150], 'Round Pond'), point('lake', [400, 630], 'Little Old Fountain')],
+  waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), line('lake', [[40, 880], [80, 840], [120, 872], [160, 846], [200, 860]], 'Lough Test'), point('lake', [60, 150], 'Round Pond'), point('lake', [400, 630], 'Little Old Fountain'), point('lake', [440, 262], 'Dry Fountain')],
   pois: [
     point('cafe', [165, 90], 'Cafe', { rank: 1 }),
     point('restaurant', [215, 160], 'Restaurant', { rank: 2 }),
