@@ -136,6 +136,17 @@ test('tunnels, county borders and far airports follow the zoom', async () => {
   assert.equal(prepareScene({ ...map, getZoom: () => 7 }, features, 'Testford').airports.length, 0);
 });
 
+test('towns are shaded only from far, and helicopter pads show only near', async () => {
+  const { prepareScene } = await import(`${bundle}drawing.mjs?towns`);
+  const near = prepareScene(map, features, 'Testford');
+  const far = prepareScene({ ...map, getZoom: () => 12 }, features, 'Testford');
+  assert.deepEqual([near.settled.length, near.helipads.length], [0, 1]);
+  assert.deepEqual([far.settled.length, far.helipads.length], [1, 0]);
+  assert.deepEqual(near.airports.map((airport) => airport.name), ['Airport']);
+  assert.equal(near.dryLakes.length, 1);
+  assert.equal(near.roads.filter((road) => road.unfinished).length, 1);
+});
+
 test('letters with accents keep the map font', async () => {
   const { canDrawAccents, withoutAccents } = await import(`${bundle}drawing.mjs?accents`);
   assert.ok(canDrawAccents('Bóthar na Trá, Vík, Zürich, Straße'));

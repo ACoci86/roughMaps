@@ -1,5 +1,5 @@
 export const WIDTH = 480;
-export const HEIGHT = 1240;
+export const HEIGHT = 1330;
 
 const ZOOM = 15.2;
 const CENTER = [10, 45];
@@ -132,10 +132,13 @@ export const features = {
   playgrounds: [area([[290, 984], [350, 980], [352, 1020], [292, 1024]])],
   reserves: [reserve],
   reserveNames: [point('national_park', [306, 846], 'Test National Park', { rank: 1 })],
-  airports: [point('international', [420, 828], 'Airport')],
+  airports: [point('international', [420, 828], 'Airport'), point('other', [120, 1090], 'City Heliport')],
   ridgeNames: [{ ...line('cliff', [[250, 912], [310, 918], [372, 908], [420, 914]], 'High Cliffs') }],
   railTunnels: [track([[0, 60], [480, 90]], { brunnel: 'tunnel' })],
   counties: [feature('LineString', [[0, 500], [480, 520]].map(at), { admin_level: 6, maritime: 0 })],
+  dryLakes: [area(blob(300, 1090, 62, 30))],
+  settled: [{ ...area([[140, 30], [385, 30], [385, 190], [140, 190]]), properties: { class: 'residential' } }],
+  helipads: [area(blob(408, 1070, 6, 6)), area(blob(410, 1072, 6, 6))],
   ice: [area(blob(20, 200, 24, 16))],
   rock: [area(blob(110, 205, 22, 14))],
   lifts: [line('aerialway', [[10, 110], [130, 10]])],
@@ -154,6 +157,7 @@ export const features = {
     line('primary', [[140, 678], [500, 672]]),
     line('minor', [[144, 138], [380, 140]], 'Chapel Row'),
     line('service', [[380, 40], [376, 190]]),
+    line('secondary_construction', [[20, 1066], [130, 1072], [210, 1104]]),
     line('path', [[20, 40], [60, 70], [100, 62], [138, 80]]),
     line('track', [[10, 300], [80, 310], [160, 330]]),
     feature('LineString', [[272, 268], [290, 300], [296, 338]].map(at), { class: 'path', subclass: 'steps' }),

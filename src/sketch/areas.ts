@@ -20,6 +20,7 @@ const MINIMUM_HOLE_AREA = 80;
 const OPEN_WATER_REACH = 32;
 const OPEN_WATER_STEP = 24;
 const OPEN_WATER_COVER = 0.12;
+const OPEN_WATER_SHARE = 0.5;
 
 function prepared(scene: Scene, inked: boolean, layer: string, list: Shape[]): Prepared[] {
   const buildings = layer === 'buildings';
@@ -85,7 +86,7 @@ function openSpots(shape: Shape, width: number, height: number): Point[] {
     }
   }
   const cover = (wet * OPEN_WATER_STEP ** 2) / ((to[0] - from[0]) ** 2 + (to[1] - from[1]) ** 2);
-  return cover >= OPEN_WATER_COVER ? spots : [];
+  return cover >= OPEN_WATER_COVER || spots.length >= wet * OPEN_WATER_SHARE ? spots : [];
 }
 
 function touches(part: Shape, inOpen: (point: Point) => boolean, spots: Point[], width: number, height: number): boolean {

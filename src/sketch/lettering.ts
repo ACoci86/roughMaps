@@ -6,6 +6,7 @@ import type { Rect } from '../poster';
 import type { Drawing } from './context';
 import { drawSwings } from './gardens';
 import { drawRoadSigns } from './signs';
+import { drawHelipads } from './sites';
 import { doodleDrawer } from './doodling';
 import { sceneBoats, sceneContours } from './layers';
 import type { Label, Point } from './scene';
@@ -127,6 +128,7 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
     drawBoats(drawing, placer);
     drawIcons(drawing, placer);
     drawSwings(drawing, placer);
+    drawHelipads(drawing, placer);
   }
 
   const wave = style.water.patternColor;

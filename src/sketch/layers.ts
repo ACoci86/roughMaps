@@ -100,7 +100,7 @@ export const sceneGraves = remembered((scene: Scene): Plant[] => {
 
 export const sceneReeds = remembered((scene: Scene): Plant[] => {
   const size = siteSize(scene);
-  const dry = finder([...scene.water, ...scene.forest], scene.height);
+  const dry = finder([...scene.water, ...(scene.dryLakes ?? []), ...scene.forest], scene.height);
   return (scene.marsh ?? [])
     .flatMap((shape) => plantRows(shape, 0, 11.5 * size, 18 * size, scene.width, scene.height))
     .map(({ x, y, seed }) => ({ x: x + (hash(seed + 0.9) - 0.5) * 14 * size, y: y + (hash(seed + 0.7) - 0.5) * 6 * size, seed }))
@@ -108,7 +108,7 @@ export const sceneReeds = remembered((scene: Scene): Plant[] => {
 });
 
 const solidGround = remembered((scene: Scene) =>
-  finder([...scene.water, ...scene.ice, ...scene.forest, ...(scene.pitches ?? []).map((pitch) => pitch.shape), ...scene.buildings], scene.height),
+  finder([...scene.water, ...(scene.dryLakes ?? []), ...scene.ice, ...scene.forest, ...(scene.pitches ?? []).map((pitch) => pitch.shape), ...scene.buildings], scene.height),
 );
 
 function growing(scene: Scene, shapes: Shape[] | undefined, gap: number, step: number, share: number): Plant[] {

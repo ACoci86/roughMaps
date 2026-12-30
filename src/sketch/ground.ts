@@ -6,12 +6,14 @@ import type { Areas } from './areas';
 import type { Drawing } from './context';
 import type { Shape } from './scene';
 import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sceneRipples } from './layers';
-import { drawCliffs, drawFerries, drawRaces, drawReserves, drawWild } from './wild';
+import { drawCliffs, drawDryLakes, drawFerries, drawRaces, drawReserves, drawWild } from './wild';
 import { drawAllotments, drawFlowers, drawPlaygrounds, drawRunningTracks, drawSpeckles } from './gardens';
 import { drawQuarries } from './quarries';
 import { drawGraves, drawMarsh, drawPitches, drawRunways } from './sites';
-import { colorGap, fade, mix } from './settings';
+import { colorGap, fade, lineInk, mix, vividness } from './settings';
 
+const LIVELY_ROOF = 30;
+const CLEAR_ROOF = 60;
 const VINE_PENS = [0.8, 1.15, 1.5];
 const RIPPLE_WIDTHS = [1.1, 0.85, 0.6];
 const STREAM_WIDTHS: Record<string, number> = { river: 5, canal: 4.5, stream: 2, ditch: 1.2, drain: 1.2 };
@@ -55,6 +57,23 @@ function drawFields(drawing: Drawing, areas: Areas): void {
   }));
   const pick = (id: number) => Math.imul(id + 1, 2654435761) >>> 0;
   areas('fields', sceneFields(drawing.scene), (id) => fieldPaint[pick(id) % 3], { turn: (id) => ((pick(id) >>> 3) % 2) * 90 });
+}
+
+function drawSettled({ scene, style, context, steps }: Drawing): void {
+  const settled = scene.settled ?? [];
+  if (!settled.length) return;
+  const roof = style.buildings.find((color) => vividness(color) >= LIVELY_ROOF && colorGap(color, style.paper) >= CLEAR_ROOF);
+  steps.push(() => {
+    context.save();
+    context.beginPath();
+    for (const { points } of settled.flat()) {
+      points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+      context.closePath();
+    }
+    context.fillStyle = roof ? fade(roof, 0.34) : fade(lineInk(style), 0.13);
+    context.fill();
+    context.restore();
+  });
 }
 
 export function drawRipples(drawing: Drawing): void {
@@ -222,6 +241,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   };
   const rockPaint = style.rock;
   if (rockPaint) areas('rock', scene.rock, () => rockPaint);
+  drawSettled(drawing);
   if (settings.fields) drawFields(drawing, areas);
   drawVines(drawing);
   drawOrchards(drawing);
@@ -239,6 +259,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   drawPlaygrounds(drawing);
   drawFlowers(drawing);
   drawMarsh(drawing);
+  drawDryLakes(drawing);
   drawStreams(drawing);
   drawRunways(drawing, areas);
   drawRaces(drawing);

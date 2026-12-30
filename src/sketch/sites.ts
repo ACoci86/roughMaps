@@ -1,4 +1,5 @@
 import { hash } from '../ink';
+import type { Placer } from '../labels';
 import { ringArea } from '../shapes';
 import type { Areas } from './areas';
 import type { Drawing } from './context';
@@ -10,6 +11,7 @@ type Mark = { path: Point[] } | { circle: Point; reach: number };
 
 const RUNWAY_METRES: Record<string, number> = { runway: 45, taxiway: 16 };
 const RUNWAY_MINIMUM: Record<string, number> = { runway: 2.6, taxiway: 1 };
+const HELIPAD_REACH = 7.5;
 const SMALLEST_MARKED = 7;
 const SMALLEST_DETAILED = 13;
 
@@ -248,6 +250,45 @@ export function drawRunways(drawing: Drawing, areas: Areas): void {
       context.lineWidth = Math.max(0.9, wide * 0.09);
       context.beginPath();
       for (const { points } of shape) points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+      context.stroke();
+    }
+    context.restore();
+  });
+}
+
+export function drawHelipads({ scene, style, context, text, steps }: Drawing, placer: Placer): void {
+  const size = siteSize(scene);
+  const reach = HELIPAD_REACH * size;
+  const pads = (scene.helipads ?? []).filter(([x, y]) => placer.tryAdd([[x - reach, y - reach, x + reach, y + reach]]));
+  if (!pads.length) return;
+  steps.push(() => {
+    context.save();
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.strokeStyle = text;
+    context.fillStyle = style.paper;
+    for (const [x, y] of pads) {
+      const seed = Math.abs(Math.round(x * 3.7 + y * 1.9)) % 1000;
+      const loose = (place: number) => (hash(seed + place) - 0.5) * 0.9 * size;
+      context.lineWidth = 1.1 * size;
+      context.beginPath();
+      for (let step = 0; step <= 14; step++) {
+        const turn = (step / 14) * Math.PI * 2;
+        const far = reach * (1 + (hash(seed + (step % 14) * 1.3) - 0.5) * 0.12);
+        const [edgeX, edgeY] = [x + Math.cos(turn) * far, y + Math.sin(turn) * far];
+        if (step) context.lineTo(edgeX, edgeY);
+        else context.moveTo(edgeX, edgeY);
+      }
+      context.fill();
+      context.stroke();
+      context.lineWidth = 1.5 * size;
+      context.beginPath();
+      context.moveTo(x - 2.4 * size + loose(1), y - 3.6 * size + loose(2));
+      context.lineTo(x - 2.4 * size + loose(3), y + 3.6 * size + loose(4));
+      context.moveTo(x + 2.4 * size + loose(5), y - 3.6 * size + loose(6));
+      context.lineTo(x + 2.4 * size + loose(7), y + 3.6 * size + loose(8));
+      context.moveTo(x - 2.4 * size, y + loose(9));
+      context.lineTo(x + 2.4 * size, y + loose(10));
       context.stroke();
     }
     context.restore();

@@ -179,7 +179,7 @@ function touching(patches: Patch[]): Patch[][] {
   return [...groups.values()];
 }
 
-export function mergeAreas(list: GeoJSONFeature[], view: MergeView): Geometry[] {
+export function mergeAreas(list: GeoJSONFeature[], view: MergeView, joins: (feature: GeoJSONFeature) => boolean = () => false): Geometry[] {
   if (list.length < 2) return list.map((feature) => feature.geometry);
   const seen = new Set<string>();
   const patches: Patch[] = [];
@@ -187,7 +187,7 @@ export function mergeAreas(list: GeoJSONFeature[], view: MergeView): Geometry[] 
     const patch = patchOf(feature.geometry, view);
     if (!patch || seen.has(patch.mark)) continue;
     seen.add(patch.mark);
-    patches.push(patch);
+    patches.push(joins(feature) ? { ...patch, cut: true } : patch);
   }
   return touching(patches).flatMap((group): Geometry[] => {
     if (group.length === 1) return [group[0].geometry];

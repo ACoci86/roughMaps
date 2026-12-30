@@ -38,6 +38,7 @@ export function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
       [scene.width, scene.height],
       rings([
         ...scene.water,
+        ...(scene.dryLakes ?? []),
         ...(scene.pitches ?? []).map((pitch) => pitch.shape),
         ...(scene.meadow ?? []),
         ...(scene.moor ?? []),

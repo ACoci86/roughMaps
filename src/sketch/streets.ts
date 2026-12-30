@@ -4,11 +4,13 @@ import type { Areas } from './areas';
 import { blockLift } from './blocks';
 import { drawDecks, drawRails, planBridges } from './bridges';
 import type { Drawing } from './context';
+import type { Shape } from './scene';
 import { drawHighlights } from './highlights';
 import { drawTracks } from './rails';
-import { fade, lineInk, mix } from './settings';
-import { drawBorders, drawCounties } from './wild';
+import { colorGap, fade, lineInk, mix } from './settings';
+import { drawBorders, drawCounties, drawDashes } from './wild';
 
+const UNFINISHED_GAP = 110;
 const ROAD_WIDTHS: Record<string, number> = {
   motorway: 8,
   trunk: 8,
@@ -74,7 +76,7 @@ function drawRoads(drawing: Drawing, inner: number): void {
   const trailDash = roadStyle.trail ? [roadStyle.trail * 3.5, roadStyle.trail * 2.2] : [4, 3];
   const roads = scene.roads
     .map((road, index) => ({ ...road, index, width: roadWidth(road.kind) }))
-    .filter((road) => road.kind !== 'stairs')
+    .filter((road) => road.kind !== 'stairs' && (!road.unfinished || road.kind === 'path'))
     .sort((first, second) => first.width - second.width);
 
   for (const road of roads) {
@@ -97,6 +99,24 @@ function drawRoads(drawing: Drawing, inner: number): void {
         strokeLineDash: roadStyle.dash,
       }),
     );
+  }
+}
+
+function drawUnfinished(drawing: Drawing, inner: number): void {
+  const { scene, style } = drawing;
+  const roadWidth = roadWidths(drawing, inner);
+  const byKind = new Map<string, Shape[]>();
+  for (const { shape, kind, unfinished } of scene.roads) {
+    if (!unfinished || kind === 'path' || kind === 'stairs') continue;
+    const list = byKind.get(kind);
+    if (list) list.push(shape);
+    else byKind.set(kind, [shape]);
+  }
+  for (const [kind, shapes] of byKind) {
+    const width = Math.max(1, roadWidth(kind) * 0.7);
+    const { colors, edge, fill } = style.road;
+    const stroke = [colors?.[kind], edge, fill].find((color) => color && colorGap(color, style.paper) > UNFINISHED_GAP) ?? lineInk(style);
+    drawDashes(drawing, shapes, stroke, width, [2.5 + width * 1.2, 2 + width]);
   }
 }
 
@@ -146,6 +166,7 @@ export function drawStreets(drawing: Drawing, areas: Areas): void {
     drawDecks(drawing, bridges.under);
     drawTracks(drawing, inner);
     drawRoads(drawing, inner);
+    drawUnfinished(drawing, inner);
     drawDecks(drawing, bridges.over);
     drawStairs(drawing, inner);
     drawRails(drawing, bridges.rails);

@@ -465,7 +465,8 @@ export function layoutLabels(
 
   const seen = (points: Point[]) => points.filter(([x, y]) => x >= 0 && y >= 0 && x <= scene.width && y <= scene.height);
   const isWaterBody = (label: Label) => label.points.length > 1 && WATER_BODIES.includes(label.kind);
-  const wet = finder(scene.water, scene.height);
+  const lakes = [...scene.water, ...(scene.dryLakes ?? [])];
+  const wet = finder(lakes, scene.height);
   const lakeNames = new Set<string>();
   scene.waterNames
     .filter(isWaterBody)
@@ -493,7 +494,7 @@ export function layoutLabels(
     });
 
   const shoreGap = ([x, y]: Point) =>
-    scene.water.reduce((least, shape) => {
+    lakes.reduce((least, shape) => {
       if (!shape.length) return least;
       const [left, top, right, bottom] = boundsOf(shape[0].points);
       if (x < left || x > right || y < top || y > bottom || !insideShape([x, y], shape)) return least;
@@ -502,7 +503,7 @@ export function layoutLabels(
   const famous = new Set(scene.pois.filter((poi) => poi.icon === 'star').map((poi) => poi.name));
   scene.waterNames
     .filter((label) => label.points.length === 1)
-    .filter((label) => label.kind !== 'lake' || famous.has(label.name) || (roomAt(label.points[0], scene.water, 2) >= nameWidth(label, 15, false) * SMALLEST_NAMED_WATER && shoreGap(label.points[0]) >= NARROWEST_NAMED_WATER))
+    .filter((label) => label.kind !== 'lake' || famous.has(label.name) || (roomAt(label.points[0], lakes, 2) >= nameWidth(label, 15, false) * SMALLEST_NAMED_WATER && shoreGap(label.points[0]) >= NARROWEST_NAMED_WATER))
     .forEach((label) => placePoint(label, 15, false, 'water'));
 
   const holes = scene.water.flatMap((shape) => shape.filter((line) => line.key === undefined).map((line) => ({ points: line.points, box: boundsOf(line.points) })));

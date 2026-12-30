@@ -51,6 +51,9 @@ export type MapFeatures = {
   flowers: GeoJSONFeature[];
   tracks: GeoJSONFeature[];
   playgrounds: GeoJSONFeature[];
+  dryLakes: GeoJSONFeature[];
+  settled: GeoJSONFeature[];
+  helipads: GeoJSONFeature[];
 };
 
 const SOURCE = 'openmaptiles';
@@ -87,6 +90,7 @@ export const POI_ICONS: Record<string, string> = {
 
 const NUMBERED = ['motorway', 'trunk', 'primary', 'secondary'];
 const NAMED_PARKS = ['park', 'garden', 'golf_course', 'cemetery', 'nature_reserve'];
+const SETTLED = ['residential', 'commercial', 'retail', 'industrial'];
 const HUTS = ['alpine_hut', 'wilderness_hut'];
 
 const isLine: ExpressionSpecification = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false];
@@ -96,6 +100,7 @@ const notRail: ExpressionSpecification = ['match', ['get', 'class'], NOT_ROADS, 
 const isTunnel: ExpressionSpecification = ['==', ['get', 'brunnel'], 'tunnel'];
 const isPath: ExpressionSpecification = ['==', ['get', 'class'], 'path'];
 const isNationalPark: ExpressionSpecification = ['==', ['get', 'class'], 'national_park'];
+const isDry: ExpressionSpecification = ['==', ['get', 'intermittent'], 1];
 const isLift: ExpressionSpecification = ['==', ['get', 'class'], 'aerialway'];
 
 function planted(kinds: string[]): ExpressionSpecification {
@@ -113,7 +118,8 @@ function landcover(map: Map, classes: string[]): GeoJSONFeature[] {
 export function readFeatures(map: Map): MapFeatures {
   const streams = read(map, 'waterway', ['all', isLine, ['!', isTunnel]]);
   return {
-    water: read(map, 'water'),
+    water: read(map, 'water', ['!', isDry]),
+    dryLakes: read(map, 'water', isDry),
     green: [...read(map, 'park', ['==', ['get', 'class'], 'nature_reserve']), ...landcover(map, ['grass'])],
     forest: landcover(map, ['wood']),
     fields: read(map, 'landcover', ['all', ['==', ['get', 'class'], 'farmland'], ['!', planted(['vineyard', 'orchard'])]]),
@@ -165,6 +171,8 @@ export function readFeatures(map: Map): MapFeatures {
     flowers: read(map, 'landcover', planted(['flowerbed'])),
     tracks: read(map, 'landuse', ['==', ['get', 'class'], 'track']),
     playgrounds: read(map, 'landuse', ['==', ['get', 'class'], 'playground']),
+    settled: read(map, 'landuse', ['match', ['get', 'class'], SETTLED, true, false]),
+    helipads: read(map, 'aeroway', ['==', ['get', 'class'], 'helipad']),
     parkNames: read(map, 'poi', ['all', ['has', 'name'], planted(NAMED_PARKS)]),
   };
 }

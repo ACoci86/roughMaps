@@ -2,7 +2,7 @@ import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
 import { POI_ICONS, type MapFeatures } from '../features';
 import { labelName } from '../labels';
-import { cutter, insideShape, lineLength, outerHull, ringArea } from '../shapes';
+import { boundsOf, cutter, finder, insideShape, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
 import type { Town } from '../countries';
 import { prepareGrid, type KmGrid } from '../kmgrid';
 import type { Locator } from '../locator';
@@ -18,7 +18,7 @@ export type Point = [number, number];
 export type Line = { points: Point[]; closed: boolean; key?: number };
 export type Shape = Line[];
 export type Track = { shape: Shape; kind: 'rail' | 'tram' | 'yard' };
-type Road = { shape: Shape; kind: string; bridge?: boolean };
+type Road = { shape: Shape; kind: string; bridge?: boolean; unfinished?: boolean };
 type Pitch = { shape: Shape; sport: string };
 type Stream = { shape: Shape; kind: string; dry: boolean };
 export type Label = { name: string; kind: string; points: Point[]; spots?: Point[] };
@@ -100,6 +100,9 @@ export type Scene = {
   flowers?: Shape[];
   tracks?: Shape[];
   playgrounds?: Shape[];
+  dryLakes?: Shape[];
+  settled?: Shape[];
+  helipads?: Point[];
 };
 
 type Box = [number, number, number, number];
@@ -123,6 +126,13 @@ const RAIL_TUNNEL_ZOOM = 13.5;
 const COUNTY_ZOOM = 12.5;
 const AIRPORT_ZOOMS: Record<string, number> = { international: 7.5, regional: 9.5, public: 10.5 };
 const SMALL_AIRPORT_ZOOM = 11.5;
+const HOUSES_ZOOM = 13;
+const HELIPAD_ZOOM = 14;
+const HELIPAD_GAP = 22;
+const SMALLEST_SETTLED = 24;
+const SETTLED_DETAIL = 1.3;
+const STILL_WATER = ['pond', 'swimming_pool'];
+const HELIPORT = /heli(port|pad|copter)|h[ée]li(station|port|surface)|eli(porto|superficie)|hubschrauber|seaplane/i;
 const PARK_ORDER = ['national_park', 'park', 'nature_reserve', 'golf_course', 'cemetery', 'garden'];
 
 function positionKey(position: Position | undefined): number {
@@ -220,6 +230,17 @@ function roadKind(roadClass: string, subclass: string, shape: Shape, zoom: numbe
   return ROAD_KINDS.includes(base) ? base : 'service';
 }
 
+function centreOf(shape: Shape): Point {
+  const [left, top, right, bottom] = boundsOf(shape[0].points);
+  return [(left + right) / 2, (top + bottom) / 2];
+}
+
+function apart(points: Point[], gap: number): Point[] {
+  const kept: Point[] = [];
+  for (const [x, y] of points) if (kept.every((point) => Math.hypot(point[0] - x, point[1] - y) >= gap)) kept.push([x, y]);
+  return kept;
+}
+
 export function highlightShapes(scene: Scene): Shape[] {
   return scene.land.length ? scene.land : scene.buildings;
 }
@@ -261,9 +282,9 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
   nextMergeRound();
   const view = mergeView(map);
   const tilted = map.getPitch() > 0;
-  const merged = (list: GeoJSONFeature[]) => {
+  const merged = (list: GeoJSONFeature[], joins?: (feature: GeoJSONFeature) => boolean) => {
     const from = performance.now();
-    const result = mergeAreas(list, view);
+    const result = mergeAreas(list, view, joins);
     merging += performance.now() - from;
     return result;
   };
@@ -277,10 +298,18 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
 
   const plots = (list: GeoJSONFeature[]) => shapes(splitPolygons(merged(list).map((geometry) => ({ geometry }))), MINIMUM_GREEN_AREA);
 
-  const water = shapes(merged(features.water));
-  const waterPieces = splitPolygons(features.water)
-    .map((polygon): Polygon => ({ ...polygon, coordinates: withoutOverhang(polygon.coordinates, map.getZoom()) }))
-    .filter((polygon) => polygon.coordinates.length > 0);
+  const water = shapes(merged(features.water, ({ properties }) => !STILL_WATER.includes(String(properties.class))));
+  const waterPieces = (list: GeoJSONFeature[]) => {
+    const pieces = splitPolygons(list)
+      .map((polygon): Polygon => ({ ...polygon, coordinates: withoutOverhang(polygon.coordinates, map.getZoom()) }))
+      .filter((polygon) => polygon.coordinates.length > 0);
+    if (!tilted) return shapes(pieces);
+    return shapes(clipPolygons(pieces, view.box)).map((shape) => clipShape(shape, width, height)).filter((shape) => shape.length > 0);
+  };
+  const isDock = ({ properties }: GeoJSONFeature) => properties.class === 'dock';
+  const openWater = waterPieces(features.water.filter((feature) => !isDock(feature)));
+  const inOpenWater = finder(openWater, height);
+  const docks = waterPieces(features.water.filter(isDock)).filter((shape) => !inOpenWater(centreOf(shape)));
   const besideWater = cutter(water, STREAM_OVERLAP);
 
   const scene: Scene = {
@@ -296,9 +325,13 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     routes: [],
     highlights: [],
     water,
-    waterParts: tilted
-      ? shapes(clipPolygons(waterPieces, view.box)).map((shape) => clipShape(shape, width, height)).filter((shape) => shape.length > 0)
-      : shapes(waterPieces),
+    waterParts: [...openWater, ...docks],
+    dryLakes: plots(features.dryLakes),
+    settled:
+      map.getZoom() < HOUSES_ZOOM
+        ? shapes(geometries(features.settled)).map((shape) => simplifyShape(shape.filter((line) => ringArea(line.points) >= SMALLEST_SETTLED), SETTLED_DETAIL)).filter((shape) => shape.length > 0)
+        : [],
+    helipads: map.getZoom() >= HELIPAD_ZOOM ? apart(shapes(geometries(features.helipads)).map(centreOf), HELIPAD_GAP) : [],
     green: shapes(merged(features.green), MINIMUM_GREEN_AREA),
     forest: shapes(merged(features.forest), MINIMUM_GREEN_AREA),
     fields: plots(features.fields),
@@ -312,7 +345,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     roads: features.roads
       .map(({ geometry, properties }) => {
         const shape = toShape(map, geometry);
-        return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()), bridge: isBridge(properties) };
+        return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()), bridge: isBridge(properties), unfinished: String(properties.class).endsWith('_construction') };
       })
       .filter((road) => onScreen(road.shape)),
     railways: features.railways
@@ -469,7 +502,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     roadNumbers,
     stations: ranked(features.stations.filter(({ properties }) => STATION_ORDER.includes(String(properties.subclass))), STATION_ORDER),
     parkNames: ranked([...features.reserveNames, ...features.parkNames], PARK_ORDER),
-    airports: ranked(features.airports.filter(({ properties }) => map.getZoom() >= (AIRPORT_ZOOMS[String(properties.class)] ?? SMALL_AIRPORT_ZOOM)), Object.keys(AIRPORT_ZOOMS)),
+    airports: ranked(features.airports.filter(({ properties }) => !HELIPORT.test(String(properties.name)) && map.getZoom() >= (AIRPORT_ZOOMS[String(properties.class)] ?? SMALL_AIRPORT_ZOOM)), Object.keys(AIRPORT_ZOOMS)),
     ridgeNames: lines(features.ridgeNames).filter((label) => label.name),
   };
 }

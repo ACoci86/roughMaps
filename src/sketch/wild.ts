@@ -1,5 +1,5 @@
 import { hash } from '../ink';
-import type { Plant } from '../planting';
+import { plantRows, type Plant } from '../planting';
 import { lineLength, spaced } from '../shapes';
 import type { StyleSpec } from '../styles';
 import type { Drawing } from './context';
@@ -22,6 +22,7 @@ const NAME_GAP = 5;
 const RESERVE_WASH = [9, 5];
 const RESERVE_DASH = [7, 4];
 const REGION_DASH = [8, 5, 1.5, 5];
+const DRY_SLOPE = -0.06;
 const COUNTY_DASH = [1.6, 5];
 
 function nameCover(names: Box[]): (plant: Plant) => boolean {
@@ -223,6 +224,41 @@ export function drawDashes({ context, roughness, steps }: Drawing, shapes: Shape
     context.stroke();
     context.restore();
   });
+}
+
+export function drawDryLakes(drawing: Drawing): void {
+  const { scene, style, context, width, height, steps } = drawing;
+  const lakes = scene.dryLakes ?? [];
+  if (!lakes.length) return;
+  const { color, patternColor } = style.water;
+  const wash = mix(style.paper, color, 0.25);
+  const ink = [patternColor, color].find((tone) => tone && Math.min(colorGap(tone, style.paper), colorGap(tone, wash)) >= CLEAR_GAP * 0.6) ?? lineInk(style);
+  const size = siteSize(scene);
+  steps.push(() => {
+    context.save();
+    context.beginPath();
+    for (const { points } of lakes.flat()) {
+      points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+      context.closePath();
+    }
+    context.fillStyle = fade(color, 0.25);
+    context.fill();
+    context.strokeStyle = ink;
+    context.lineCap = 'round';
+    context.lineWidth = 0.95 * size;
+    context.beginPath();
+    for (const { x, y, seed } of lakes.flatMap((shape) => plantRows(shape, DRY_SLOPE, 7.5 * size, 19 * size, width, height))) {
+      if (hash(seed + 0.7) < 0.22) continue;
+      const reach = (2.4 + 3.6 * hash(seed + 0.2)) * size;
+      const rise = reach * (Math.tan(DRY_SLOPE) + (hash(seed + 0.5) - 0.5) * 0.12);
+      const bend = (hash(seed + 0.9) - 0.5) * 1.6 * size;
+      context.moveTo(x - reach, y - rise);
+      context.bezierCurveTo(x - reach / 3, y - rise / 3 - bend, x + reach / 3, y + rise / 3 - bend, x + reach, y + rise);
+    }
+    context.stroke();
+    context.restore();
+  });
+  drawDashes(drawing, lakes.map((shape) => shape.map((line) => ({ ...line, points: [...line.points, line.points[0]] }))), ink, 1.2, [6, 4]);
 }
 
 export function drawRaces(drawing: Drawing): void {
