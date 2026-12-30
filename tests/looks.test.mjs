@@ -637,6 +637,15 @@ test('tracks go under roofs but bridges stay on top, a dam has strokes, and no t
   assert.equal(beside(spotsFor({ ...lawn, pitches: [{ shape: box(200, 500, 300, 600), sport: 'soccer' }] }).green), 0);
 });
 
+test('thin piers get a thin pen', async () => {
+  const { pierPen } = await import(`${bundle}drawing.mjs?piers`);
+  const pier = (wide) => [{ points: [[0, 0], [200, 0], [200, wide], [0, wide]], closed: true }];
+  const pens = [0.5, 2, 3, 20].map((wide) => pierPen(pier(wide)));
+  assert.equal(pens[0], 0.3);
+  assert.ok(pens[1] > 0.4 && pens[1] < pens[2] && pens[2] < 0.7);
+  assert.equal(pens[3], 1);
+});
+
 test('lost downloads are tried again', async (t) => {
   const { fetchAgain } = await import(`${bundle}drawing.mjs?downloads`);
   t.mock.timers.enable({ apis: ['setTimeout'] });

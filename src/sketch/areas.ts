@@ -1,6 +1,6 @@
 import type { AreaPaint } from '../styles';
 import { fillOffset, onlyFill, onlyLines } from '../ink';
-import { boundsOf, finder, hatchAngle, insideShape, mainAngle, ringArea, simplifyShape, splitPieces } from '../shapes';
+import { boundsOf, finder, hatchAngle, insideShape, lineLength, mainAngle, ringArea, simplifyShape, splitPieces } from '../shapes';
 import { drawSmallBlock, lowestY, turning, wallShapes, type Raise } from './blocks';
 import type { Drawing } from './context';
 import type { Point, Scene, Shape } from './scene';
@@ -20,6 +20,8 @@ const MINIMUM_HOLE_AREA = 80;
 const CALM_ZOOM = 12;
 const CALM_LAYERS = ['green', 'forest'];
 const CALM_PEN = 0.55;
+const FULL_PIER = 4.5;
+const THINNEST_PIER = 0.3;
 const OPEN_WATER_REACH = 32;
 const OPEN_WATER_STEP = 24;
 const OPEN_WATER_COVER = 0.12;
@@ -46,6 +48,12 @@ function prepared(scene: Scene, inked: boolean, layer: string, list: Shape[]): P
     byLayer.set(key, cached);
   }
   return cached.map((entry) => entry ?? { shape: [] as Shape, angle: undefined, small: false, size: 0 });
+}
+
+export function pierPen(shape: Shape): number {
+  const [{ points }] = shape;
+  const around = lineLength([...points, points[0]]);
+  return Math.max(THINNEST_PIER, Math.min(1, (2 * ringArea(points)) / Math.max(1, around) / FULL_PIER));
 }
 
 function flowAngle(flows: Point[][], part: Shape, width: number, height: number): number | undefined {
@@ -302,7 +310,7 @@ export function areaPainter(drawing: Drawing): Areas {
         }
         context.restore();
         if (!hasOutline) return;
-        const calm = scene.zoom < CALM_ZOOM && CALM_LAYERS.includes(layer) ? CALM_PEN : 1;
+        const calm = layer === 'bridges' ? pierPen(shape) : scene.zoom < CALM_ZOOM && CALM_LAYERS.includes(layer) ? CALM_PEN : 1;
         const pen = (layer === 'buildings' ? Math.max(0.8, outlineWidth * 1.3) : Math.max(1.1, outlineWidth * 1.9)) * calm;
         if (inked) drawing.ink(base, pen, id + 7);
         else paint(onlyLines(base), { stroke: style.ink, strokeWidth: outlineWidth * calm });
