@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { giveCrimea } from './crimea.mjs';
 import { acrossDateLine } from './dateline.mjs';
 import { lakeName, riverName } from './water-names.mjs';
 
@@ -223,16 +224,23 @@ for (const { properties: p } of places) {
   }
 }
 
-const details = new Map(load('ne_10m_admin_0_countries').map(({ properties: p, geometry }) => [p.ADMIN, acrossDateLine(polygons(geometry, true))]));
+function outlinesOf(name, detail) {
+  const outlines = new Map(load(name).map(({ properties: p, geometry }) => [p.ADMIN, acrossDateLine(polygons(geometry, detail))]));
+  const [russia, ukraine] = giveCrimea(outlines.get('Russia'), outlines.get('Ukraine'));
+  return outlines.set('Russia', russia).set('Ukraine', ukraine);
+}
+
+const outlines = outlinesOf('ne_50m_admin_0_countries', false);
+const details = outlinesOf('ne_10m_admin_0_countries', true);
 
 const NO_COUNTRY = ['Siachen Glacier'];
 const NAME_KEYS = ['NAME_EN', 'NAME_LONG', 'ADMIN', 'NAME', 'NAME_CIAWF', 'NAME_SORT', 'NAME_ALT', 'FORMAL_EN'];
 
 const countries = load('ne_50m_admin_0_countries')
-  .map(({ properties: p, geometry }) => {
+  .map(({ properties: p }) => {
     const keys = [...NAME_KEYS, ...Object.keys(p).filter((k) => /^NAME_[A-Z]{2,3}$/.test(k) && !NAME_KEYS.includes(k))];
     const names = [...new Set(keys.map((k) => p[k]).filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim()))];
-    const shapes = acrossDateLine(polygons(geometry));
+    const shapes = outlines.get(p.ADMIN);
     const detail = details.get(p.ADMIN) ?? shapes;
     const found = capitals.get(p.ADM0_A3) ?? capitals.get(p.ADMIN) ?? capitals.get(p.NAME_LONG) ?? localCapital(detail);
     const missing = MISSING_CAPITALS[p.NAME_EN] ?? MISSING_CAPITALS[p.ADMIN];

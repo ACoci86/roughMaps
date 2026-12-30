@@ -89,7 +89,7 @@ const garbled = (text) => /\?|(^|\s)\p{Lu}{2}\p{Ll}|StMng/u.test(text);
 export function cityRow([name, plainName, regionName, countryName, longitude, latitude, people]) {
   const own = tidy(name);
   if (!own || TWINS.has(`${own}|${longitude}`)) return null;
-  const country = tidy(COUNTRY_NAMES[countryName] ?? countryName);
+  const country = tidy(regionName) === 'Crimea' ? 'Ukraine' : tidy(COUNTRY_NAMES[countryName] ?? countryName);
   const spot = `${own}|${tidy(regionName)}`;
   const found = OTHER_PLACES[spot] ? [OTHER_PLACES[spot], ''] : COMMON_NAMES[country]?.[own];
   const plain = tidy(plainName);

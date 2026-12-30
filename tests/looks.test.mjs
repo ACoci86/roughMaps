@@ -365,6 +365,26 @@ test('land cut by the date line is one piece', async () => {
   assert.deepEqual(cut.map(([names]) => names[0]), ['Antarctica']);
 });
 
+test('Crimea is drawn as part of Ukraine', () => {
+  const read = (name) => JSON.parse(readFileSync(`${root}public/${name}.json`));
+  const countries = read('countries');
+  const holds = ([x, y], [ring]) =>
+    ring.reduce((odd, [ax, ay], index) => {
+      const [bx, by] = ring.at(index - 1);
+      return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
+    }, false);
+  const outlines = (name) => {
+    const index = countries.findIndex(([, short]) => short === name);
+    return [countries[index][5], read(`detail/${index}`)];
+  };
+  for (const shapes of outlines('Ukraine')) {
+    const whole = shapes.filter((shape) => holds([34.1, 44.95], shape) && holds([30.51, 50.44], shape));
+    assert.deepEqual(whole.map((shape) => shape.length), [1]);
+  }
+  assert.ok(outlines('Russia').every((shapes) => !shapes.some((shape) => holds([34.1, 44.95], shape))));
+  assert.ok(read('cities').some(([name, , , country]) => name === 'Simferopol' && country === 'Ukraine'));
+});
+
 test('towns under the compass are left out, and cities have their common names', async () => {
   const { townsUnder } = await import(`${bundle}drawing.mjs?under`);
   const { cityRow } = await import('../scripts/city-names.mjs');
