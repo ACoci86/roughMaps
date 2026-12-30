@@ -1,11 +1,16 @@
-import type { AreaPaint } from '../styles';
+import type { AreaPaint, StyleSpec } from '../styles';
+import { hash, onlyFill } from '../ink';
+import { plantRows, rowAngle } from '../planting';
 import { bandColor, type Hachure } from '../terrain';
 import type { Areas } from './areas';
 import type { Drawing } from './context';
+import type { Shape } from './scene';
 import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sceneRipples } from './layers';
-import { mix } from './settings';
+import { colorGap, fade, mix } from './settings';
 
+const VINE_PENS = [0.8, 1.15, 1.5];
 const RIPPLE_WIDTHS = [1.1, 0.85, 0.6];
+const STREAM_WIDTHS: Record<string, number> = { river: 5, canal: 4.5, stream: 2, ditch: 1.2, drain: 1.2 };
 
 function drawBands(drawing: Drawing): void {
   const { scene, style, context, width, height, steps } = drawing;
@@ -55,6 +60,103 @@ export function drawRipples(drawing: Drawing): void {
   sceneRipples(drawing.scene).forEach(({ points, closed, ring }, index) => {
     sketched(() => paint(line('ripple', [{ points, closed }], index), { stroke: rippleInk, strokeWidth: RIPPLE_WIDTHS[ring - 1] ?? 0.6 }));
   });
+}
+
+function drawPlanted(drawing: Drawing, layer: string, list: Shape[], draw: (shape: Shape, leaf: string, size: number) => void): void {
+  const { scene, style, roughness, wobble, steps, sketched, shaped, paint } = drawing;
+  const leaf = mix(style.wood.patternColor ?? style.wood.color, style.ink, 0.35);
+  const soil = fade(style.park.color, 0.45);
+  const size = Math.min(1.5, Math.max(0.75, 2 ** ((scene.zoom - 15) * 0.6)));
+  list.forEach((shape, index) => {
+    sketched(() => {
+      const bed = shaped(`${layer}|bed|${roughness}`, index, shape, {
+        ...wobble,
+        roughness: 0.8 * roughness,
+        seed: (shape[0].key ?? index) + 1,
+        stroke: 'none',
+        fill: '#000',
+        fillStyle: 'solid',
+      });
+      paint(onlyFill(bed), { stroke: 'none', fill: soil });
+    });
+    steps.push(() => draw(shape, leaf, size));
+  });
+}
+
+function drawVines(drawing: Drawing): void {
+  const { scene, context, width, height } = drawing;
+  drawPlanted(drawing, 'vines', scene.vines ?? [], (shape, leaf, size) => {
+    const angle = rowAngle(shape);
+    const plants = plantRows(shape, angle, 6.2 * size, 4.4 * size, width, height);
+    context.save();
+    context.strokeStyle = leaf;
+    context.lineCap = 'round';
+    VINE_PENS.forEach((pen, penIndex) => {
+      context.lineWidth = pen * size;
+      context.beginPath();
+      for (const { x, y, seed } of plants) {
+        if (Math.floor(hash(seed + 0.8) * VINE_PENS.length) !== penIndex) continue;
+        const reach = (1 + 0.8 * hash(seed + 0.2)) * size;
+        const turn = angle + (hash(seed + 0.6) - 0.5) * 0.7;
+        const [reachX, reachY] = [Math.cos(turn) * reach, Math.sin(turn) * reach];
+        const bend = 0.75 * size;
+        context.moveTo(x - reachX, y - reachY);
+        context.bezierCurveTo(x - reachX / 3, y - reachY / 3 - bend, x + reachX / 3, y + reachY / 3 - bend, x + reachX, y + reachY);
+      }
+      context.stroke();
+    });
+    context.restore();
+  });
+}
+
+function drawOrchards(drawing: Drawing): void {
+  const { scene, context, width, height } = drawing;
+  drawPlanted(drawing, 'orchards', scene.orchards ?? [], (shape, leaf, size) => {
+    context.save();
+    context.strokeStyle = leaf;
+    context.fillStyle = fade(leaf, 0.35);
+    context.lineWidth = 0.9 * size;
+    context.beginPath();
+    for (const { x, y, seed } of plantRows(shape, rowAngle(shape), 9.5 * size, 9.5 * size, width, height)) {
+      const reach = (1.9 + 0.9 * hash(seed + 0.2)) * size;
+      const rise = reach * (1.2 + 0.25 * hash(seed + 0.6));
+      const lean = (hash(seed + 0.9) - 0.5) * reach * 0.5;
+      context.moveTo(x - reach, y);
+      context.bezierCurveTo(x - reach + lean, y - rise, x + reach + lean, y - rise, x + reach, y);
+      context.bezierCurveTo(x + reach - lean, y + rise, x - reach - lean, y + rise, x - reach, y + lean * 0.4);
+    }
+    context.fill();
+    context.stroke();
+    context.restore();
+  });
+}
+
+function streamPen(style: StyleSpec): { ink: string; clear: boolean; banks: boolean } {
+  const { color, patternColor } = style.water;
+  const wave = patternColor ?? style.ink;
+  if (colorGap(color, style.paper) < 60) return { ink: wave, clear: true, banks: colorGap(wave, style.ink) < 100 || colorGap(wave, style.road.fill) < 60 };
+  const bold = patternColor && colorGap(patternColor, style.paper) > colorGap(color, style.paper) ? patternColor : mix(color, style.ink, 0.15);
+  return { ink: bold, clear: false, banks: false };
+}
+
+function drawStreams(drawing: Drawing): void {
+  const { scene, style, sketched, paint, line } = drawing;
+  const { ink, clear, banks } = streamPen(style);
+  const scale = 2 ** (scene.zoom - 16);
+  const streams = (scene.streams ?? []).map((stream, index) => {
+    const full = STREAM_WIDTHS[stream.kind] ?? STREAM_WIDTHS.stream;
+    return { ...stream, index, width: Math.max(banks ? 1.2 + full * 0.5 : 0.7 + full * 0.25, full * scale) };
+  });
+  const pass = (stroke: string, extra: number, dashed: boolean) => {
+    for (const { shape, dry, index, width } of streams) {
+      sketched(() =>
+        paint(line('stream', shape, index), { stroke, strokeWidth: width + extra, strokeLineDash: dry && dashed ? [7, 4] : undefined }),
+      );
+    }
+  };
+  if (clear) pass(style.paper, banks ? 5 : 3, false);
+  if (banks) pass(ink, 2, false);
+  pass(banks ? style.water.color : ink, 0, !banks);
 }
 
 function drawHachures(drawing: Drawing): void {
@@ -117,10 +219,13 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   const rockPaint = style.rock;
   if (rockPaint) areas('rock', scene.rock, () => rockPaint);
   if (settings.fields) drawFields(drawing, areas);
+  drawVines(drawing);
+  drawOrchards(drawing);
   areas('sand', scene.sand, () => style.sand);
   areas('green', scene.green, () => style.park);
   areas('forest', scene.forest, () => style.wood);
   areas('ice', scene.ice, () => icePaint);
+  drawStreams(drawing);
   areas('water', scene.water, () => style.water, { parts: scene.waterParts });
   if (!scene.land.length) drawRipples(drawing);
   drawReliefLines(drawing);

@@ -128,6 +128,11 @@ function rgb(hex: string): number[] {
   return HEX_COLOR.test(hex) ? [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)) : [128, 128, 128];
 }
 
+export function colorGap(first: string, second: string): number {
+  const other = rgb(second);
+  return Math.hypot(...rgb(first).map((value, channel) => value - other[channel]));
+}
+
 export function focusColor(style: StyleSpec): string {
   const avoid = [style.ink, style.text ?? style.ink, style.paper, style.water.color, style.water.patternColor ?? style.water.color].map(rgb);
   const score = (hex: string) => Math.min(...avoid.map((color) => Math.hypot(...rgb(hex).map((value, channel) => value - color[channel]))));

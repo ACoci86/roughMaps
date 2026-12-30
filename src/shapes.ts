@@ -33,6 +33,85 @@ export function insideShape(point: Point, shape: Line[]): boolean {
   return hit;
 }
 
+type Bounds = [left: number, top: number, right: number, bottom: number];
+
+function boundsOf(points: Point[]): Bounds {
+  const bounds: Bounds = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) {
+    bounds[0] = Math.min(bounds[0], x);
+    bounds[1] = Math.min(bounds[1], y);
+    bounds[2] = Math.max(bounds[2], x);
+    bounds[3] = Math.max(bounds[3], y);
+  }
+  return bounds;
+}
+
+function edgesNear([left, top, right, bottom]: Bounds, shape: Line[]): [Point, Point][] {
+  const edges: [Point, Point][] = [];
+  for (const { points } of shape) {
+    for (let current = 0, previous = points.length - 1; current < points.length; previous = current++) {
+      const [start, end] = [points[previous], points[current]];
+      if ((start[0] < left && end[0] < left) || (start[0] > right && end[0] > right)) continue;
+      if ((start[1] < top && end[1] < top) || (start[1] > bottom && end[1] > bottom)) continue;
+      edges.push([start, end]);
+    }
+  }
+  return edges;
+}
+
+function crossings([startX, startY]: Point, [endX, endY]: Point, edges: [Point, Point][]): number[] {
+  const found: number[] = [];
+  for (const [[fromX, fromY], [toX, toY]] of edges) {
+    const cross = (endX - startX) * (toY - fromY) - (endY - startY) * (toX - fromX);
+    if (!cross) continue;
+    const along = ((fromX - startX) * (toY - fromY) - (fromY - startY) * (toX - fromX)) / cross;
+    const across = ((fromX - startX) * (endY - startY) - (fromY - startY) * (endX - startX)) / cross;
+    if (along > 0 && along < 1 && across >= 0 && across <= 1) found.push(along);
+  }
+  return found.sort((first, second) => first - second);
+}
+
+function cutInside(line: Line, shape: Line[], overlap: number): Line[] {
+  const { points } = line;
+  const pieces: Point[][] = [];
+  let hidden = insideShape(points[0], shape);
+  const edges = edgesNear(boundsOf(points), shape);
+  if (!edges.length) return hidden ? [] : [line];
+  let piece: Point[] = hidden ? [] : [points[0]];
+  for (let index = 1; index < points.length; index++) {
+    const [start, end] = [points[index - 1], points[index]];
+    const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    if (!span) continue;
+    const at = (along: number): Point => [start[0] + (end[0] - start[0]) * along, start[1] + (end[1] - start[1]) * along];
+    const cuts = [...crossings(start, end, edges), 1];
+    for (let cut = 0; cut + 1 < cuts.length; cut++) {
+      const inside = insideShape(at((cuts[cut] + cuts[cut + 1]) / 2), shape);
+      if (inside === hidden) continue;
+      if (inside) {
+        piece.push(at(cuts[cut] + overlap / span));
+        pieces.push(piece);
+        piece = [];
+      } else {
+        piece = [at(cuts[cut] - overlap / span)];
+      }
+      hidden = inside;
+    }
+    if (!hidden) piece.push(end);
+  }
+  if (piece.length > 1) pieces.push(piece);
+  return pieces.filter((kept) => lineLength(kept) > overlap * 3).map((kept) => ({ ...line, points: kept }));
+}
+
+export function cutter(shapes: Line[][], overlap: number): (line: Line) => Line[] {
+  const areas = shapes.map((shape) => ({ shape, bounds: boundsOf(shape.flatMap((line) => line.points)) }));
+  return (line) => {
+    const [left, top, right, bottom] = boundsOf(line.points);
+    return areas
+      .filter(({ bounds }) => bounds[0] <= right && bounds[2] >= left && bounds[1] <= bottom && bounds[3] >= top)
+      .reduce((pieces, { shape }) => pieces.flatMap((piece) => cutInside(piece, shape, overlap)), [line]);
+  };
+}
+
 function distanceToSegment([pointX, pointY]: Point, [startX, startY]: Point, [endX, endY]: Point): number {
   const deltaX = endX - startX;
   const deltaY = endY - startY;

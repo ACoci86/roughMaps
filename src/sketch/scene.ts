@@ -2,7 +2,7 @@ import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
 import { POI_ICONS, type MapFeatures } from '../features';
 import { labelName } from '../labels';
-import { insideShape, ringArea } from '../shapes';
+import { cutter, insideShape, lineLength, ringArea } from '../shapes';
 import type { Town } from '../countries';
 import { prepareGrid, type KmGrid } from '../kmgrid';
 import type { Locator } from '../locator';
@@ -18,6 +18,7 @@ export type Point = [number, number];
 export type Line = { points: Point[]; closed: boolean; key?: number };
 export type Shape = Line[];
 type Road = { shape: Shape; kind: string };
+type Stream = { shape: Shape; kind: string; dry: boolean };
 export type Label = { name: string; kind: string; points: Point[]; spots?: Point[] };
 export type Poi = { name: string; icon: string; rank: number; point: Point };
 export type Peak = { name: string; ele: number | null; kind: 'peak' | 'saddle'; point: Point };
@@ -65,12 +66,18 @@ export type Scene = {
   rivers: { shape: Shape; rank: number }[];
   towns: Town[];
   islets: Point[];
+  streams?: Stream[];
+  vines?: Shape[];
+  orchards?: Shape[];
 };
 
 type Box = [number, number, number, number];
 
 const MINIMUM_GREEN_AREA = 60;
 const ROAD_KINDS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'path'];
+const STREAM_OVERLAP = 3;
+const STAIRS_ZOOM = 15;
+const SHORTEST_STAIRS = 9;
 const PATH_KINDS = ['path', 'track', 'ferry'];
 
 function positionKey(position: Position | undefined): number {
@@ -132,7 +139,8 @@ function clipShape(shape: Shape, width: number, height: number): Shape {
   return [outer, ...holes.filter((line) => line.points.length >= 4)];
 }
 
-function roadKind(roadClass: string): string {
+function roadKind(roadClass: string, subclass: string, shape: Shape, zoom: number): string {
+  if (subclass === 'steps' && zoom >= STAIRS_ZOOM && shape.some((line) => lineLength(line.points) >= SHORTEST_STAIRS)) return 'stairs';
   const base = roadClass.replace(/_construction$/, '');
   if (PATH_KINDS.includes(base)) return 'path';
   return ROAD_KINDS.includes(base) ? base : 'service';
@@ -193,6 +201,11 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     })
     .filter((block) => block.shape.length > 0 && onScreen(block.shape));
 
+  const plots = (list: GeoJSONFeature[]) => shapes(splitPolygons(merged(list).map((geometry) => ({ geometry }))), MINIMUM_GREEN_AREA);
+
+  const water = shapes(merged(features.water));
+  const besideWater = cutter(water, STREAM_OVERLAP);
+
   const scene: Scene = {
     width,
     height,
@@ -205,13 +218,13 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     pins: [],
     routes: [],
     highlights: [],
-    water: shapes(merged(features.water)),
+    water,
     waterParts: tilted
       ? shapes(clipPolygons(splitPolygons(features.water), view.box)).map((shape) => clipShape(shape, width, height)).filter((shape) => shape.length > 0)
       : shapes(splitPolygons(features.water)),
     green: shapes(merged(features.green), MINIMUM_GREEN_AREA),
     forest: shapes(merged(features.forest), MINIMUM_GREEN_AREA),
-    fields: shapes(splitPolygons(merged(features.fields).map((geometry) => ({ geometry }))), MINIMUM_GREEN_AREA),
+    fields: plots(features.fields),
     sand: shapes(merged(features.sand)),
     ice: shapes(merged(features.ice)),
     rock: shapes(merged(features.rock)),
@@ -220,9 +233,19 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     buildingHeights: blocks.map((block) => block.height),
     bridges: shapes(geometries(features.bridges)),
     roads: features.roads
-      .map((feature) => ({ shape: toShape(map, feature.geometry), kind: roadKind(String(feature.properties.class)) }))
+      .map(({ geometry, properties }) => {
+        const shape = toShape(map, geometry);
+        return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()) };
+      })
       .filter((road) => onScreen(road.shape)),
     railways: shapes(geometries(features.railways)),
+    streams: features.streams
+      .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: String(properties.class), dry: Number(properties.intermittent) === 1 }))
+      .filter((stream) => onScreen(stream.shape))
+      .map((stream) => ({ ...stream, shape: stream.shape.flatMap(besideWater) }))
+      .filter((stream) => stream.shape.length > 0),
+    vines: plots(features.vines),
+    orchards: plots(features.orchards),
     ...prepareNames(map, features, width, height, language),
     language,
     kmGrid: prepareGrid(map, width, height),

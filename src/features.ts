@@ -19,6 +19,9 @@ export type MapFeatures = {
   waterNames: GeoJSONFeature[];
   pois: GeoJSONFeature[];
   peaks: GeoJSONFeature[];
+  streams: GeoJSONFeature[];
+  vines: GeoJSONFeature[];
+  orchards: GeoJSONFeature[];
 };
 
 const SOURCE = 'openmaptiles';
@@ -57,7 +60,13 @@ const isLine: ExpressionSpecification = ['match', ['geometry-type'], ['LineStrin
 const isArea: ExpressionSpecification = ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false];
 const isRail: ExpressionSpecification = ['match', ['get', 'class'], RAIL, true, false];
 const notRail: ExpressionSpecification = ['match', ['get', 'class'], NOT_ROADS, false, true];
+const isTunnel: ExpressionSpecification = ['==', ['get', 'brunnel'], 'tunnel'];
+const isPath: ExpressionSpecification = ['==', ['get', 'class'], 'path'];
 const isLift: ExpressionSpecification = ['==', ['get', 'class'], 'aerialway'];
+
+function planted(kinds: string[]): ExpressionSpecification {
+  return ['match', ['get', 'subclass'], kinds, true, false];
+}
 
 function read(map: Map, sourceLayer: string, filter?: FilterSpecification): GeoJSONFeature[] {
   return map.querySourceFeatures(SOURCE, { sourceLayer, filter });
@@ -68,27 +77,31 @@ function landcover(map: Map, classes: string[]): GeoJSONFeature[] {
 }
 
 export function readFeatures(map: Map): MapFeatures {
+  const streams = read(map, 'waterway', ['all', isLine, ['!', isTunnel]]);
   return {
     water: read(map, 'water'),
     green: [...read(map, 'park', ['==', ['get', 'class'], 'nature_reserve']), ...landcover(map, ['grass'])],
     forest: landcover(map, ['wood']),
-    fields: landcover(map, ['farmland']),
+    fields: read(map, 'landcover', ['all', ['==', ['get', 'class'], 'farmland'], ['!', planted(['vineyard', 'orchard'])]]),
     sand: landcover(map, ['sand']),
     ice: landcover(map, ['ice']),
     rock: landcover(map, ['rock']),
     lifts: read(map, 'transportation', ['all', isLine, isLift]),
     buildings: read(map, 'building'),
     bridges: read(map, 'transportation', isArea),
-    roads: read(map, 'transportation', ['all', isLine, notRail]),
-    railways: read(map, 'transportation', ['all', isLine, isRail]),
+    roads: read(map, 'transportation', ['all', isLine, notRail, ['!', ['all', isPath, isTunnel]]]),
+    railways: read(map, 'transportation', ['all', isLine, isRail, ['!', isTunnel]]),
     streetNames: read(map, 'transportation_name', ['has', 'name']),
     places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood'], true, false]),
-    waterNames: [...read(map, 'water_name', ['has', 'name']), ...read(map, 'waterway', ['all', ['has', 'name'], isLine])],
+    waterNames: [...read(map, 'water_name', ['has', 'name']), ...streams.filter((stream) => 'name' in stream.properties)],
     pois: read(map, 'poi', [
       'all',
       ['has', 'name'],
       ['any', ['match', ['get', 'class'], Object.keys(POI_ICONS), true, false], ['match', ['get', 'subclass'], HUTS, true, false]],
     ]),
     peaks: read(map, 'mountain_peak', ['match', ['get', 'class'], ['peak', 'volcano', 'saddle'], true, false]),
+    streams,
+    vines: read(map, 'landcover', planted(['vineyard'])),
+    orchards: read(map, 'landcover', planted(['orchard'])),
   };
 }

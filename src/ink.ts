@@ -2,7 +2,7 @@ import type { Drawable } from 'roughjs/bin/core';
 
 type Point = [number, number];
 
-function hash(value: number): number {
+export function hash(value: number): number {
   const wave = Math.sin(value * 127.1 + 311.7) * 43758.5453;
   return wave - Math.floor(wave);
 }

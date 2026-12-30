@@ -1,9 +1,10 @@
+import { hash } from '../ink';
 import type { Areas } from './areas';
 import { blockLift } from './blocks';
 import type { Drawing } from './context';
 import { drawHighlights } from './highlights';
 import type { Point } from './scene';
-import { fade, mix } from './settings';
+import { colorGap, fade, mix } from './settings';
 
 const ROAD_WIDTHS: Record<string, number> = {
   motorway: 8,
@@ -16,21 +17,64 @@ const ROAD_WIDTHS: Record<string, number> = {
   path: 1.2,
 };
 
-function pylons(points: Point[], gap: number): Point[] {
-  const spots: Point[] = [];
+type Spot = { x: number; y: number; alongX: number; alongY: number };
+
+function spaced(points: Point[], gap: number): Spot[] {
+  const spots: Spot[] = [];
   let left = gap / 2;
   for (let pointIndex = 1; pointIndex < points.length; pointIndex++) {
     const [startX, startY] = points[pointIndex - 1];
     const [endX, endY] = points[pointIndex];
     const span = Math.hypot(endX - startX, endY - startY);
+    if (!span) continue;
+    const [alongX, alongY] = [(endX - startX) / span, (endY - startY) / span];
     let at = left;
     while (at <= span) {
-      spots.push([startX + ((endX - startX) * at) / span, startY + ((endY - startY) * at) / span]);
+      spots.push({ x: startX + alongX * at, y: startY + alongY * at, alongX, alongY });
       at += gap;
     }
     left = at - span;
   }
   return spots;
+}
+
+function drawStairs(drawing: Drawing, inner: number): void {
+  const { scene, style, context, roughness, steps } = drawing;
+  const scale = 2 ** (scene.zoom - 16) * inner;
+  const reach = Math.max(1.7, 3 * scale);
+  const gap = Math.max(2.5, 2.8 * scale);
+  const loose = Math.min(1, roughness);
+  const ink = colorGap(style.ink, style.paper) > 100 ? style.ink : mix(style.road.path, style.text ?? style.road.path, 0.5);
+  for (const { shape, kind } of scene.roads) {
+    if (kind !== 'stairs') continue;
+    steps.push(() => {
+      context.save();
+      for (const { points, key = 0 } of shape) {
+        context.lineCap = 'butt';
+        context.strokeStyle = fade(style.paper, 0.4);
+        context.lineWidth = reach * 2;
+        context.beginPath();
+        points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+        context.stroke();
+        context.lineCap = 'round';
+        context.strokeStyle = ink;
+        context.lineWidth = 0.75 + 0.35 * hash(key);
+        context.beginPath();
+        spaced(points, gap).forEach(({ x, y, alongX, alongY }, index) => {
+          const seed = (key % 1000) + index * 3.1;
+          const wide = reach * (1 + (hash(seed) - 0.5) * 0.35 * loose);
+          const slant = (hash(seed + 0.3) - 0.5) * 0.3 * loose;
+          const slip = (hash(seed + 0.7) - 0.5) * 0.3 * gap * loose;
+          const [middleX, middleY] = [x + alongX * slip, y + alongY * slip];
+          const [sideX, sideY] = [(alongX * slant - alongY) * wide, (alongY * slant + alongX) * wide];
+          context.moveTo(middleX - sideX, middleY - sideY);
+          context.lineTo(middleX + sideX, middleY + sideY);
+        });
+        context.stroke();
+      }
+      context.restore();
+    });
+  }
 }
 
 function drawRoads(drawing: Drawing, inner: number): void {
@@ -44,7 +88,10 @@ function drawRoads(drawing: Drawing, inner: number): void {
       ? Math.max(roadStyle.trail, ROAD_WIDTHS.path * scale) * inner
       : Math.max(0.6, (ROAD_WIDTHS[kind] ?? 1) * scale) * inner * (roadStyle.scale ?? 1);
   const trailDash = roadStyle.trail ? [roadStyle.trail * 3.5, roadStyle.trail * 2.2] : [4, 3];
-  const roads = scene.roads.map((road, index) => ({ ...road, index, width: roadWidth(road.kind) })).sort((first, second) => first.width - second.width);
+  const roads = scene.roads
+    .map((road, index) => ({ ...road, index, width: roadWidth(road.kind) }))
+    .filter((road) => road.kind !== 'stairs')
+    .sort((first, second) => first.width - second.width);
 
   for (const road of roads) {
     if (road.kind === 'path') {
@@ -116,6 +163,7 @@ export function drawStreets(drawing: Drawing, areas: Areas): void {
       );
     });
     drawRoads(drawing, inner);
+    drawStairs(drawing, inner);
   }
 
   if (blocks) drawBuildings();
@@ -141,8 +189,8 @@ export function drawStreets(drawing: Drawing, areas: Areas): void {
   scene.lifts.forEach((shape, liftIndex) => {
     sketched(() => paint(line('lift', shape, liftIndex), { stroke: liftInk, strokeWidth: 1.2 }));
     steps.push(() => {
-      shape.flatMap((cable) => pylons(cable.points, 26)).forEach(([pylonX, pylonY], pylonIndex) => {
-        roughCanvas.circle(pylonX, pylonY, 4, { ...decor, seed: liftIndex * 31 + pylonIndex + 901, stroke: liftInk, strokeWidth: 0.8, fill: liftInk, fillStyle: 'solid' });
+      shape.flatMap((cable) => spaced(cable.points, 26)).forEach(({ x, y }, pylonIndex) => {
+        roughCanvas.circle(x, y, 4, { ...decor, seed: liftIndex * 31 + pylonIndex + 901, stroke: liftInk, strokeWidth: 0.8, fill: liftInk, fillStyle: 'solid' });
       });
     });
   });
