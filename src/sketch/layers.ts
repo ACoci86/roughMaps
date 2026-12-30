@@ -7,6 +7,9 @@ import { boundsOf, finder, lineLength, spaced } from '../shapes';
 import { spotsFor } from './doodling';
 import type { Line, Point, Scene, Shape, Track } from './scene';
 
+const SEA_STEP = 3;
+const SHORTEST_RUN = 8;
+
 function remembered<Key extends object, Value>(make: (key: Key) => Value): (key: Key) => Value {
   const cache = new WeakMap<Key, Value>();
   return (key) => {
@@ -21,20 +24,41 @@ const bands = remembered(heightBands);
 const hachures = remembered(hachureStrokes);
 const ridges = remembered(ridgeLines);
 
+function dryRuns(points: Point[], wet: (point: Point) => boolean): Point[][] | null {
+  const runs: Point[][] = [];
+  let run: Point[] | null = null;
+  let last = points[0];
+  let touched = wet(last);
+  if (!touched) runs.push((run = [last]));
+  for (let index = 1; index < points.length; index++) {
+    const [fromX, fromY] = points[index - 1];
+    const [toX, toY] = points[index];
+    const steps = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toY - fromY) / SEA_STEP));
+    for (let step = 1; step <= steps; step++) {
+      const share = step / steps;
+      const point: Point = [fromX + (toX - fromX) * share, fromY + (toY - fromY) * share];
+      if (wet(point)) {
+        touched = true;
+        if (run && run[run.length - 1] !== last) run.push(last);
+        run = null;
+      } else if (!run) runs.push((run = [point]));
+      else if (step === steps) run.push(point);
+      last = point;
+    }
+  }
+  return touched ? runs : null;
+}
+
 export const sceneContours = remembered((scene: Scene): Contour[] => {
   if (!scene.terrain) return [];
   const sea = scene.sea ?? [];
   if (!sea.length) return contours(scene.terrain);
   const wet = finder(sea, scene.height);
   return contours(scene.terrain).flatMap((contour) => {
-    if (!contour.points.some(wet)) return [contour];
     const points = contour.closed ? [...contour.points, contour.points[0]] : contour.points;
-    const runs: Point[][] = [[]];
-    for (const point of points) {
-      if (!wet(point)) runs[runs.length - 1].push(point);
-      else if (runs[runs.length - 1].length) runs.push([]);
-    }
-    return runs.filter((run) => run.length > 2).map((run) => ({ ...contour, points: run, closed: false }));
+    const runs = dryRuns(points, wet);
+    if (!runs) return [contour];
+    return runs.filter((run) => lineLength(run) > SHORTEST_RUN).map((run) => ({ ...contour, points: run, closed: false }));
   });
 });
 

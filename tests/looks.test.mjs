@@ -408,7 +408,7 @@ test('a map on the date line has both of its sides', async () => {
 });
 
 test('running tracks have no trees inside, hill strokes stay off the water, and only quiet lanes get an edge', async () => {
-  const { prepareScene, quietness, sceneContours, sceneHachures, spotsFor } = await import(`${bundle}drawing.mjs?ground`);
+  const { finder, prepareScene, quietness, sceneContours, sceneHachures, spotsFor } = await import(`${bundle}drawing.mjs?ground`);
   const scene = prepareScene(map, features, 'Testford');
   const square = (left, top, right, bottom) => [{ points: [[left, top], [right, top], [right, bottom], [left, bottom]], closed: true }];
   const [oval] = scene.tracks;
@@ -420,7 +420,13 @@ test('running tracks have no trees inside, hill strokes stay off the water, and 
   const hills = { ...scene, terrain: terrain(), water: [square(100, 100, 300, 500)], sea: [square(100, 100, 300, 500)] };
   const wet = ([x, y]) => x > 101 && x < 299 && y > 101 && y < 499;
   const strokes = (from) => sceneHachures(from).filter(({ from: start, to }) => wet(start) || wet(to)).length;
-  const lines = (from) => sceneContours(from).filter(({ points }) => points.some(wet)).length;
+  const along = (points) => points.slice(1).flatMap(([x, y], index) => Array.from({ length: 60 }, (_, part) => [points[index][0] + ((x - points[index][0]) * part) / 59, points[index][1] + ((y - points[index][1]) * part) / 59]));
+  const lines = (from) => sceneContours(from).filter(({ points }) => along(points).some(wet)).length;
+  const shore = { ...scene, terrain: terrain() };
+  const water = finder(shore.sea, scene.height);
+  const inSea = ([x, y]) => [-6, 0, 6].every((shift) => water([x, y + shift]) && water([x + shift, y]));
+  assert.ok(shore.sea.length > 0 && sceneContours({ ...shore, sea: [] }).some(({ points }) => along(points).some(inSea)));
+  assert.ok(!sceneContours(shore).some(({ points }) => along(points).some(inSea)));
   assert.deepEqual([strokes(hills), lines(hills)], [0, 0]);
   const dry = { ...hills, water: [], sea: [] };
   assert.ok(strokes(dry) > 0 && lines(dry) > 0);

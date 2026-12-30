@@ -15,3 +15,4 @@ export { findLocator } from '../src/locator';
 export { besideView } from '../src/dateline';
 export { prepareGrid } from '../src/kmgrid';
 export { townsUnder } from '../src/furniture';
+export { finder } from '../src/shapes';
