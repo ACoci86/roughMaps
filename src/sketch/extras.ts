@@ -14,6 +14,9 @@ import type { Point } from './scene';
 import { fade, focusColor, mix } from './settings';
 
 const CREDIT_WIDTH = 165;
+const CREDIT_DROP = 7;
+const CREDIT_LINE = 16;
+const CREDIT_GAP = 9;
 const PIN_WEIGHT = 6;
 
 function trimPaper({ style, settings, context, width, height }: Drawing, sheet: PosterLayout, trim: number): Step {
@@ -65,7 +68,11 @@ export async function drawExtras(drawing: Drawing, preview: boolean, cancelled: 
   const trim = scene.trim ?? 0;
   const sheetWidth = width - trim * 2;
   const sheetHeight = height - trim * 2;
-  const sheet = posterLayout(sheetWidth, sheetHeight, settings.border, title);
+  const creditLines = [
+    ...(settings.credit ? ['© OpenStreetMap contributors', ...(relief === 'none' ? [] : [TERRAIN_CREDIT])] : []),
+    ...(kmGrid ? [gridNote(kmGrid)] : []),
+  ];
+  const sheet = posterLayout(sheetWidth, sheetHeight, settings.border, title, creditLines.length && CREDIT_DROP + CREDIT_LINE * creditLines.length + CREDIT_GAP);
   const area: Rect = { left: sheet.map.left + trim, top: sheet.map.top + trim, right: sheet.map.right + trim, bottom: sheet.map.bottom + trim };
   const onSheet = (draw: () => void) => () => {
     context.save();
@@ -75,7 +82,7 @@ export async function drawExtras(drawing: Drawing, preview: boolean, cancelled: 
   };
   const colors = { paper: style.paper, ink: text };
   const pins = scene.pins.filter(({ point: [pinX, pinY] }) => pinX > area.left && pinY > area.top && pinX < area.right && pinY < area.bottom);
-  const creditAt = [area.right - 10, area.bottom - 7] as const;
+  const creditAt = [area.right - 10, area.bottom - CREDIT_DROP] as const;
 
   await loadPinFonts(pins, scene.center, settings.labelFont, settings.pinScale);
   if (cancelled()) return false;
@@ -89,11 +96,7 @@ export async function drawExtras(drawing: Drawing, preview: boolean, cancelled: 
       [width - trim - 4, 0, width, height],
     ]);
   }
-  const creditLines = [
-    ...(settings.credit ? ['© OpenStreetMap contributors', ...(relief === 'none' ? [] : [TERRAIN_CREDIT])] : []),
-    ...(kmGrid ? [gridNote(kmGrid)] : []),
-  ];
-  const creditBox: Box | null = creditLines.length ? [creditAt[0] - (creditLines.length > 1 ? 215 : 175), creditAt[1] - 16 * creditLines.length, creditAt[0], creditAt[1]] : null;
+  const creditBox: Box | null = creditLines.length ? [creditAt[0] - (creditLines.length > 1 ? 215 : 175), creditAt[1] - CREDIT_LINE * creditLines.length, creditAt[0], creditAt[1]] : null;
   if (creditBox) placer.add([creditBox]);
   const furniture = settings.compass ? furnitureBoxes(sheetWidth, sheetHeight, area, scene.bearing) : [];
   placer.add(furniture);

@@ -23,3 +23,4 @@ export { damStrokes } from '../src/sketch/sites';
 export { pierPen } from '../src/sketch/areas';
 export { isInk, isWash, laserInk, svgCanvas } from '../src/svg';
 export { fade } from '../src/sketch/settings';
+export { layoutIcon, posterLayout, TITLE_LAYOUTS } from '../src/poster';

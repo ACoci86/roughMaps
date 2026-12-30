@@ -779,6 +779,42 @@ test('letters with accents keep the map font', async () => {
   assert.ok(!canDrawAccents('Hạ Long'));
 });
 
+test('a title in the bottom right corner stays clear of the credit lines', async () => {
+  const { DEFAULT_SETTINGS, drawSketch, posterLayout, prepareScene, STYLES } = await import(`${bundle}drawing.mjs?corner`);
+  const title = { title: 'Testford', layout: 'corner-right', font: FONT, border: false };
+  for (const room of [0, 32, 48, 64]) {
+    const box = posterLayout(360, 540, false, title, room).title;
+    assert.ok(box.bottom <= 540 - Math.max(room, 15) && box.right <= 345 && box.left > 0 && box.top > 0);
+  }
+  Math.random = seeded();
+  const scene = prepareScene({ ...map, getContainer: () => ({ clientWidth: 360, clientHeight: 540 }) }, features, 'Testford');
+  Object.assign(scene, { terrain: terrain() });
+  const canvas = makeCanvas(360, 540);
+  const written = [];
+  const ctx = canvas.getContext('2d');
+  ctx.fillText = (text, x, y) => void written.push({ text, y });
+  const settings = { ...DEFAULT_SETTINGS, poster: true, coords: true, credit: true, titleLayout: 'corner-right', labels: false, labelFont: 'Gaegu', titleFont: FONT, coordsFont: 'Gaegu', terrain: 'contours' };
+  assert.ok(await drawSketch(canvas, scene, STYLES[0], settings, { width: 360, height: 540 }));
+  const coordinates = written.find(({ text }) => /° [NS]/.test(text));
+  const credits = written.filter(({ text }) => text === OSM || text.startsWith('Elevation'));
+  assert.equal(credits.length, 2);
+  assert.ok(Math.min(...credits.map(({ y }) => y)) - 16 > coordinates.y);
+});
+
+test('the small picture of each title place stays inside its sheet', async () => {
+  const { layoutIcon, TITLE_LAYOUTS } = await import(`${bundle}drawing.mjs?icons`);
+  const createElementNS = () => {
+    const element = { values: {}, children: [], classList: { add() {} }, setAttribute: (key, value) => void (element.values[key] = Number(value)), append: (child) => void element.children.push(child) };
+    return element;
+  };
+  document.createElementNS = createElementNS;
+  for (const { id } of TITLE_LAYOUTS) {
+    const [sheet, band] = layoutIcon(id).children.map(({ values }) => values);
+    assert.ok(band.x > sheet.x && band.y > sheet.y && band.x + band.width < sheet.x + sheet.width && band.y + band.height < sheet.y + sheet.height, id);
+  }
+  delete document.createElementNS;
+});
+
 test('every saved picture still has a look', () => {
   const pictures = readdirSync(saved).map((name) => name.slice(0, -5));
   assert.deepEqual(pictures.filter((id) => !ids.includes(id)), []);

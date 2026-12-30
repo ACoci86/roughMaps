@@ -4,7 +4,7 @@ import { chosenFamily } from './labels';
 import { HERSHEY_FONTS, HERSHEY_NOTES } from './hershey';
 
 export type PosterColors = { paper: string; ink: string };
-export type TitleLayout = 'bottom' | 'top' | 'corner' | 'corner_right';
+export type TitleLayout = 'bottom' | 'top' | 'corner' | 'corner-right';
 export type Rect = { left: number; top: number; right: number; bottom: number };
 type Box = [number, number, number, number];
 
@@ -31,8 +31,8 @@ export const TITLE_FONT_NOTES: Record<string, string> = {
 export const TITLE_LAYOUTS: { id: TitleLayout; label: string; note: string }[] = [
   { id: 'bottom', label: 'Bottom strip', note: 'A band under the map' },
   { id: 'top', label: 'Top strip', note: 'A band above the map' },
-  { id: 'corner_right', label: 'Right corner label', note: 'A small box in the bottom-right corner' },
-  { id: 'corner', label: 'Corner label', note: 'A small box in the top-left corner' },
+  { id: 'corner', label: 'Top left corner', note: 'A small box in the top-left corner' },
+  { id: 'corner-right', label: 'Bottom right corner', note: 'A small box in the bottom-right corner' },
 ];
 
 export function layoutIcon(layout: TitleLayout): SVGSVGElement {
@@ -50,7 +50,7 @@ export function layoutIcon(layout: TitleLayout): SVGSVGElement {
   rectangle(0.75, 0.75, 26.5, 18.5, 'sheet');
   if (layout === 'bottom') rectangle(2.5, 13.5, 23, 4, 'band');
   else if (layout === 'top') rectangle(2.5, 2.5, 23, 4, 'band');
-  else if (layout === 'corner_right') rectangle(12, 13.5, 23, 4, 'band');
+  else if (layout === 'corner-right') rectangle(14.5, 13, 11, 4.5, 'band');
   else rectangle(2.5, 2.5, 11, 4.5, 'band');
   return svg;
 }
@@ -85,7 +85,7 @@ export function borderWidth(width: number, height: number): number {
   return Math.round(Math.max(14, Math.min(width, height) * 0.035));
 }
 
-export function posterLayout(width: number, height: number, border: boolean, title: PosterOptions | null): PosterLayout {
+export function posterLayout(width: number, height: number, border: boolean, title: PosterOptions | null, creditRoom = 0): PosterLayout {
   const margin = border ? borderWidth(width, height) : 0;
   const inner: Rect = { left: margin, top: margin, right: width - margin, bottom: height - margin };
   const reserved: Box[] = margin
@@ -110,17 +110,12 @@ export function posterLayout(width: number, height: number, border: boolean, tit
     box = { left: inner.left + inset, top: inner.top + inset, right: inner.right - inset, bottom: inner.top + band };
     paper = { left: inner.left, top: inner.top, right: inner.right, bottom: inner.top + band + inset * 0.5 };
     map.top = inner.top + band;
-  } else if (title.layout === 'corner') {
+  } else if (title.layout === 'corner' || title.layout === 'corner-right') {
     const boxWidth = Math.min(innerWidth * 0.55, Math.max(220, innerWidth * 0.36));
     const boxHeight = band * 0.85;
-    const left = inner.left + inset * 1.5;
-    const top = inner.top + inset * 1.5;
-    box = { left, top, right: left + boxWidth, bottom: top + boxHeight };
-  } else if (title.layout === 'corner_right') {
-    const boxWidth = Math.min(innerWidth * 0.55, Math.max(220, innerWidth * 0.36));
-    const boxHeight = band * 0.85;
-    const left = inner.right - boxWidth - inset * 1.5;
-    const top = inner.bottom - boxHeight - inset * 1.5;
+    const right = title.layout === 'corner-right';
+    const left = right ? inner.right - boxWidth - inset * 1.5 : inner.left + inset * 1.5;
+    const top = right ? inner.bottom - boxHeight - Math.max(inset * 1.5, creditRoom) : inner.top + inset * 1.5;
     box = { left, top, right: left + boxWidth, bottom: top + boxHeight };
   } else {
     box = { left: inner.left + inset, top: inner.bottom - band, right: inner.right - inset, bottom: inner.bottom - inset };

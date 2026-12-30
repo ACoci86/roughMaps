@@ -103,13 +103,13 @@ Under **Add to the map** you make it yours:
 
 Everything about the sheet itself:
 
-- **Title** in 15 hand-picked fonts (handwriting, classic serif, an army stencil), any of the 1,900 Google Fonts or single-line Hershey fonts made for pen plotters, placed at the bottom, at the top or in a corner, with the coordinates underneath if you like
+- **Title** in 15 hand-picked fonts (handwriting, classic serif, an army stencil), any of the 1,900 Google Fonts or single-line Hershey fonts made for pen plotters, placed at the bottom, at the top or in one of two corners, with the coordinates underneath if you like
 - **Compass and scale bar**, and an optional double **border**
 - **Locator map**: a small map of the country in the corner, with a dot on your place
 - **Paper** in lots of sizes:
   - Print: A5, A4, A3, A2, postcard and a 30 cm square
   - US print: Letter, Tabloid and a 4 × 6 postcard
-  - Ready-made frames: 30 × 40 cm, 50 × 70 cm, 18 × 24 in and 24 × 36 in
+  - Ready-made frames: 20 × 30 cm, 30 × 40 cm, 50 × 70 cm, 18 × 24 in and 24 × 36 in
   - Screens: phone and iPad wallpapers, 1080p, 1440p and 4K desktops
   - Social: Instagram post, Instagram story and a square post
   - Or type your own size in millimetres or inches
