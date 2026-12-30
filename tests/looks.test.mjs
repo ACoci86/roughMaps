@@ -644,6 +644,38 @@ test('glaciers that touch are drawn as one sheet of ice', async () => {
   assert.equal(ice.flat().length, 2);
 });
 
+test('laser files keep the ink of every look, and leave out paper and tint', async () => {
+  const { fade, isInk, isWash, laserInk, STYLES } = await import(`${bundle}drawing.mjs?laser`);
+  for (const { id, ink: chosen, paper } of STYLES) {
+    const ink = laserInk({ ink: chosen, paper });
+    assert.ok(isInk(ink, { ink, paper }), id);
+    assert.ok(!isInk(paper, { ink, paper }), id);
+  }
+  assert.ok(isWash(fade('#4a90d9', 0.6), 4.9));
+  assert.ok(!isWash(fade('#4a90d9', 0.55), 0.8));
+  assert.ok(!isWash('#4a90d9', 4.9));
+});
+
+test('laser lines run right up to the thing that covers them', async () => {
+  const { svgCanvas } = await import(`${bundle}drawing.mjs?laserlines`);
+  const target = svgCanvas({ paper: '#ffffff', ink: '#000000', trim: 0 });
+  Object.assign(target.canvas, { width: 400, height: 100 });
+  const context = target.canvas.getContext('2d');
+  context.strokeStyle = '#000000';
+  context.beginPath();
+  context.moveTo(10, 50);
+  context.lineTo(390, 50);
+  context.stroke();
+  context.fillStyle = '#ffffff';
+  context.fillRect(200, 20, 60, 60);
+  const svg = await target.toSvg({ width: '400', height: '100' });
+  const lines = svg.slice(svg.indexOf('engrave-lines'), svg.indexOf('engrave-solid'));
+  const steps = lines.match(/ d="([^"]*)"/)[1].match(/-?[\d.]+/g).map(Number);
+  let pen = 0;
+  const [left, leftEnd, right, rightEnd] = steps.filter((_, index) => index % 2 === 0).map((step) => Math.round((pen += step)));
+  assert.ok(left === 10 && rightEnd === 390 && Math.abs(leftEnd - 200) < 3 && Math.abs(right - 260) < 3, `${leftEnd} ${right}`);
+});
+
 test('thin piers get a thin pen', async () => {
   const { pierPen } = await import(`${bundle}drawing.mjs?piers`);
   const pier = (wide) => [{ points: [[0, 0], [200, 0], [200, wide], [0, wide]], closed: true }];

@@ -3,7 +3,7 @@ import type { StyleSpec } from './styles';
 import { PIN_COLOR, PIN_ICONS, type Pin } from './pins';
 import { TITLE_LAYOUTS } from './poster';
 import { isFontName } from './fonts';
-import { svgCanvas } from './svg';
+import { laserInk, svgCanvas } from './svg';
 import { imagePdf } from './pdf';
 import { ROUTE_COLOR, type Route } from './routes';
 import { PATTERNS } from './patterns';
@@ -124,8 +124,9 @@ export async function renderSvg(
   compressed = false,
   laser = false,
 ): Promise<Blob> {
-  const target = svgCanvas(laser ? { paper: style.paper, trim: scene.trim ?? 0 } : null);
-  await drawSketch(target.canvas, scene, style, settings, { width: scene.width, height: scene.height });
+  const drawn = laser ? { ...style, ink: laserInk(style) } : style;
+  const target = svgCanvas(laser ? { paper: style.paper, ink: drawn.ink, trim: scene.trim ?? 0 } : null);
+  await drawSketch(target.canvas, scene, drawn, settings, { width: scene.width, height: scene.height });
   const unit = size.unit === 'px' ? '' : size.unit;
   const svg = await target.toSvg({ width: `${size.width}${unit}`, height: `${size.height}${unit}` });
   const blob = new Blob([svg], { type: 'image/svg+xml' });

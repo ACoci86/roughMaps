@@ -1,11 +1,15 @@
 import { outlines } from './terrain';
 
 type Matrix = [number, number, number, number, number, number];
-type Laser = { paper: string };
+type Laser = { paper: string; ink: string };
 
 const LASER_LINE = 0.5;
 const TEXT_SCALE = 6;
 const PAPER_GAP = 48;
+const INK_GAP = 40;
+const DARK = 0.3;
+const WASH_WIDTH = 3;
+const WASH_STRENGTH = 0.7;
 
 function rgba(colour: string): [number, number, number, number] | null {
   const hex = colour.trim().match(/^#([0-9a-f]{3,8})$/i)?.[1];
@@ -21,16 +25,33 @@ function rgba(colour: string): [number, number, number, number] | null {
 }
 
 function paperLike(colour: string, paper: string): boolean {
-  const ink = rgba(colour);
-  const sheet = rgba(paper);
-  if (!ink || !sheet) return false;
-  if (ink[3] < 0.2) return true;
-  return Math.hypot(ink[0] - sheet[0], ink[1] - sheet[1], ink[2] - sheet[2]) < PAPER_GAP;
+  const channels = rgba(colour);
+  if (!channels || !rgba(paper)) return false;
+  return channels[3] < 0.2 || gapBetween(colour, paper) < PAPER_GAP;
 }
 
-function dark(colour: string): boolean {
+export function isWash(colour: string, width: number): boolean {
+  return width > WASH_WIDTH && (rgba(colour)?.[3] ?? 1) < WASH_STRENGTH;
+}
+
+function brightness([red, green, blue]: number[]): number {
+  return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+}
+
+function gapBetween(first: string, second: string): number {
+  const [one, other] = [rgba(first), rgba(second)];
+  return one && other ? Math.hypot(one[0] - other[0], one[1] - other[1], one[2] - other[2]) : Infinity;
+}
+
+export function laserInk({ paper, ink }: Laser): string {
+  if (gapBetween(ink, paper) >= PAPER_GAP) return ink;
+  return brightness(rgba(paper) ?? [255, 255, 255]) < 0.5 ? '#ffffff' : '#000000';
+}
+
+export function isInk(colour: string, { paper, ink }: Laser): boolean {
   const channels = rgba(colour);
-  return !!channels && channels[3] >= 0.5 && (0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]) / 255 < 0.3;
+  if (!channels || channels[3] < 0.5 || paperLike(colour, paper)) return false;
+  return gapBetween(colour, ink) < INK_GAP || (brightness(channels) < DARK && brightness(rgba(paper) ?? [255, 255, 255]) >= DARK);
 }
 
 type Run = { points: number[]; attributes: string; order: number; reach: number };
@@ -338,7 +359,7 @@ class SvgContext {
   fill(rule?: CanvasFillRule): void {
     if (this.laser) {
       const colour = this.state.fillStyle;
-      if (visible(colour) && this.covers(colour)) this.addMask(this.flatRings(), rule ?? 'nonzero', dark(colour));
+      if (visible(colour) && this.covers(colour)) this.addMask(this.flatRings(), rule ?? 'nonzero', isInk(colour, this.laser));
       return;
     }
     if (!visible(this.state.fillStyle)) return;
@@ -528,7 +549,10 @@ class SvgContext {
           const now = !hidden(pointX, pointY, run.order);
           if (now !== shown) {
             if (now) visit(pointX, pointY);
-            else flush();
+            else {
+              visit(startX + ((endX - startX) * (step - 1)) / steps, startY + ((endY - startY) * (step - 1)) / steps);
+              flush();
+            }
             shown = now;
           } else if (now && step === steps) {
             visit(pointX, pointY);
@@ -587,7 +611,7 @@ class SvgContext {
   stroke(): void {
     if (this.laser) {
       if (!visible(this.state.strokeStyle)) return;
-      if (paperLike(this.state.strokeStyle, this.laser.paper)) return;
+      if (paperLike(this.state.strokeStyle, this.laser.paper) || isWash(this.state.strokeStyle, this.state.lineWidth)) return;
       const dash = this.state.lineDash.length ? ` stroke-dasharray="${this.state.lineDash.map((segment) => rounded(segment * this.zoom())).join(' ')}"` : '';
       const attributes = `fill="none" stroke="#000000" stroke-width="${LASER_LINE}" stroke-linecap="round" stroke-linejoin="round"${dash}`;
       const order = this.order++;
@@ -612,7 +636,7 @@ class SvgContext {
       this.addMask(
         [[...place(left, top), ...place(left + width, top), ...place(left + width, top + height), ...place(left, top + height)]],
         'nonzero',
-        dark(this.state.fillStyle),
+        isInk(this.state.fillStyle, this.laser),
       );
       return;
     }

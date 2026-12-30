@@ -21,3 +21,5 @@ export { isNational, isPark } from '../src/features';
 export { fieldLines } from '../src/sketch/pitches';
 export { damStrokes } from '../src/sketch/sites';
 export { pierPen } from '../src/sketch/areas';
+export { isInk, isWash, laserInk, svgCanvas } from '../src/svg';
+export { fade } from '../src/sketch/settings';
