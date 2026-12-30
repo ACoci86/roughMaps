@@ -48,7 +48,7 @@ export function drawCountry(drawing: Drawing, areas: Areas): void {
   });
   scene.towns.forEach(({ name, point: [townX, townY], capital }, index) => {
     steps.push(() => {
-      if (drawing.shownNames && !drawing.shownNames.has(bareName(name))) return;
+      if (drawing.coveredTowns.has(name) || (drawing.shownNames && !drawing.shownNames.has(bareName(name)))) return;
       const dot = { ...decor, seed: index + 41, stroke: text, strokeWidth: 1.3 };
       if (capital) {
         roughCanvas.circle(townX, townY, 13, { ...dot, fill: style.paper, fillStyle: 'solid' });

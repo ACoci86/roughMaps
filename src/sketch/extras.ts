@@ -1,6 +1,6 @@
 import { Placer, loadLabelFonts, loadMapFont } from '../labels';
 import { drawPosterTitle, drawBorder, loadTitleFont, posterLayout, type PosterLayout, type Rect } from '../poster';
-import { clearestBox, drawCompass, drawScaleBar, furnitureBoxes, type Box } from '../furniture';
+import { clearestBox, drawCompass, drawScaleBar, furnitureBoxes, townsUnder, type Box } from '../furniture';
 import { drawPin, loadPinFonts, pinBoxes } from '../pins';
 import { drawRoute } from '../routes';
 import { drawProfile, profileBox } from '../profile';
@@ -106,6 +106,7 @@ export async function drawExtras(drawing: Drawing, preview: boolean, cancelled: 
   const profileArea = profile ? clearestBox(profileBox(area, settings.compass), area, [...taken, ...(locatorArea ? [locatorArea] : [])], busy) : null;
   if (profileArea) placer.add([profileArea]);
   placer.add(pinBoxes(context, pins, scene.center, area.right, settings.labelFont, settings.pinScale));
+  drawing.coveredTowns = townsUnder(scene.towns, taken);
   placer.add(scene.towns.map(({ point: [townX, townY] }) => [townX - 7, townY - 7, townX + 7, townY + 7] as [number, number, number, number]));
 
   if (part !== 'frame') drawGridNumbers(drawing, placer, area);

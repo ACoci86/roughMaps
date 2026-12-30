@@ -14,3 +14,4 @@ export { quietness } from '../src/sketch/streets';
 export { findLocator } from '../src/locator';
 export { besideView } from '../src/dateline';
 export { prepareGrid } from '../src/kmgrid';
+export { townsUnder } from '../src/furniture';

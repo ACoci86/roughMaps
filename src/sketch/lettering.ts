@@ -127,7 +127,11 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
           .filter((contour) => contour.major)
           .map((contour): Label => ({ name: String(contour.height), kind: 'contour', points: contour.points }))
       : [];
-  const named = drawing.relief === 'ridges' ? { ...scene, peaks: scenePeaks(scene) } : scene;
+  const named = {
+    ...scene,
+    ...(drawing.relief === 'ridges' ? { peaks: scenePeaks(scene) } : {}),
+    places: scene.places.filter(({ name, kind }) => !((kind === 'city-dot' || kind === 'capital') && drawing.coveredTowns.has(name))),
+  };
   const labels = settings.labels ? layoutLabels(context, named, placer, settings.labelScale, settings.labelFont, contourLabels, settings.doodles) : [];
 
   drawing.names.push(...labels.flatMap(labelBoxes));

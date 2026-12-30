@@ -217,6 +217,7 @@ export async function drawSketch(
     text: style.text ?? style.ink,
     names: [],
     shownNames: null,
+    coveredTowns: new Set(),
     outlineWidth,
     hasOutline: outlineWidth > 0,
     inked: settings.inked,

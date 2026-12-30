@@ -25,6 +25,7 @@ export type Drawing = {
   text: string;
   names: [number, number, number, number][];
   shownNames: Set<string> | null;
+  coveredTowns: Set<string>;
   outlineWidth: number;
   hasOutline: boolean;
   inked: boolean;

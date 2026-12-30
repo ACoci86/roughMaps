@@ -2330,11 +2330,14 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   .frame-actions {
     top: calc(var(--paper-top, 52px) - var(--control) - 8px);
     right: var(--paper-right, 14px);
-    left: auto;
+    left: 14px;
     transform: none;
+    justify-content: flex-end;
+    justify-content: safe flex-end;
   }
 
   .frame-actions button {
+    flex: none;
     height: var(--control);
     padding: 0 12px;
     border-radius: var(--radius-sm);
@@ -2372,6 +2375,14 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
 }
 
 @media (max-width: 380px) {
+  .frame-actions {
+    gap: 4px;
+  }
+
+  .frame-actions button:not(.round) {
+    padding: 0 8px;
+  }
+
   .nav-link {
     padding: 0 7px;
   }

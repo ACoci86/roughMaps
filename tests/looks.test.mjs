@@ -365,6 +365,27 @@ test('land cut by the date line is one piece', async () => {
   assert.deepEqual(cut.map(([names]) => names[0]), ['Antarctica']);
 });
 
+test('towns under the compass are left out, and cities have their common names', async () => {
+  const { townsUnder } = await import(`${bundle}drawing.mjs?under`);
+  const { cityRow } = await import('../scripts/city-names.mjs');
+  const towns = [{ name: 'Duisburg', point: [880, 60] }, { name: 'Bruges', point: [240, 120] }];
+  assert.deepEqual([...townsUnder(towns, [[860, 20, 912, 90]])], ['Duisburg']);
+  assert.deepEqual(cityRow(['Antwerpen', 'Antwerpen', 'Antwerp', 'Belgium', 4.4, 51.2, 5]), ['Antwerp', 'Antwerpen', '', 'Belgium', 4.4, 51.2, 5]);
+  assert.equal(cityRow(['Vila Velha', '', 'Amapi', 'Brazil', -51.2, 3.2, 1209091])[6], 0);
+  assert.deepEqual(['Rostov', 'Rostov'].map((name, index) => cityRow([name, '', ['', "Yaroslavl'"][index], 'Russia', 0, 0, 1])[0]), ['Rostov-on-Don', 'Rostov']);
+  const cities = JSON.parse(readFileSync(`${root}public/cities.json`));
+  assert.ok(cities.length > 7000 && cities.every((city) => JSON.stringify(cityRow(city)) === JSON.stringify(city)));
+  assert.ok(cities.every((city) => !city.slice(0, 4).some((text) => /[?\u200e]/.test(text))));
+  const { lakeName, riverName } = await import('../scripts/water-names.mjs');
+  assert.deepEqual(['Donau', 'Dicle', 'Gta lv', 'Tom’', 'Amu  Darya', 'Thames'].map(riverName), ['Danube', 'Tigris', 'Göta älv', 'Tom', 'Amu Darya', 'Thames']);
+  const nature = JSON.parse(readFileSync(`${root}public/nature.json`));
+  const waters = readdirSync(`${root}public/waters`).map((name) => JSON.parse(readFileSync(`${root}public/waters/${name}`)));
+  const lakes = [...nature.lakes.map(([name]) => name), ...waters.flatMap((cell) => cell.lakes.map(([, name]) => name))];
+  const rivers = [...nature.rivers.map(([name]) => name), ...waters.flatMap((cell) => cell.rivers.map(([, name]) => name))];
+  assert.ok(lakes.every((name) => lakeName(name) === name) && rivers.every((name) => riverName(name) === name));
+  assert.ok(rivers.includes('Danube') && ![...lakes, ...rivers].some((name) => name.includes('?')));
+});
+
 test('a map on the date line has both of its sides', async () => {
   const { besideView, prepareGrid } = await import(`${bundle}drawing.mjs?beside`);
   const view = (middle) => ({

@@ -9,6 +9,7 @@ const EARTH_CIRCUMFERENCE = 40075016.686;
 const MARGIN = 22;
 const BOX_MARGIN = 14;
 const BOX_GAP = 8;
+const TOWN_REACH = 4;
 const COVER_ROOM = 8;
 
 export function groundScale(latitude: number, zoom: number): number {
@@ -46,6 +47,11 @@ export function furnitureBoxes(width: number, height: number, area: Rect, bearin
 }
 
 const overlaps = (first: Box, second: Box) => first[0] < second[2] && first[2] > second[0] && first[1] < second[3] && first[3] > second[1];
+
+export function townsUnder(towns: { name: string; point: [number, number] }[], boxes: Box[]): Set<string> {
+  const hidden = ([x, y]: [number, number]) => boxes.some(([left, top, right, bottom]) => x > left - TOWN_REACH && x < right + TOWN_REACH && y > top - TOWN_REACH && y < bottom + TOWN_REACH);
+  return new Set(towns.filter(({ point }) => hidden(point)).map(({ name }) => name));
+}
 
 export function clearestBox(usual: Box, area: Rect, taken: Box[], busy: [number, number][]): Box {
   const [wide, tall] = [usual[2] - usual[0], usual[3] - usual[1]];

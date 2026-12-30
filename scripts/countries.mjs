@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acrossDateLine } from './dateline.mjs';
+import { lakeName, riverName } from './water-names.mjs';
 
 const folder = process.argv[2];
 if (!folder) {
@@ -260,12 +261,12 @@ for (const file of readdirSync(detailFolder)) {
 }
 
 const lakes = load('ne_50m_lakes')
-  .map(({ properties: p, geometry }) => [p.name ?? '', polygons(geometry)])
+  .map(({ properties: p, geometry }) => [lakeName(p.name), polygons(geometry)])
   .filter(([, shapes]) => shapes.length);
 
 const rivers = load('ne_50m_rivers_lake_centerlines')
   .filter(({ properties: p }) => p.featurecla !== 'Lake Centerline')
-  .map(({ properties: p, geometry }) => [p.name ?? '', p.scalerank ?? 9, lines(geometry)])
+  .map(({ properties: p, geometry }) => [riverName(p.name), p.scalerank ?? 9, lines(geometry)])
   .filter(([, , parts]) => parts.length);
 
 const CELL = 15;
@@ -288,14 +289,14 @@ const WRONG_NAMES = { 'Lago di Como': 'Lago Maggiore' };
 for (const file of ['ne_10m_lakes', 'ne_10m_lakes_europe']) {
   for (const { properties: p, geometry } of load(file)) {
     const shapes = polygons(geometry, true, WATER_TOLERANCE);
-    const name = (file === 'ne_10m_lakes' && WRONG_NAMES[p.name]) || (p.name ?? '');
+    const name = (file === 'ne_10m_lakes' && WRONG_NAMES[p.name]) || lakeName(p.name);
     if (shapes.length) share('lakes', [count++, name, shapes], shapes.flatMap((rings) => rings[0]));
   }
 }
 for (const { properties: p, geometry } of [...load('ne_10m_rivers_lake_centerlines'), ...load('ne_10m_rivers_europe')]) {
   if (!geometry || /lake centerline/i.test(p.featurecla)) continue;
   const parts = lines(geometry, true, WATER_TOLERANCE);
-  if (parts.length) share('rivers', [count++, p.name ?? '', p.scalerank ?? 9, parts], parts.flat());
+  if (parts.length) share('rivers', [count++, riverName(p.name), p.scalerank ?? 9, parts], parts.flat());
 }
 for (const [key, cell] of cells) writeFileSync(new URL(`${key}.json`, waterFolder), JSON.stringify(cell));
 
