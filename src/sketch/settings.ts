@@ -154,7 +154,7 @@ export function fade(hex: string, alpha: number): string {
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
-function isDark(hex: string): boolean {
+export function isDark(hex: string): boolean {
   const [red, green, blue] = rgb(hex);
   return red * 0.3 + green * 0.59 + blue * 0.11 < 110;
 }

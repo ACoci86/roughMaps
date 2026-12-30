@@ -1,13 +1,15 @@
 import { hash } from '../ink';
 import { spaced } from '../shapes';
+import type { StyleSpec } from '../styles';
 import type { Areas } from './areas';
 import { blockLift } from './blocks';
 import { beside, drawDecks, drawRails, planBridges } from './bridges';
 import type { Drawing } from './context';
+import { sceneTrails } from './layers';
 import type { Scene, Shape } from './scene';
 import { drawHighlights } from './highlights';
 import { drawTracks } from './rails';
-import { colorGap, fade, lineInk, mix } from './settings';
+import { colorGap, fade, isDark, lineInk, mix } from './settings';
 import { drawBorders, drawCounties, drawDashes } from './wild';
 
 const UNFINISHED_GAP = 110;
@@ -28,6 +30,8 @@ const LANE_EDGE = 0.55;
 const QUIET_LENGTH = 6;
 const NEAR_ZOOM = 15;
 const WIDE_TUNNEL = 3;
+const TRAIL_GAP = 125;
+const WOOD_TRAIL = 1.1;
 
 function drawStairs(drawing: Drawing, inner: number): void {
   const { scene, style, context, roughness, steps } = drawing;
@@ -91,6 +95,36 @@ export function quietness(scene: Scene): number {
   return Math.min(1, 2 - length / most);
 }
 
+function trailSize(zoom: number): number {
+  return Math.min(1, Math.max(0.5, 1 - (15.2 - zoom) * 0.4));
+}
+
+function woodTrailInk(style: StyleSpec): string {
+  const { path } = style.road;
+  const strong = style.text ?? lineInk(style);
+  const ground = [style.wood.color, style.wood.patternColor].filter((color): color is string => !!color && color !== 'transparent');
+  const clear = (color: string) => ground.every((other) => colorGap(color, other) > TRAIL_GAP);
+  return [0, 0.25, 0.5, 0.75].map((share) => mix(path, strong, share)).find(clear) ?? mix(path, strong, 0.75);
+}
+
+function drawTrail(drawing: Drawing, wooded: Shape, width: number, dash: number[]): void {
+  const { scene, style, context, steps } = drawing;
+  const near = trailSize(scene.zoom);
+  const [strength, room] = isDark(style.paper) ? [0.95, 4.4 * near] : [0.5, 2.6 * near];
+  steps.push(() => {
+    context.save();
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.strokeStyle = fade(style.paper, strength);
+    context.lineWidth = width + room;
+    context.beginPath();
+    for (const { points } of wooded) points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+    context.stroke();
+    context.restore();
+  });
+  drawDashes(drawing, [wooded], woodTrailInk(style), width, dash);
+}
+
 function drawRoads(drawing: Drawing, inner: number): void {
   const { scene, style, sketched, paint, line } = drawing;
   const roadStyle = style.road;
@@ -105,10 +139,15 @@ function drawRoads(drawing: Drawing, inner: number): void {
     .filter((road) => road.kind !== 'stairs' && (!road.unfinished || road.kind === 'path'))
     .sort((first, second) => first.width - second.width);
 
+  const trails = sceneTrails(scene);
   for (const road of roads) {
     if (road.kind === 'path') {
+      const trail = trails.get(road.index);
+      if (trail) drawTrail(drawing, trail.wooded, Math.max(WOOD_TRAIL * inner * trailSize(scene.zoom), road.width), trailDash);
+      const shape = trail?.open ?? road.shape;
+      if (!shape.length) continue;
       sketched(() =>
-        paint(line('road', road.shape, road.index), { stroke: roadStyle.path, strokeWidth: road.width, strokeLineDash: trailDash }),
+        paint(line('road', shape, road.index), { stroke: roadStyle.path, strokeWidth: road.width, strokeLineDash: trailDash }),
       );
     } else if (roadStyle.edgeRatio > 0) {
       sketched(() =>

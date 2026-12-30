@@ -614,11 +614,15 @@ export function layoutLabels(
   }
 
   const views: Point[] = [];
+  const viewNames = new Set<string>();
   for (const { name, points: [point] } of scene.viewpoints ?? []) {
     if (views.length >= MOST_VIEWS) break;
     if (views.some((view) => Math.hypot(view[0] - point[0], view[1] - point[1]) < VIEW_GAP)) continue;
-    const bare = !name || name.length > LONGEST_LANDMARK || known.has(name) || landmarks.has(name) || shownNear(name, point);
-    if (bare ? placeMark(point, VIEW_REACH, 'view') : placeMarked({ name, kind: 'viewpoint', points: [point] }, BESIDE_SIZE, false, VIEW_REACH, 'view')) views.push(point);
+    const bare = !name || name.length > LONGEST_LANDMARK || viewNames.has(name) || known.has(name) || landmarks.has(name) || shownNear(name, point);
+    if (bare ? placeMark(point, VIEW_REACH, 'view') : placeMarked({ name, kind: 'viewpoint', points: [point] }, BESIDE_SIZE, false, VIEW_REACH, 'view')) {
+      views.push(point);
+      viewNames.add(name);
+    }
   }
 
   const nameWidth = (label: Label, base: number, bold: boolean) => {

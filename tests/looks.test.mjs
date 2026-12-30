@@ -534,6 +534,14 @@ test('a house cut by the edge of a map piece is one house', async () => {
   assert.deepEqual(join(house(-90, 900, 40, 960), house(-64, 900, 40, 960)), [130]);
   assert.deepEqual(join(house(-200, 900, 20, 1000), house(20, 900, 300, 1000), house(-200, 1000, 20, 1100)), [220, 280, 220]);
   assert.deepEqual(join(house(-200, 900, 64, 1100), house(-64, 900, 300, 1100, 30)), [264, 364]);
+  const drawn = (...points) => ({ polygon: { type: 'Polygon', coordinates: [[...points, points[0]].map(place)] }, height: 8 });
+  const [courtyard, ...more] = wholeHouses([
+    drawn([-200, 900], [64, 900], [64, 1000], [-100, 1000], [-100, 1200], [64, 1200], [64, 1300], [-200, 1300]),
+    drawn([-64, 900], [300, 900], [300, 1300], [-64, 1300], [-64, 1200], [150, 1200], [150, 1000], [-64, 1000]),
+  ], 14);
+  assert.equal(more.length, 0);
+  assert.deepEqual(courtyard.polygon.coordinates.map((ring) => ring.length), [5, 5]);
+  assert.equal(wide(courtyard), 500);
 });
 
 test('no gravestone stands on a church', async () => {
@@ -546,6 +554,26 @@ test('no gravestone stands on a church', async () => {
   assert.ok(inside(before) > 2);
   assert.equal(inside(after), 0);
   assert.ok(after.length > 5);
+});
+
+test('a trail in the woods stands out, and a viewpoint name is written once', async () => {
+  const { layoutLabels, Placer, prepareScene, sceneTrails } = await import(`${bundle}drawing.mjs?trails`);
+  const scene = prepareScene(map, features, 'Testford');
+  const wood = [{ points: [[100, 0], [200, 0], [200, 100], [100, 100]], closed: true }];
+  const walk = { kind: 'path', shape: [{ points: [[20, 50], [90, 50], [112, 50], [180, 50], [230, 50], [280, 50]], closed: false }] };
+  const street = { ...walk, kind: 'minor' };
+  const trails = sceneTrails({ ...scene, forest: [wood], roads: [street, walk] });
+  assert.deepEqual([...trails.keys()], [1]);
+  const { open, wooded } = trails.get(1);
+  assert.deepEqual(wooded.map(({ points }) => points), [[[90, 50], [112, 50], [180, 50]]]);
+  assert.deepEqual(open.map(({ points }) => points), [[[20, 50], [90, 50]], [[180, 50], [230, 50], [280, 50]]]);
+  assert.equal(sceneTrails({ ...scene, forest: [], roads: [walk] }).size, 0);
+  const lookout = (x, y) => ({ name: 'Castle View', kind: 'viewpoint', points: [[x, y]] });
+  const pen = createCanvas(10, 10).getContext('2d');
+  const empty = { ...scene, ...Object.fromEntries(Object.entries(scene).filter(([key, value]) => key !== 'center' && Array.isArray(value)).map(([key]) => [key, []])), viewpoints: [lookout(120, 260), lookout(420, 120)] };
+  const labels = layoutLabels(pen, empty, new Placer(empty.width, empty.height), 1, 'Gaegu');
+  assert.equal(labels.filter(({ mark }) => mark?.kind === 'view').length, 2);
+  assert.equal(labels.filter(({ glyphs }) => glyphs.map(({ text }) => text).join('').includes('Castle')).length, 1);
 });
 
 test('lost downloads are tried again', async (t) => {

@@ -145,6 +145,30 @@ export const sceneGraves = remembered((scene: Scene): Plant[] => {
     .filter(({ x, y, seed }) => hash(seed + 0.1) > 0.15 && !nearPath(x, y) && !nearTree(x, y) && !nearWall(x, y) && !taken([x, y]));
 });
 
+export type Trail = { open: Shape; wooded: Shape };
+
+export const sceneTrails = remembered((scene: Scene): Map<number, Trail> => {
+  const trails = new Map<number, Trail>();
+  if (!scene.forest.length) return trails;
+  const inWood = finder(scene.forest, scene.height);
+  scene.roads.forEach(({ shape, kind }, index) => {
+    if (kind !== 'path') return;
+    const trail: Trail = { open: [], wooded: [] };
+    for (const line of shape) {
+      const { points } = line;
+      const wooded = points.slice(1).map(([x, y], at) => inWood([(x + points[at][0]) / 2, (y + points[at][1]) / 2]));
+      let from = 0;
+      for (let at = 1; at <= wooded.length; at++) {
+        if (at < wooded.length && wooded[at] === wooded[from]) continue;
+        trail[wooded[from] ? 'wooded' : 'open'].push({ ...line, points: points.slice(from, at + 1) });
+        from = at;
+      }
+    }
+    if (trail.wooded.length) trails.set(index, trail);
+  });
+  return trails;
+});
+
 export const sceneReeds = remembered((scene: Scene): Plant[] => {
   const size = siteSize(scene);
   const taken = finder([...scene.water, ...(scene.dryLakes ?? []), ...scene.forest, ...scene.buildings], scene.height);
