@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
-import { POI_ICONS, type MapFeatures } from '../features';
+import { POI_ICONS, STATE_CLASSES, type MapFeatures } from '../features';
 import { labelName } from '../labels';
 import { boundsOf, cutter, innerPoints, insideShape, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
 import type { Town } from '../countries';
@@ -105,6 +105,8 @@ export type Scene = {
   dryLakes?: Shape[];
   settled?: Shape[];
   helipads?: Point[];
+  grounds?: Shape[];
+  military?: Shape[];
 };
 
 type Box = [number, number, number, number];
@@ -124,6 +126,8 @@ const EXIT_NUMBER = /^\d{1,3}[ -]?[A-Z]?$/i;
 const EXIT_ZOOM = 10.5;
 const LANDMARK_ICONS = ['star', 'museum', 'castle', 'monument', 'worship', 'school'];
 const NOT_LANDMARKS = ['artwork', 'viewpoint', 'school', 'cinema'];
+const LEAST_STATE_FAME = 20;
+const SMALLEST_BASE = 2500;
 const FOREIGN_NAME = /^name:(?!latin$|nonlatin$)/;
 const STATION_ORDER = ['station', 'halt', 'subway', 'tram_stop'];
 const PEAK_KINDS = ['peak', 'saddle', 'volcano'] as const;
@@ -413,6 +417,8 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     flowers: map.getZoom() >= FLOWER_ZOOM ? shapes(splitPolygons(merged(features.flowers).map((geometry) => ({ geometry })))) : [],
     tracks: plots(features.tracks),
     playgrounds: plots(features.playgrounds),
+    grounds: plots(features.grounds),
+    military: plots(features.military).filter((shape) => ringArea(shape[0].points) >= SMALLEST_BASE),
     reserves: map.getZoom() >= RESERVE_ZOOM ? plots(features.reserves) : [],
     railTunnels: map.getZoom() < RAIL_TUNNEL_ZOOM ? shapes(geometries(features.railTunnels)) : [],
     counties:
@@ -480,6 +486,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
       const subclass = String(feature.properties.subclass);
       const icon = (subclass === 'alpine_hut' || subclass === 'wilderness_hut' ? POI_ICONS[subclass] : POI_ICONS[String(feature.properties.class)]) ?? 'star';
       const fame = LANDMARK_ICONS.includes(icon) && !NOT_LANDMARKS.includes(subclass) ? Object.keys(feature.properties).filter((key) => FOREIGN_NAME.test(key)).length : 0;
+      if (STATE_CLASSES.includes(String(feature.properties.class)) && fame < LEAST_STATE_FAME) return [];
       return [{ name: name(feature), icon, rank: icon === 'castle' ? 0 : Number(feature.properties.rank ?? 99), point, fame }];
     })
     .sort((first, second) => first.rank - second.rank);

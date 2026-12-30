@@ -169,6 +169,26 @@ test('a fountain without its own water gets no name', async () => {
   assert.ok(!names.includes('Little Old Fountain'));
 });
 
+test('a station is named once, long names take two lines, small offices stay out', async () => {
+  const { prepareScene, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?stations`);
+  const scene = prepareScene(map, features, 'Testford');
+  const pen = createCanvas(10, 10).getContext('2d');
+  scene.airports = [{ name: 'Aeroporto Internazionale di Testford - Cristoforo Colombo', kind: 'international', points: [[240, 500]] }];
+  const labels = layoutLabels(pen, scene, new Placer(scene.width, scene.height), 1, 'Gaegu').map(({ glyphs }) => glyphs.map((glyph) => glyph.text));
+  const names = labels.map((lines) => lines.join(''));
+  assert.ok(names.includes('Test Central'));
+  assert.ok(!names.includes('Central'));
+  assert.ok(labels.some(([first, second]) => first === 'Aeroporto Internazionale di Testford' && second === 'Cristoforo Colombo'));
+  assert.ok(!scene.pois.some((poi) => poi.name === 'Small Council Office'));
+  assert.deepEqual([scene.grounds.length, scene.military.length], [1, 1]);
+});
+
+test('ferry lines side by side become one', async () => {
+  const { prepareScene, sceneFerries } = await import(`${bundle}drawing.mjs?ferries`);
+  const scene = prepareScene(map, features, 'Testford');
+  assert.deepEqual([scene.ferries.length, sceneFerries(scene).length], [2, 1]);
+});
+
 test('water stored twice in the map is drawn once', async () => {
   const { prepareScene } = await import(`${bundle}drawing.mjs?water`);
   assert.equal(prepareScene(map, features, 'Testford').waterParts.length, features.water.length - 1);

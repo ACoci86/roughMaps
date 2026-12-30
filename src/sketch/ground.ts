@@ -6,7 +6,7 @@ import type { Areas } from './areas';
 import type { Drawing } from './context';
 import type { Shape } from './scene';
 import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sceneRipples } from './layers';
-import { drawCliffs, drawDryLakes, drawFerries, drawRaces, drawReserves, drawWild } from './wild';
+import { drawCliffs, drawDryLakes, drawFerries, drawMilitary, drawRaces, drawReserves, drawWild } from './wild';
 import { drawAllotments, drawFlowers, drawPlaygrounds, drawRunningTracks, drawSpeckles } from './gardens';
 import { drawQuarries } from './quarries';
 import { drawGraves, drawMarsh, drawPitches, drawRunways } from './sites';
@@ -59,10 +59,12 @@ function drawFields(drawing: Drawing, areas: Areas): void {
   areas('fields', sceneFields(drawing.scene), (id) => fieldPaint[pick(id) % 3], { turn: (id) => ((pick(id) >>> 3) % 2) * 90 });
 }
 
+const livelyRoof = (style: StyleSpec) => style.buildings.find((color) => vividness(color) >= LIVELY_ROOF && colorGap(color, style.paper) >= CLEAR_ROOF);
+
 function drawSettled({ scene, style, context, steps }: Drawing): void {
   const settled = scene.settled ?? [];
   if (!settled.length) return;
-  const roof = style.buildings.find((color) => vividness(color) >= LIVELY_ROOF && colorGap(color, style.paper) >= CLEAR_ROOF);
+  const roof = livelyRoof(style);
   steps.push(() => {
     context.save();
     context.beginPath();
@@ -72,6 +74,29 @@ function drawSettled({ scene, style, context, steps }: Drawing): void {
     }
     context.fillStyle = roof ? fade(roof, 0.34) : fade(lineInk(style), 0.13);
     context.fill();
+    context.restore();
+  });
+}
+
+function drawGrounds({ scene, style, context, steps }: Drawing): void {
+  const grounds = scene.grounds ?? [];
+  if (!grounds.length) return;
+  const lively = livelyRoof(style);
+  steps.push(() => {
+    context.save();
+    context.lineJoin = 'round';
+    context.beginPath();
+    for (const { points } of grounds.flat()) {
+      points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+      context.closePath();
+    }
+    for (const wash of [fade(style.paper, 0.46), lively ? fade(lively, 0.17) : fade(lineInk(style), 0.08)]) {
+      context.fillStyle = wash;
+      context.fill('evenodd');
+    }
+    context.strokeStyle = fade(lineInk(style), 0.55);
+    context.lineWidth = 0.9;
+    context.stroke();
     context.restore();
   });
 }
@@ -248,6 +273,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   areas('sand', scene.sand, () => style.sand);
   drawSpeckles(drawing);
   areas('green', scene.green, () => style.park);
+  drawGrounds(drawing);
   areas('forest', scene.forest, () => style.wood);
   areas('ice', scene.ice, () => icePaint);
   drawQuarries(drawing);
@@ -266,6 +292,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   areas('water', scene.water, () => style.water, { parts: scene.waterParts });
   if (!scene.land.length) drawRipples(drawing);
   drawReserves(drawing);
+  drawMilitary(drawing);
   drawCliffs(drawing);
   drawFerries(drawing);
   drawReliefLines(drawing);

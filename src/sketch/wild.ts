@@ -3,7 +3,7 @@ import { plantRows, type Plant } from '../planting';
 import { lineLength, spaced } from '../shapes';
 import type { StyleSpec } from '../styles';
 import type { Drawing } from './context';
-import { sceneFlags, sceneWild, siteSize } from './layers';
+import { sceneFerries, sceneFlags, sceneWild, siteSize } from './layers';
 import type { Point, Shape } from './scene';
 import { colorGap, fade, focusColor, lineInk, mix, vividness } from './settings';
 
@@ -21,6 +21,8 @@ const NAME_ROW = 40;
 const NAME_GAP = 5;
 const RESERVE_WASH = [9, 5];
 const RESERVE_DASH = [7, 4];
+const MILITARY_DASH = [6, 4];
+const FENCE_GAP = 30;
 const REGION_DASH = [8, 5, 1.5, 5];
 const DRY_SLOPE = -0.06;
 const COUNTY_DASH = [1.6, 5];
@@ -276,7 +278,7 @@ export function drawRaces(drawing: Drawing): void {
 
 export function drawFerries(drawing: Drawing): void {
   const { scene, style, text } = drawing;
-  const ferries = scene.ferries ?? [];
+  const ferries = sceneFerries(scene);
   if (!ferries.length) return;
   const { color, patternColor = style.ink } = style.water;
   const stroke = [style.ink, text, style.paper].find((ink) => colorGap(ink, color) > CLEAR_GAP && colorGap(ink, patternColor) > CLEAR_GAP / 2) ?? patternColor;
@@ -310,6 +312,34 @@ export function drawReserves(drawing: Drawing): void {
     context.restore();
   });
   drawDashes(drawing, reserves, leaf, 1.3, RESERVE_DASH);
+}
+
+export function drawMilitary(drawing: Drawing): void {
+  const { scene, style, context, steps } = drawing;
+  const fences = (scene.military ?? []).map((shape) => shape.map((line) => ({ ...line, points: [...line.points, line.points[0]] })));
+  if (!fences.length) return;
+  const ink = mix(lineInk(style), style.paper, 0.2);
+  drawDashes(drawing, fences, ink, 1.1, MILITARY_DASH);
+  steps.push(() => {
+    context.save();
+    context.strokeStyle = ink;
+    context.lineWidth = 1.2;
+    context.beginPath();
+    for (const { points, key = 0 } of fences.flat()) {
+      spaced(points, FENCE_GAP).forEach(({ x, y }, index) => {
+        if (x < -9 || y < -9 || x > scene.width + 9 || y > scene.height + 9) return;
+        const seed = (key % 1000) + index * 2.3;
+        const turn = Math.PI / 4 + (hash(seed) - 0.5) * 0.5;
+        const reach = 2.7 + hash(seed + 0.4) * 0.8;
+        for (const angle of [turn, turn + Math.PI / 2 + (hash(seed + 0.7) - 0.5) * 0.3]) {
+          context.moveTo(x - Math.cos(angle) * reach, y - Math.sin(angle) * reach);
+          context.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+        }
+      });
+    }
+    context.stroke();
+    context.restore();
+  });
 }
 
 export function drawCounties(drawing: Drawing): void {

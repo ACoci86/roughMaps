@@ -55,6 +55,8 @@ export type MapFeatures = {
   dryLakes: GeoJSONFeature[];
   settled: GeoJSONFeature[];
   helipads: GeoJSONFeature[];
+  grounds: GeoJSONFeature[];
+  military: GeoJSONFeature[];
 };
 
 const SOURCE = 'openmaptiles';
@@ -84,6 +86,10 @@ export const POI_ICONS: Record<string, string> = {
   attraction: 'star',
   stadium: 'star',
   zoo: 'star',
+  theme_park: 'star',
+  water_park: 'star',
+  office: 'star',
+  town_hall: 'star',
   theatre: 'star',
   cinema: 'star',
   campsite: 'tent',
@@ -94,6 +100,9 @@ export const POI_ICONS: Record<string, string> = {
 const NUMBERED = ['motorway', 'trunk', 'primary', 'secondary'];
 const NAMED_PARKS = ['park', 'garden', 'golf_course', 'cemetery', 'nature_reserve'];
 const SETTLED = ['residential', 'commercial', 'retail', 'industrial'];
+const GROUNDS = ['stadium', 'zoo', 'theme_park', 'water_park'];
+export const STATE_CLASSES = ['office', 'town_hall'];
+const STATE_KINDS = ['government', 'townhall', 'courthouse'];
 const HUTS = ['alpine_hut', 'wilderness_hut'];
 
 const isLine: ExpressionSpecification = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false];
@@ -140,6 +149,7 @@ export function readFeatures(map: Map): MapFeatures {
     pois: read(map, 'poi', [
       'all',
       ['has', 'name'],
+      ['any', ['match', ['get', 'class'], STATE_CLASSES, false, true], planted(STATE_KINDS)],
       ['any', ['match', ['get', 'class'], Object.keys(POI_ICONS), true, false], ['match', ['get', 'subclass'], HUTS, true, false]],
     ]),
     peaks: read(map, 'mountain_peak', ['match', ['get', 'class'], ['peak', 'volcano', 'saddle'], true, false]),
@@ -177,6 +187,8 @@ export function readFeatures(map: Map): MapFeatures {
     playgrounds: read(map, 'landuse', ['==', ['get', 'class'], 'playground']),
     settled: read(map, 'landuse', ['match', ['get', 'class'], SETTLED, true, false]),
     helipads: read(map, 'aeroway', ['==', ['get', 'class'], 'helipad']),
+    grounds: read(map, 'landuse', ['match', ['get', 'class'], GROUNDS, true, false]),
+    military: read(map, 'landuse', ['==', ['get', 'class'], 'military']),
     parkNames: read(map, 'poi', ['all', ['has', 'name'], planted(NAMED_PARKS)]),
   };
 }

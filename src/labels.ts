@@ -194,7 +194,14 @@ const MAXIMUM_AIRPORTS = 6;
 const LANDMARK_ZOOM = 13;
 const LEAST_FAME = 8;
 const SIGHT_SHARE = 0.9;
-const LONGEST_LANDMARK = 30;
+const LONGEST_LANDMARK = 48;
+const LONGEST_LINE = 28;
+const LINE_HEIGHT = 1.05;
+const BREAK_BONUS = 12;
+const SAME_STATION_GAP = 110;
+const STATION_SIGHT_GAP = 36;
+const OTHER_SIDE = /\b(north|south|east|west|nord|sud|est|ovest|ouest|ost)\b/;
+const STATION_WORD = /station|terminal|terminus|\bgare\b|stazione|bahnhof|estaci|central/i;
 const MAXIMUM_LANDMARKS = 10;
 const LANDMARK_GAP = 60;
 
@@ -298,6 +305,26 @@ function straight(context: CanvasRenderingContext2D, text: string, [centerX, cen
   return [{ text, centerX, centerY, angle: 0, width: context.measureText(measured(text, family)).width }];
 }
 
+function twoLines(name: string): string[] {
+  if (name.length <= LONGEST_LINE || JOINED.test(name)) return [name];
+  const breaks = [...name.matchAll(/ [-–] | |(?<=\/)/g)].map((found) => {
+    const lines = [name.slice(0, found.index), name.slice(found.index + found[0].length)];
+    return { lines, cost: Math.max(...lines.map((line) => line.length)) - (found[0] === ' ' ? 0 : BREAK_BONUS) };
+  });
+  return breaks.sort((first, second) => first.cost - second.cost)[0]?.lines ?? [name];
+}
+
+function stacked(context: CanvasRenderingContext2D, lines: string[], [centerX, centerY]: Point, size: number, family: string): Glyph[] {
+  return lines.flatMap((line, index) => straight(context, line, [centerX, centerY + (index - (lines.length - 1) / 2) * size * LINE_HEIGHT], family));
+}
+
+const wordsOf = (name: string) => ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+
+function sameStation(first: string, second: string): boolean {
+  const [long, short] = [wordsOf(first), wordsOf(second)].sort((one, other) => other.length - one.length);
+  return long.includes(short) && !OTHER_SIDE.test(long.replace(short, ' '));
+}
+
 function along(context: CanvasRenderingContext2D, text: string, points: Point[], size: number, family: string): Glyph[] | null {
   const length = lineLength(points);
   const widths = [...text].map((character) => context.measureText(measured(character, family)).width);
@@ -362,7 +389,7 @@ export function layoutLabels(
     const family = labelFamily(label.name, scene.center, chosen);
     context.font = textFont(size, bold, family);
     for (const spot of [label.points[0], ...(label.spots ?? [])]) {
-      const glyphs = straight(context, label.name, spot, family);
+      const glyphs = stacked(context, twoLines(label.name), spot, size, family);
       if (placer.tryAdd(glyphBoxes(glyphs, size))) {
         placed.push({ glyphs, size, bold, role, family });
         return;
@@ -426,10 +453,12 @@ export function layoutLabels(
     const size = Math.round(base * scale * 10) / 10;
     const family = labelFamily(label.name, scene.center, chosen);
     context.font = textFont(size, bold, family);
-    const wide = context.measureText(measured(label.name, family)).width / 2;
-    const spots: Point[] = [[x, y + reach + size * 0.6], [x + reach + 3 + wide, y], [x - reach - 3 - wide, y], [x, y - reach - size * 0.6]];
+    const lines = twoLines(label.name);
+    const wide = Math.max(...lines.map((line) => context.measureText(measured(line, family)).width)) / 2;
+    const rise = reach + size * (0.6 + ((lines.length - 1) * LINE_HEIGHT) / 2);
+    const spots: Point[] = [[x, y + rise], [x + reach + 3 + wide, y], [x - reach - 3 - wide, y], [x, y - rise]];
     for (const spot of spots) {
-      const glyphs = straight(context, label.name, spot, family);
+      const glyphs = stacked(context, lines, spot, size, family);
       if (!placer.tryAdd([[x - reach, y - reach, x + reach, y + reach], ...glyphBoxes(glyphs, size)])) continue;
       placed.push({ glyphs, size, bold, role: 'station', family, mark: { kind, point: label.points[0] } });
       return true;
@@ -440,22 +469,26 @@ export function layoutLabels(
   (scene.airports ?? []).slice(0, MAXIMUM_AIRPORTS).forEach((airport) => placeMarked(airport, 16, true, 10, 'plane'));
 
   const stops: Point[] = [];
+  const stationsShown: { name: string; at: Point }[] = [];
   let stationCount = 0;
   for (const station of scene.stations ?? []) {
     const [x, y] = station.points[0];
     const small = station.kind === 'tram_stop';
     if (small && (scene.zoom < STOP_ZOOM || stops.length >= MAXIMUM_STOPS || stops.some((stop) => Math.hypot(stop[0] - x, stop[1] - y) < STOP_GAP))) continue;
     if (stationCount >= MAXIMUM_STATIONS) break;
+    if (stationsShown.some(({ name, at }) => Math.hypot(at[0] - x, at[1] - y) < SAME_STATION_GAP && sameStation(name, station.name))) continue;
     if (!(small ? placeMarked(station, 12, false, 4.5, 'stop') : placeMarked(station, 15, true, 8, 'station'))) continue;
     stationCount++;
+    stationsShown.push({ name: station.name, at: [x, y] });
     if (small) stops.push([x, y]);
   }
 
-  const known = new Set([...scene.places, ...(scene.airports ?? []), ...(scene.stations ?? [])].map((label) => label.name));
+  const known = new Set([...scene.places, ...(scene.airports ?? [])].map((label) => label.name));
+  const atStation = (name: string, point: Point) => stationsShown.some((station) => sameStation(station.name, name) && Math.hypot(station.at[0] - point[0], station.at[1] - point[1]) < (STATION_WORD.test(name) ? SAME_STATION_GAP : STATION_SIGHT_GAP));
   const landmarks = new Map<string, Point>();
   for (const { name, point } of landmarksOf(scene)) {
     if (landmarks.size >= MAXIMUM_LANDMARKS) break;
-    if (known.has(name) || landmarks.has(name) || [...landmarks.values()].some((other) => Math.hypot(other[0] - point[0], other[1] - point[1]) < LANDMARK_GAP)) continue;
+    if (known.has(name) || landmarks.has(name) || atStation(name, point) || [...landmarks.values()].some((other) => Math.hypot(other[0] - point[0], other[1] - point[1]) < LANDMARK_GAP)) continue;
     const before = placed.length;
     const label = { name, kind: 'landmark', points: [point] };
     if (icons) placeMarked(label, 14, true, ICON_RADIUS + 1, 'landmark');

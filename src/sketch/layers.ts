@@ -143,7 +143,7 @@ const SHORTEST_FERRY = 70;
 const FERRY_SPOTS = [0.5, 0.38, 0.62, 0.25, 0.75];
 
 export const sceneBoats = remembered((scene: Scene): { spots: Point[]; seed: number }[] => {
-  const ferries = (scene.ferries ?? []).flat().filter(({ points }) => lineLength(points) >= SHORTEST_FERRY);
+  const ferries = sceneFerries(scene).flat().filter(({ points }) => lineLength(points) >= SHORTEST_FERRY);
   if (!ferries.length) return [];
   const afloat = finder(scene.water, scene.height);
   const crossings = [...scene.roads.filter((road) => road.bridge).map((road) => road.shape), ...(scene.railBridges ?? []), ...(scene.spans ?? [])];
@@ -165,24 +165,26 @@ export const sceneBoats = remembered((scene: Scene): { spots: Point[]; seed: num
 const ALL_TRACKS_ZOOM = 13;
 const TRACK_STEP = 4;
 const TRACK_ROOM = 5.5;
+const FERRY_ROOM = 18;
 const SAME_WAY = 0.8;
 const SHARED_SPOTS = 4;
+const JOIN_SPOTS = 4;
 
 type Spots = ReturnType<typeof spaced>;
 
-function besideTrack(taken: Map<number, Spots>, { x, y, alongX, alongY }: Spots[number]): boolean {
-  const [column, row] = [Math.floor(x / TRACK_ROOM), Math.floor(y / TRACK_ROOM)];
+function twinOf(taken: Map<number, Spots>, { x, y, alongX, alongY }: Spots[number], room: number): Spots[number] | undefined {
+  const [column, row] = [Math.floor(x / room), Math.floor(y / room)];
   for (let nextColumn = column - 1; nextColumn <= column + 1; nextColumn++) {
     for (let nextRow = row - 1; nextRow <= row + 1; nextRow++) {
-      const near = taken.get(nextColumn * 100003 + nextRow)?.some((spot) => {
+      const near = taken.get(nextColumn * 100003 + nextRow)?.find((spot) => {
         const [shiftX, shiftY] = [spot.x - x, spot.y - y];
         const sameWay = Math.abs(spot.alongX * alongX + spot.alongY * alongY) > SAME_WAY;
-        return sameWay && Math.abs(shiftX * alongX + shiftY * alongY) <= TRACK_STEP / 2 && Math.abs(shiftY * alongX - shiftX * alongY) < TRACK_ROOM;
+        return sameWay && Math.abs(shiftX * alongX + shiftY * alongY) <= TRACK_STEP / 2 && Math.abs(shiftY * alongX - shiftX * alongY) < room;
       });
-      if (near) return true;
+      if (near) return near;
     }
   }
-  return false;
+  return undefined;
 }
 
 function keptRuns(shared: boolean[]): [number, number][] {
@@ -204,29 +206,44 @@ function keptRuns(shared: boolean[]): [number, number][] {
   return runs;
 }
 
+function withoutTwins(lines: Line[], room: number): Shape[] {
+  const taken = new Map<number, Spots>();
+  return lines.map((line) => {
+    const { points, key } = line;
+    const spots = spaced(points, TRACK_STEP);
+    if (!spots.length) return [line];
+    const twins = spots.map((spot) => twinOf(taken, spot, room));
+    const joint = (edge: number, way: 1 | -1): Point[] => {
+      for (let step = JOIN_SPOTS; step >= 0; step--) {
+        const twin = twins[edge + step * way];
+        if (twin) return [[twin.x, twin.y]];
+      }
+      return [];
+    };
+    return keptRuns(twins.map(Boolean)).map(([from, to]) => {
+      const kept = spots.slice(from, to);
+      for (const spot of kept) {
+        const cellKey = Math.floor(spot.x / room) * 100003 + Math.floor(spot.y / room);
+        const cell = taken.get(cellKey);
+        if (cell) cell.push(spot);
+        else taken.set(cellKey, [spot]);
+      }
+      const middle = kept.map(({ x, y }): Point => [x, y]);
+      return { points: [...(from ? joint(from, -1) : [points[0]]), ...middle, ...(to < spots.length ? joint(to - 1, 1) : [points[points.length - 1]])], closed: false, key };
+    });
+  });
+}
+
+const longestFirst = (first: Line, second: Line) => lineLength(second.points) - lineLength(first.points);
+
 export const sceneTracks = remembered((scene: Scene): Track[] => {
   if (scene.zoom >= ALL_TRACKS_ZOOM) return scene.railways;
-  const taken = new Map<number, Spots>();
   const order = ['rail', 'tram', 'yard'];
-  return scene.railways
-    .flatMap(({ shape, kind }) => shape.map((line) => ({ line, kind, long: lineLength(line.points) })))
-    .sort((first, second) => order.indexOf(first.kind) - order.indexOf(second.kind) || second.long - first.long)
-    .flatMap(({ line, kind }): Track[] => {
-      const { points } = line;
-      const spots = spaced(points, TRACK_STEP);
-      if (!spots.length) return [{ kind, shape: [line] }];
-      const runs = keptRuns(spots.map((spot) => besideTrack(taken, spot)));
-      const shape = runs.map(([from, to]) => {
-        const kept = spots.slice(from, to);
-        for (const spot of kept) {
-          const key = Math.floor(spot.x / TRACK_ROOM) * 100003 + Math.floor(spot.y / TRACK_ROOM);
-          const cell = taken.get(key);
-          if (cell) cell.push(spot);
-          else taken.set(key, [spot]);
-        }
-        const middle = kept.map(({ x, y }): Point => [x, y]);
-        return { points: [...(from ? [] : [points[0]]), ...middle, ...(to < spots.length ? [] : [points[points.length - 1]])], closed: false, key: line.key };
-      });
-      return shape.length ? [{ kind, shape }] : [];
-    });
+  const tracks = scene.railways
+    .flatMap(({ shape, kind }) => shape.map((line) => ({ line, kind })))
+    .sort((first, second) => order.indexOf(first.kind) - order.indexOf(second.kind) || longestFirst(first.line, second.line));
+  const shapes = withoutTwins(tracks.map(({ line }) => line), TRACK_ROOM);
+  return tracks.map(({ kind }, index): Track => ({ kind, shape: shapes[index] })).filter(({ shape }) => shape.length > 0);
 });
+
+export const sceneFerries = remembered((scene: Scene): Shape[] => withoutTwins((scene.ferries ?? []).flat().sort(longestFirst), FERRY_ROOM).filter((shape) => shape.length > 0));
