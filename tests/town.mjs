@@ -91,7 +91,7 @@ for (let row = 0; row < 4; row++) {
 houses.push(area([[392, 60], [450, 64], [446, 112], [388, 108]], [[408, 76], [432, 78], [430, 96], [406, 94]]));
 
 export const features = {
-  water: [area([...river, ...below]), area(blob(60, 150, 34, 24)), area(blob(400, 630, 4, 4)), area(lakeCut(0, 124)), area(lakeCut(118, 300))],
+  water: [area([...river, ...below]), area(blob(60, 150, 34, 24)), area(blob(400, 630, 4, 4)), area(lakeCut(0, 124)), area(lakeCut(118, 300)), area(blob(70, 870, 18, 10))],
   green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22)), park, meadow, moor, golf, allotment],
   forest: [area(blob(420, 24, 70, 28)), area([[300, 262], [480, 246], [500, 330], [310, 330]])],
   fields: [area([[-10, 285], [90, 272], [130, 290], [120, 345], [-10, 345]])],

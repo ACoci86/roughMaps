@@ -2,7 +2,7 @@ import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
 import { POI_ICONS, type MapFeatures } from '../features';
 import { labelName } from '../labels';
-import { boundsOf, cutter, finder, insideShape, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
+import { boundsOf, cutter, innerPoints, insideShape, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
 import type { Town } from '../countries';
 import { prepareGrid, type KmGrid } from '../kmgrid';
 import type { Locator } from '../locator';
@@ -127,6 +127,8 @@ const COUNTY_ZOOM = 12.5;
 const AIRPORT_ZOOMS: Record<string, number> = { international: 7.5, regional: 9.5, public: 10.5 };
 const SMALL_AIRPORT_ZOOM = 11.5;
 const HOUSES_ZOOM = 13;
+const NESTED_PROBES = 12;
+const NESTED_MISSES = 0.25;
 const HELIPAD_ZOOM = 14;
 const HELIPAD_GAP = 22;
 const SMALLEST_SETTLED = 24;
@@ -235,6 +237,23 @@ function centreOf(shape: Shape): Point {
   return [(left + right) / 2, (top + bottom) / 2];
 }
 
+function withoutNested(parts: Shape[]): Shape[] {
+  const known = parts.map((shape) => ({ shape, size: ringArea(shape[0].points), box: boundsOf(shape[0].points) }));
+  const nested = ({ shape, size, box }: (typeof known)[number]) => {
+    const [left, top, right, bottom] = box;
+    const around = known.filter((other) => other.size > size && other.box[0] <= right && other.box[2] >= left && other.box[1] <= bottom && other.box[3] >= top);
+    if (!around.length) return false;
+    const points = innerPoints(shape, NESTED_PROBES);
+    let missed = 0;
+    for (const point of points) {
+      if (!around.some((other) => insideShape(point, other.shape))) missed++;
+      if (missed > points.length * NESTED_MISSES) return false;
+    }
+    return points.length > 0;
+  };
+  return known.filter((part) => !nested(part)).map(({ shape }) => shape);
+}
+
 function apart(points: Point[], gap: number): Point[] {
   const kept: Point[] = [];
   for (const [x, y] of points) if (kept.every((point) => Math.hypot(point[0] - x, point[1] - y) >= gap)) kept.push([x, y]);
@@ -299,17 +318,9 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
   const plots = (list: GeoJSONFeature[]) => shapes(splitPolygons(merged(list).map((geometry) => ({ geometry }))), MINIMUM_GREEN_AREA);
 
   const water = shapes(merged(features.water, ({ properties }) => !STILL_WATER.includes(String(properties.class))));
-  const waterPieces = (list: GeoJSONFeature[]) => {
-    const pieces = splitPolygons(list)
-      .map((polygon): Polygon => ({ ...polygon, coordinates: withoutOverhang(polygon.coordinates, map.getZoom()) }))
-      .filter((polygon) => polygon.coordinates.length > 0);
-    if (!tilted) return shapes(pieces);
-    return shapes(clipPolygons(pieces, view.box)).map((shape) => clipShape(shape, width, height)).filter((shape) => shape.length > 0);
-  };
-  const isDock = ({ properties }: GeoJSONFeature) => properties.class === 'dock';
-  const openWater = waterPieces(features.water.filter((feature) => !isDock(feature)));
-  const inOpenWater = finder(openWater, height);
-  const docks = waterPieces(features.water.filter(isDock)).filter((shape) => !inOpenWater(centreOf(shape)));
+  const waterPieces = splitPolygons(features.water)
+    .map((polygon): Polygon => ({ ...polygon, coordinates: withoutOverhang(polygon.coordinates, map.getZoom()) }))
+    .filter((polygon) => polygon.coordinates.length > 0);
   const besideWater = cutter(water, STREAM_OVERLAP);
 
   const scene: Scene = {
@@ -325,7 +336,11 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     routes: [],
     highlights: [],
     water,
-    waterParts: [...openWater, ...docks],
+    waterParts: withoutNested(
+      tilted
+        ? shapes(clipPolygons(waterPieces, view.box)).map((shape) => clipShape(shape, width, height)).filter((shape) => shape.length > 0)
+        : shapes(waterPieces),
+    ),
     dryLakes: plots(features.dryLakes),
     settled:
       map.getZoom() < HOUSES_ZOOM

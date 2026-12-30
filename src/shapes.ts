@@ -153,6 +153,21 @@ function cutInside(line: Line, shape: Line[], overlap: number): Line[] {
 
 const FINDER_ROW = 8;
 
+export function innerPoints(shape: Line[], most: number): Point[] {
+  const { points } = shape[0];
+  const stride = Math.max(1, Math.floor(points.length / most));
+  const found: Point[] = [];
+  for (let index = 1; index < points.length; index += stride) {
+    const [[fromX, fromY], [toX, toY]] = [points[index - 1], points[index]];
+    const span = Math.hypot(toX - fromX, toY - fromY);
+    if (!span) continue;
+    const [middleX, middleY] = [(fromX + toX) / 2, (fromY + toY) / 2];
+    const inside = [1, -1].map((side): Point => [middleX - ((toY - fromY) / span) * side, middleY + ((toX - fromX) / span) * side]).find((point) => insideShape(point, shape));
+    if (inside) found.push(inside);
+  }
+  return found;
+}
+
 export function finder(shapes: Line[][], height: number): (point: Point) => boolean {
   const rows = Math.ceil(height / FINDER_ROW);
   const strips: [Point, Point, number][][] = Array.from({ length: rows }, () => []);

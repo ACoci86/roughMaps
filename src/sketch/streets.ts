@@ -22,6 +22,10 @@ const ROAD_WIDTHS: Record<string, number> = {
   path: 1.2,
 };
 
+const FAR_WIDTHS: Record<string, number> = { motorway: 2.6, trunk: 2.2, primary: 1.7, secondary: 1.2, tertiary: 0.8 };
+const FAR_EDGE = 0.75;
+const NEAR_ZOOM = 15;
+
 function drawStairs(drawing: Drawing, inner: number): void {
   const { scene, style, context, roughness, steps } = drawing;
   const scale = 2 ** (scene.zoom - 16) * inner;
@@ -64,7 +68,7 @@ function drawStairs(drawing: Drawing, inner: number): void {
 function roadWidths({ scene, style }: Drawing, inner: number): (kind: string) => number {
   const scale = 2 ** (scene.zoom - 16);
   const { trail, scale: share = 1 } = style.road;
-  return (kind) => (kind === 'path' && trail ? Math.max(trail, ROAD_WIDTHS.path * scale) * inner : Math.max(0.6, (ROAD_WIDTHS[kind] ?? 1) * scale) * inner * share);
+  return (kind) => (kind === 'path' && trail ? Math.max(trail, ROAD_WIDTHS.path * scale) * inner : Math.max(FAR_WIDTHS[kind] ?? 0.6, (ROAD_WIDTHS[kind] ?? 1) * scale) * inner * share);
 }
 
 function drawRoads(drawing: Drawing, inner: number): void {
@@ -73,6 +77,7 @@ function drawRoads(drawing: Drawing, inner: number): void {
   const blank = !scene.buildings.length && roadStyle.edgeRatio <= 0 && !roadStyle.colors && roadStyle.fill.toLowerCase() === style.paper.toLowerCase();
   const roadFill = blank ? mix(style.ink, style.paper, 0.3) : null;
   const roadWidth = roadWidths(drawing, inner);
+  const farEdge = FAR_EDGE * inner * Math.min(1, Math.max(0, (NEAR_ZOOM - scene.zoom) / 2));
   const trailDash = roadStyle.trail ? [roadStyle.trail * 3.5, roadStyle.trail * 2.2] : [4, 3];
   const roads = scene.roads
     .map((road, index) => ({ ...road, index, width: roadWidth(road.kind) }))
@@ -86,7 +91,7 @@ function drawRoads(drawing: Drawing, inner: number): void {
       );
     } else if (roadStyle.edgeRatio > 0) {
       sketched(() =>
-        paint(line('road', road.shape, road.index), { stroke: roadStyle.edge, strokeWidth: road.width * (1 + 2 * roadStyle.edgeRatio) }),
+        paint(line('road', road.shape, road.index), { stroke: roadStyle.edge, strokeWidth: road.width + 2 * Math.max(road.width * roadStyle.edgeRatio, FAR_WIDTHS[road.kind] ? farEdge : 0) }),
       );
     }
   }

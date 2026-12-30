@@ -5,7 +5,7 @@ import { hash } from '../ink';
 import { plantRows, rowAngle, type Plant } from '../planting';
 import { boundsOf, finder, lineLength, spaced } from '../shapes';
 import { spotsFor } from './doodling';
-import type { Line, Point, Scene, Shape } from './scene';
+import type { Line, Point, Scene, Shape, Track } from './scene';
 
 function remembered<Key extends object, Value>(make: (key: Key) => Value): (key: Key) => Value {
   const cache = new WeakMap<Key, Value>();
@@ -160,4 +160,73 @@ export const sceneBoats = remembered((scene: Scene): { spots: Point[]; seed: num
     })
     .filter(({ spots }) => spots.length > 0)
     .sort((first, second) => second.long - first.long);
+});
+
+const ALL_TRACKS_ZOOM = 13;
+const TRACK_STEP = 4;
+const TRACK_ROOM = 5.5;
+const SAME_WAY = 0.8;
+const SHARED_SPOTS = 4;
+
+type Spots = ReturnType<typeof spaced>;
+
+function besideTrack(taken: Map<number, Spots>, { x, y, alongX, alongY }: Spots[number]): boolean {
+  const [column, row] = [Math.floor(x / TRACK_ROOM), Math.floor(y / TRACK_ROOM)];
+  for (let nextColumn = column - 1; nextColumn <= column + 1; nextColumn++) {
+    for (let nextRow = row - 1; nextRow <= row + 1; nextRow++) {
+      const near = taken.get(nextColumn * 100003 + nextRow)?.some((spot) => {
+        const [shiftX, shiftY] = [spot.x - x, spot.y - y];
+        const sameWay = Math.abs(spot.alongX * alongX + spot.alongY * alongY) > SAME_WAY;
+        return sameWay && Math.abs(shiftX * alongX + shiftY * alongY) <= TRACK_STEP / 2 && Math.abs(shiftY * alongX - shiftX * alongY) < TRACK_ROOM;
+      });
+      if (near) return true;
+    }
+  }
+  return false;
+}
+
+function keptRuns(shared: boolean[]): [number, number][] {
+  const runs: [number, number][] = [];
+  let from = 0;
+  for (let index = 0; index <= shared.length; index++) {
+    if (index < shared.length && !shared[index]) continue;
+    let to = index;
+    while (to < shared.length && shared[to]) to++;
+    const ends = to >= shared.length;
+    if (!ends && to - index < SHARED_SPOTS) {
+      index = to;
+      continue;
+    }
+    if (index > from) runs.push([from && from - 1, Math.min(index + 1, shared.length)]);
+    from = to;
+    index = to;
+  }
+  return runs;
+}
+
+export const sceneTracks = remembered((scene: Scene): Track[] => {
+  if (scene.zoom >= ALL_TRACKS_ZOOM) return scene.railways;
+  const taken = new Map<number, Spots>();
+  const order = ['rail', 'tram', 'yard'];
+  return scene.railways
+    .flatMap(({ shape, kind }) => shape.map((line) => ({ line, kind, long: lineLength(line.points) })))
+    .sort((first, second) => order.indexOf(first.kind) - order.indexOf(second.kind) || second.long - first.long)
+    .flatMap(({ line, kind }): Track[] => {
+      const { points } = line;
+      const spots = spaced(points, TRACK_STEP);
+      if (!spots.length) return [{ kind, shape: [line] }];
+      const runs = keptRuns(spots.map((spot) => besideTrack(taken, spot)));
+      const shape = runs.map(([from, to]) => {
+        const kept = spots.slice(from, to);
+        for (const spot of kept) {
+          const key = Math.floor(spot.x / TRACK_ROOM) * 100003 + Math.floor(spot.y / TRACK_ROOM);
+          const cell = taken.get(key);
+          if (cell) cell.push(spot);
+          else taken.set(key, [spot]);
+        }
+        const middle = kept.map(({ x, y }): Point => [x, y]);
+        return { points: [...(from ? [] : [points[0]]), ...middle, ...(to < spots.length ? [] : [points[points.length - 1]])], closed: false, key: line.key };
+      });
+      return shape.length ? [{ kind, shape }] : [];
+    });
 });

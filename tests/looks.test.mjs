@@ -147,6 +147,22 @@ test('towns are shaded only from far, and helicopter pads show only near', async
   assert.equal(near.roads.filter((road) => road.unfinished).length, 1);
 });
 
+test('water stored twice in the map is drawn once', async () => {
+  const { prepareScene } = await import(`${bundle}drawing.mjs?water`);
+  assert.equal(prepareScene(map, features, 'Testford').waterParts.length, features.water.length - 1);
+});
+
+test('tracks side by side become one from far, and tracks end to end stay whole', async () => {
+  const { sceneTracks } = await import(`${bundle}drawing.mjs?tracks`);
+  const track = (...points) => ({ kind: 'rail', shape: [{ points, closed: false }] });
+  const long = (list) => list.flatMap((entry) => entry.shape).reduce((sum, { points }) => sum + Math.abs(points.at(-1)[0] - points[0][0]), 0);
+  const beside = [track([0, 50], [200, 50]), track([0, 53], [199, 53])];
+  const joined = [track([0, 50], [100, 50]), track([100, 50], [109, 50]), track([109, 50], [112, 50]), track([112, 50], [200, 50])];
+  assert.equal(long(sceneTracks({ zoom: 11, railways: beside })), 200);
+  assert.equal(long(sceneTracks({ zoom: 11, railways: joined })), 200);
+  assert.equal(long(sceneTracks({ zoom: 15, railways: beside })), 399);
+});
+
 test('letters with accents keep the map font', async () => {
   const { canDrawAccents, withoutAccents } = await import(`${bundle}drawing.mjs?accents`);
   assert.ok(canDrawAccents('Bóthar na Trá, Vík, Zürich, Straße'));

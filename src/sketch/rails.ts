@@ -1,6 +1,7 @@
 import { hash } from '../ink';
 import { spaced } from '../shapes';
 import type { Drawing } from './context';
+import { sceneTracks } from './layers';
 import type { Point, Track } from './scene';
 import { colorGap, lineInk, mix } from './settings';
 import { drawDashes } from './wild';
@@ -42,8 +43,9 @@ export function drawTracks(drawing: Drawing, inner: number): void {
   const loose = Math.min(1.3, 0.4 + roughness * 0.6);
 
   if (scene.railTunnels?.length) drawDashes(drawing, scene.railTunnels, mix(ink, style.paper, 0.35), 1.4 * size, [3, 5]);
-  if (!scene.railways.length) return;
-  scene.railways.forEach(({ shape, kind }, index) => {
+  const tracks = sceneTracks(scene);
+  if (!tracks.length) return;
+  tracks.forEach(({ shape, kind }, index) => {
     sketched(() => paint(line('rail', shape, index), { stroke: ink, strokeWidth: RAIL_PENS[kind] * size }));
   });
 
@@ -57,7 +59,7 @@ export function drawTracks(drawing: Drawing, inner: number): void {
       if (!ties) continue;
       context.lineWidth = ties.pen * size;
       context.beginPath();
-      scene.railways.forEach(({ shape, kind }, track) => {
+      tracks.forEach(({ shape, kind }, track) => {
         if (kind !== wanted) return;
         for (const { points, key = 0 } of shape) {
           spaced(points, ties.gap * size).forEach(({ x, y, alongX, alongY }, index) => {
