@@ -2,7 +2,7 @@ import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
 import { POI_ICONS, type MapFeatures } from '../features';
 import { labelName } from '../labels';
-import { cutter, insideShape, lineLength, ringArea } from '../shapes';
+import { cutter, insideShape, lineLength, outerHull, ringArea } from '../shapes';
 import type { Town } from '../countries';
 import { prepareGrid, type KmGrid } from '../kmgrid';
 import type { Locator } from '../locator';
@@ -17,7 +17,8 @@ import { DEVELOPMENT, milliseconds } from './timing';
 export type Point = [number, number];
 export type Line = { points: Point[]; closed: boolean; key?: number };
 export type Shape = Line[];
-type Road = { shape: Shape; kind: string };
+type Road = { shape: Shape; kind: string; bridge?: boolean };
+type Pitch = { shape: Shape; sport: string };
 type Stream = { shape: Shape; kind: string; dry: boolean };
 export type Label = { name: string; kind: string; points: Point[]; spots?: Point[] };
 export type Poi = { name: string; icon: string; rank: number; point: Point };
@@ -69,12 +70,20 @@ export type Scene = {
   streams?: Stream[];
   vines?: Shape[];
   orchards?: Shape[];
+  pitches?: Pitch[];
+  graves?: Shape[];
+  marsh?: Shape[];
+  aprons?: Shape[];
+  runways?: { shape: Shape; kind: string }[];
+  railBridges?: Shape[];
+  spans?: Shape[];
 };
 
 type Box = [number, number, number, number];
 
 const MINIMUM_GREEN_AREA = 60;
 const ROAD_KINDS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'path'];
+const MINIMUM_PITCH_AREA = 25;
 const STREAM_OVERLAP = 3;
 const STAIRS_ZOOM = 15;
 const SHORTEST_STAIRS = 9;
@@ -137,6 +146,30 @@ function clipShape(shape: Shape, width: number, height: number): Shape {
   const [outer, ...holes] = shape.map((line) => ({ ...line, points: clipRing(line.points, box) as Point[] }));
   if (!outer || outer.points.length < 4) return [];
   return [outer, ...holes.filter((line) => line.points.length >= 4)];
+}
+
+function isBridge(properties: GeoJSONFeature['properties']): boolean {
+  return properties.brunnel === 'bridge';
+}
+
+function withoutSeams(pieces: Shape[]): Shape[] {
+  if (!pieces.length) return [];
+  const outers = pieces.map((shape) => shape[0]);
+  const points = outerHull(outers.flatMap((line) => line.points));
+  const size = outers.reduce((sum, line) => sum + ringArea(line.points), 0);
+  return ringArea(points) < size * 1.15 ? [[{ ...outers[0], points }]] : pieces;
+}
+
+function pitchPieces(pitches: GeoJSONFeature[], sports: GeoJSONFeature[]): { pieces: GeoJSONFeature[]; sport: string }[] {
+  const sportOf = new Map(sports.map(({ id, properties }) => [id, String(properties.subclass ?? '')]));
+  const byId = new Map<string | number, GeoJSONFeature[]>();
+  pitches.forEach((pitch, index) => {
+    const id = pitch.id ?? `piece ${index}`;
+    const known = byId.get(id);
+    if (known) known.push(pitch);
+    else byId.set(id, [pitch]);
+  });
+  return [...byId.values()].map((pieces) => ({ pieces, sport: sportOf.get(pieces[0].id) ?? '' }));
 }
 
 function roadKind(roadClass: string, subclass: string, shape: Shape, zoom: number): string {
@@ -235,7 +268,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     roads: features.roads
       .map(({ geometry, properties }) => {
         const shape = toShape(map, geometry);
-        return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()) };
+        return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()), bridge: isBridge(properties) };
       })
       .filter((road) => onScreen(road.shape)),
     railways: shapes(geometries(features.railways)),
@@ -246,6 +279,17 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
       .filter((stream) => stream.shape.length > 0),
     vines: plots(features.vines),
     orchards: plots(features.orchards),
+    pitches: pitchPieces(features.pitches, features.sports).flatMap(({ pieces, sport }) => {
+      if (pieces.length === 1) return shapes(splitPolygons(pieces), MINIMUM_PITCH_AREA).map((shape) => ({ shape, sport }));
+      const joined = shapes(splitPolygons(merged(pieces).map((geometry) => ({ geometry }))));
+      return withoutSeams(joined).filter((shape) => ringArea(shape[0].points) >= MINIMUM_PITCH_AREA).map((shape) => ({ shape, sport }));
+    }),
+    graves: plots(features.graves),
+    marsh: plots(features.marsh),
+    aprons: plots(features.aprons),
+    runways: features.runways.map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: String(properties.class) })).filter((way) => onScreen(way.shape)),
+    railBridges: shapes(geometries(features.railways.filter(({ properties }) => isBridge(properties)))),
+    spans: shapes(splitPolygons(merged(features.bridges.filter(({ properties }) => properties.class === 'bridge')).map((geometry) => ({ geometry })))),
     ...prepareNames(map, features, width, height, language),
     language,
     kmGrid: prepareGrid(map, width, height),

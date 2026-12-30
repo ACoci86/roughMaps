@@ -25,7 +25,7 @@ export function doodleDrawer(drawing: Drawing): DrawDoodle {
   };
 }
 
-function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
+export function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
   let spots = treeCache.get(scene);
   if (!spots) {
     const rings = (list: Shape[]) => list.map((shape) => shape.map((line) => line.points));
@@ -35,7 +35,7 @@ function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
         { areas: rings(scene.forest), spacing: 16, seed: 11 },
       ],
       [scene.width, scene.height],
-      rings(scene.water),
+      rings([...scene.water, ...(scene.pitches ?? []).map((pitch) => pitch.shape)]),
     );
     treeCache.set(scene, (spots = { green, forest }));
   }

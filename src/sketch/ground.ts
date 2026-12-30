@@ -6,6 +6,7 @@ import type { Areas } from './areas';
 import type { Drawing } from './context';
 import type { Shape } from './scene';
 import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sceneRipples } from './layers';
+import { drawGraves, drawMarsh, drawPitches, drawRunways } from './sites';
 import { colorGap, fade, mix } from './settings';
 
 const VINE_PENS = [0.8, 1.15, 1.5];
@@ -225,7 +226,11 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   areas('green', scene.green, () => style.park);
   areas('forest', scene.forest, () => style.wood);
   areas('ice', scene.ice, () => icePaint);
+  drawGraves(drawing, areas);
+  drawPitches(drawing);
+  drawMarsh(drawing);
   drawStreams(drawing);
+  drawRunways(drawing, areas);
   areas('water', scene.water, () => style.water, { parts: scene.waterParts });
   if (!scene.land.length) drawRipples(drawing);
   drawReliefLines(drawing);

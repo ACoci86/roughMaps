@@ -11,6 +11,23 @@ export function ringArea(points: Point[]): number {
   return Math.abs(sum) / 2;
 }
 
+export function outerHull(points: Point[]): Point[] {
+  const sorted = [...points].sort((first, second) => first[0] - second[0] || first[1] - second[1]);
+  const half = (list: Point[]): Point[] => {
+    const kept: Point[] = [];
+    for (const point of list) {
+      while (kept.length > 1) {
+        const [[fromX, fromY], [toX, toY]] = [kept[kept.length - 2], kept[kept.length - 1]];
+        if ((toX - fromX) * (point[1] - fromY) - (toY - fromY) * (point[0] - fromX) > 0) break;
+        kept.pop();
+      }
+      kept.push(point);
+    }
+    return kept.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
 export function lineLength(points: Point[]): number {
   let total = 0;
   for (let index = 1; index < points.length; index++) total += Math.hypot(points[index][0] - points[index - 1][0], points[index][1] - points[index - 1][1]);
@@ -35,7 +52,7 @@ export function insideShape(point: Point, shape: Line[]): boolean {
 
 type Bounds = [left: number, top: number, right: number, bottom: number];
 
-function boundsOf(points: Point[]): Bounds {
+export function boundsOf(points: Point[]): Bounds {
   const bounds: Bounds = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of points) {
     bounds[0] = Math.min(bounds[0], x);
@@ -100,6 +117,31 @@ function cutInside(line: Line, shape: Line[], overlap: number): Line[] {
   }
   if (piece.length > 1) pieces.push(piece);
   return pieces.filter((kept) => lineLength(kept) > overlap * 3).map((kept) => ({ ...line, points: kept }));
+}
+
+const FINDER_ROW = 8;
+
+export function finder(shapes: Line[][], height: number): (point: Point) => boolean {
+  const rows = Math.ceil(height / FINDER_ROW);
+  const strips: [Point, Point, number][][] = Array.from({ length: rows }, () => []);
+  shapes.forEach((shape, shapeIndex) => {
+    for (const { points } of shape) {
+      for (let current = 0, previous = points.length - 1; current < points.length; previous = current++) {
+        const [start, end] = [points[previous], points[current]];
+        const first = Math.max(0, Math.floor(Math.min(start[1], end[1]) / FINDER_ROW));
+        const last = Math.min(rows - 1, Math.floor(Math.max(start[1], end[1]) / FINDER_ROW));
+        for (let row = first; row <= last; row++) strips[row].push([start, end, shapeIndex]);
+      }
+    }
+  });
+  return ([x, y]) => {
+    const inside = new Set<number>();
+    for (const [start, end, shapeIndex] of strips[Math.floor(y / FINDER_ROW)] ?? []) {
+      if (end[1] > y === start[1] > y || x >= ((start[0] - end[0]) * (y - end[1])) / (start[1] - end[1]) + end[0]) continue;
+      if (!inside.delete(shapeIndex)) inside.add(shapeIndex);
+    }
+    return inside.size > 0;
+  };
 }
 
 export function cutter(shapes: Line[][], overlap: number): (line: Line) => Line[] {

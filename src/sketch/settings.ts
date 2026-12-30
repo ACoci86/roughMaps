@@ -133,6 +133,10 @@ export function colorGap(first: string, second: string): number {
   return Math.hypot(...rgb(first).map((value, channel) => value - other[channel]));
 }
 
+export function lineInk(style: StyleSpec): string {
+  return colorGap(style.ink, style.paper) > 100 ? style.ink : mix(style.road.path, style.text ?? style.road.path, 0.5);
+}
+
 export function focusColor(style: StyleSpec): string {
   const avoid = [style.ink, style.text ?? style.ink, style.paper, style.water.color, style.water.patternColor ?? style.water.color].map(rgb);
   const score = (hex: string) => Math.min(...avoid.map((color) => Math.hypot(...rgb(hex).map((value, channel) => value - color[channel]))));

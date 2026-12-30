@@ -22,6 +22,12 @@ export type MapFeatures = {
   streams: GeoJSONFeature[];
   vines: GeoJSONFeature[];
   orchards: GeoJSONFeature[];
+  pitches: GeoJSONFeature[];
+  sports: GeoJSONFeature[];
+  graves: GeoJSONFeature[];
+  marsh: GeoJSONFeature[];
+  runways: GeoJSONFeature[];
+  aprons: GeoJSONFeature[];
 };
 
 const SOURCE = 'openmaptiles';
@@ -103,5 +109,11 @@ export function readFeatures(map: Map): MapFeatures {
     streams,
     vines: read(map, 'landcover', planted(['vineyard'])),
     orchards: read(map, 'landcover', planted(['orchard'])),
+    pitches: read(map, 'landuse', ['==', ['get', 'class'], 'pitch']),
+    sports: read(map, 'poi', ['==', ['get', 'class'], 'pitch']),
+    graves: read(map, 'landuse', ['==', ['get', 'class'], 'cemetery']),
+    marsh: read(map, 'landcover', ['all', ['==', ['get', 'class'], 'wetland'], ['!', planted(['tidalflat', 'saltern', 'mud'])]]),
+    runways: read(map, 'aeroway', ['all', isLine, ['match', ['get', 'class'], ['runway', 'taxiway'], true, false]]),
+    aprons: read(map, 'aeroway', ['all', isArea, ['==', ['get', 'class'], 'apron']]),
   };
 }

@@ -1,5 +1,5 @@
 export const WIDTH = 480;
-export const HEIGHT = 430;
+export const HEIGHT = 540;
 
 const ZOOM = 15.2;
 const CENTER = [10, 45];
@@ -44,6 +44,10 @@ const area = (points, ...holes) => feature('Polygon', [points, ...holes].map((ri
 const line = (cls, points, name) => feature('LineString', points.map(at), { class: cls, ...(name ? { name } : {}) });
 const point = (cls, p, name, more = {}) => feature('Point', at(p), { class: cls, name, ...more });
 
+const pitch = (id, points) => ({ ...area(points), id });
+const sport = (id, p, subclass) => ({ ...point('pitch', p, '', { subclass }), id });
+const bridge = (cls, points) => feature('LineString', points.map(at), { class: cls, brunnel: 'bridge' });
+
 const blob = (x, y, rx, ry) =>
   Array.from({ length: 16 }, (_, i) => {
     const a = (i / 16) * Math.PI * 2;
@@ -73,15 +77,30 @@ export const features = {
   fields: [area([[-10, 285], [90, 272], [130, 290], [120, 345], [-10, 345]])],
   vines: [area([[165, 300], [248, 296], [250, 340], [172, 342]])],
   orchards: [area([[102, 108], [137, 106], [141, 186], [114, 184]])],
+  pitches: [
+    pitch(1, [[178, 352], [240, 348], [243, 388], [181, 392]]),
+    pitch(2, [[262, 366], [292, 364], [294, 382], [264, 384]]),
+    pitch(3, [[262, 392], [290, 390], [292, 408], [264, 410]]),
+    pitch(4, [[200, 402], [240, 400], [242, 424], [202, 426]]),
+  ],
+  sports: [sport(1, [210, 370], 'soccer'), sport(2, [278, 374], 'tennis'), sport(3, [277, 400], 'basketball')],
+  graves: [area([[306, 344], [372, 340], [378, 400], [312, 404]])],
+  marsh: [area([[398, 352], [500, 338], [500, 450], [408, 450]])],
+  runways: [line('runway', [[-20, 398], [160, 384]]), line('taxiway', [[20, 395], [40, 362], [120, 356], [140, 386]])],
+  aprons: [area([[50, 352], [100, 348], [102, 364], [52, 368]])],
   sand: [area([[150, 276], [225, 258], [285, 266], [280, 282], [160, 292]])],
   ice: [area(blob(20, 200, 24, 16))],
   rock: [area(blob(110, 205, 22, 14))],
   lifts: [line('aerialway', [[10, 110], [130, 10]])],
   buildings: houses,
-  bridges: [area([[250, 222], [262, 221], [266, 258], [254, 260]])],
+  bridges: [{ ...area([[247, 222], [266, 221], [270, 258], [251, 260]]), properties: { class: 'bridge' } }],
   roads: [
     line('motorway', [[-20, 225], [120, 226], [250, 206], [500, 190]], 'North Road'),
-    line('primary', [[256, -20], [258, 120], [256, 220], [262, 360]], 'Mill Street'),
+    line('primary', [[256, -20], [258, 120], [256, 220]], 'Mill Street'),
+    bridge('primary', [[256, 220], [260, 260]]),
+    line('primary', [[260, 260], [256, 440]], 'Mill Street'),
+    bridge('path', [[186, 230], [188, 274]]),
+    bridge('minor', [[348, 226], [352, 268]]),
     line('secondary', [[140, -10], [142, 100], [150, 220]], 'Castle Lane'),
     line('tertiary', [[140, 70], [380, 72], [500, 120]], 'Baker Street'),
     line('minor', [[142, 104], [384, 106]], 'Orchard Way'),
