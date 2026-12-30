@@ -151,6 +151,7 @@ const SMALLEST_SETTLED = 24;
 const SETTLED_DETAIL = 1.3;
 const LOWEST_NAMELESS_HILL = 100;
 const STILL_WATER = ['pond', 'swimming_pool'];
+const FAR_LAND_ZOOM = 12.5;
 const OPEN_LAND = ['heath', 'fell', 'tundra', 'scrub', 'grassland'];
 const HELIPORT = /heli(port|pad|copter)|h[ée]li(station|port|surface)|eli(porto|superficie)|hubschrauber|seaplane/i;
 const PARK_ORDER = ['national_park', 'park', 'nature_reserve', 'golf_course', 'cemetery', 'garden'];
@@ -336,9 +337,13 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
   const plots = (list: GeoJSONFeature[]) => shapes(splitPolygons(merged(list).map((geometry) => ({ geometry }))), MINIMUM_GREEN_AREA);
 
   const water = shapes(merged(features.water, ({ properties }) => !STILL_WATER.includes(String(properties.class))));
-  const waterPieces = splitPolygons(features.water)
-    .map((polygon): Polygon => ({ ...polygon, coordinates: withoutOverhang(polygon.coordinates, map.getZoom()) }))
-    .filter((polygon) => polygon.coordinates.length > 0);
+  const flowing = (feature: GeoJSONFeature) => feature.properties.class === 'river';
+  const waterPieces = [
+    ...splitPolygons(features.water.filter(flowing))
+      .map((polygon): Polygon => ({ ...polygon, coordinates: withoutOverhang(polygon.coordinates, map.getZoom()) }))
+      .filter((polygon) => polygon.coordinates.length > 0),
+    ...splitPolygons(merged(features.water.filter((feature) => !flowing(feature)), ({ properties }) => !STILL_WATER.includes(String(properties.class))).map((geometry) => ({ geometry }))),
+  ];
   const besideWater = cutter(water, STREAM_OVERLAP);
 
   const [roadTunnels, roads] = [true, false].map((tunnel) =>
@@ -375,7 +380,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
         ? shapes(geometries(features.settled)).map((shape) => simplifyShape(shape.filter((line) => ringArea(line.points) >= SMALLEST_SETTLED), SETTLED_DETAIL)).filter((shape) => shape.length > 0)
         : [],
     helipads: map.getZoom() >= HELIPAD_ZOOM ? apart(shapes(geometries(features.helipads)).map(centreOf), HELIPAD_GAP) : [],
-    green: shapes(merged(features.green, undefined, ({ properties }) => OPEN_LAND.includes(String(properties.subclass))), MINIMUM_GREEN_AREA),
+    green: shapes(merged(features.green, undefined, ({ properties }) => map.getZoom() < FAR_LAND_ZOOM || OPEN_LAND.includes(String(properties.subclass))), MINIMUM_GREEN_AREA),
     forest: shapes(merged(features.forest, undefined, () => true), MINIMUM_GREEN_AREA),
     fields: plots(features.fields),
     sand: shapes(merged(features.sand)),

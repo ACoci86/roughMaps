@@ -872,6 +872,17 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   pointer-events: none;
 }
 
+.gaps {
+  padding-right: 6px;
+  padding-left: 14px;
+  pointer-events: auto;
+}
+
+.gaps button {
+  padding: 3px 10px;
+  font-size: 13px;
+}
+
 .sketching-art {
   position: relative;
   width: 46px;

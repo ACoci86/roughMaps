@@ -12,6 +12,7 @@ export const pickerBox = find<HTMLDivElement>('#picker');
 export const paper = find<HTMLDivElement>('#paper');
 export const frame = find<HTMLDivElement>('#frame');
 export const loading = find<HTMLDivElement>('#loading');
+export const gaps = find<HTMLDivElement>('#gaps');
 export const titleInput = find<HTMLInputElement>('#title');
 export const exportStatus = find<HTMLParagraphElement>('#export-status');
 export const zoomLevel = find<HTMLSpanElement>('#zoom-level');

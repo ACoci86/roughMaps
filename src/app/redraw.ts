@@ -6,11 +6,13 @@ import { prepareScene, drawSketch, cancelSketch, type Scene } from '../sketch';
 import { loadDetails, prepareCountryScene } from '../countries';
 import { findLocator } from '../locator';
 import { loadTerrain, type Terrain } from '../terrain';
-import { find, frame, loading, map, paper, pickerBox, settings, state, titleInput } from './state';
+import { find, frame, gaps, loading, map, paper, pickerBox, settings, state, titleInput } from './state';
 import { currentStyle, showSummaries } from './look';
 import { placeExtras, stopTools } from './extras';
 import { bleedPart } from './paper';
 import { remember } from './history';
+import { mendMap } from './mending';
+import { STYLE_URL } from '../picker';
 
 const sheets = [...document.querySelectorAll<HTMLCanvasElement>('#paper .sheet')];
 const frameCanvas = find<HTMLCanvasElement>('#map-frame');
@@ -29,6 +31,26 @@ let sketchRun = 0;
 let movedAt = 0;
 let settleTimer = 0;
 let mapLoaded = false;
+
+const mender = mendMap(map, STYLE_URL, (found) => {
+  if (found && !state.normalMap && !state.countryMode) {
+    loading.hidden = false;
+    resketch();
+  } else if (!mapLoaded && mender.missing()) loading.hidden = true;
+  showGaps();
+});
+
+function showGaps(): void {
+  gaps.hidden = !loading.hidden || state.countryMode || !mender.missing();
+  gaps.querySelector('span')!.textContent = mapLoaded ? 'Part of the map did not load.' : 'The map did not load.';
+}
+
+function fillGaps(): void {
+  if (!mender.tryAgain()) return;
+  loading.hidden = state.normalMap;
+  showGaps();
+  if (!state.normalMap && mapLoaded) resketch();
+}
 
 function anchorHere(): Anchor {
   const centerX = pickerBox.clientWidth / 2;
@@ -141,7 +163,10 @@ async function sketch(): Promise<void> {
   if (state.fresh || !shownScene) showScene(state.scene, liveSheet);
   state.fresh = false;
   await redraw();
-  if (run === sketchRun) loading.hidden = true;
+  if (run === sketchRun) {
+    loading.hidden = true;
+    showGaps();
+  }
   if (import.meta.env.DEV && run === sketchRun) {
     const milliseconds = (time: number) => `${Math.round(time)} ms`;
     console.info(
@@ -160,7 +185,7 @@ function terrainFor(): Promise<Terrain | null | undefined> {
 }
 
 function sketchWhenLoaded(): void {
-  if (!map.loaded()) return;
+  if (!map.loaded() || (!state.countryMode && mender.waiting())) return;
   map.off('render', sketchWhenLoaded);
   sketch();
 }
@@ -208,11 +233,15 @@ export async function showTerrain(): Promise<void> {
 }
 
 export function setupRedraw(): void {
+  find('#gaps-button').addEventListener('click', fillGaps);
+  window.addEventListener('online', fillGaps);
+
   map.on('move', follow);
 
   map.on('movestart', () => {
     state.stale = true;
     if (!state.fresh) loading.hidden = true;
+    gaps.hidden = true;
     for (const sheet of sheets) if (sheet !== liveSheet) cancelSketch(sheet);
     stopSketching();
   });

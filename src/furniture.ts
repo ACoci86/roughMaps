@@ -137,10 +137,10 @@ export function drawScaleBar(
   }
 
   context.save();
-  context.font = `400 15px "${family}", "Gaegu", sans-serif`;
+  context.font = `700 16px "${family}", "Gaegu", sans-serif`;
   context.textBaseline = 'bottom';
   context.lineJoin = 'round';
-  context.lineWidth = 3;
+  context.lineWidth = 6;
   context.strokeStyle = colors.paper;
   context.fillStyle = colors.ink;
   for (const [text, at, align] of [

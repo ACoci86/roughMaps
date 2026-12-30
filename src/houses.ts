@@ -2,6 +2,7 @@ import type { Map as MapLibreMap, VectorTileSource } from 'maplibre-gl';
 import type { Feature } from 'geojson';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { fetchAgain } from './retry';
 
 const SOURCE = 'openmaptiles';
 const DETAIL_ZOOM = 14;
@@ -24,8 +25,7 @@ function readTile(template: string, column: number, row: number): Promise<Featur
   const url = template.replace('{z}', String(DETAIL_ZOOM)).replace('{x}', String(column)).replace('{y}', String(row));
   let request = cache.get(url);
   if (!request) {
-    request = fetch(url)
-      .then((response) => (response.ok ? response.arrayBuffer() : null))
+    request = fetchAgain(url, (response) => response.arrayBuffer())
       .then((buffer) => {
         if (!buffer) return null;
         const layer = new VectorTile(new PbfReader(new Uint8Array(buffer))).layers.building;

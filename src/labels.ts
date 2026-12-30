@@ -214,6 +214,7 @@ const PART_GAP_GROWTH = 4;
 const MAXIMUM_LANDMARKS = 10;
 const LANDMARK_GAP = 60;
 const OPEN_SEA = 90;
+const OPEN_LAKE = 20;
 
 export function formatHeight(metres: number): string {
   return `${metres.toLocaleString('en-US')} m`;
@@ -435,14 +436,25 @@ export function layoutLabels(
     }
   };
 
-  const openWater = [...(scene.sea ?? []), ...(scene.openLakes ?? [])];
-  const sea = openWater.length ? finder(openWater, scene.height) : null;
+  const openWater = [
+    { shapes: [...(scene.sea ?? []), ...(scene.openLakes ?? [])], reach: OPEN_SEA },
+    { shapes: scene.openLakes ?? [], reach: OPEN_LAKE },
+  ]
+    .filter(({ shapes }) => shapes.length > 0)
+    .map(({ shapes, reach }) => ({ reach, inside: finder(shapes, scene.height) }));
   const atSea = ({ centerX, centerY, angle }: Glyph) =>
-    sea !== null &&
-    [-OPEN_SEA, -OPEN_SEA / 2, 0, OPEN_SEA / 2, OPEN_SEA].every((reach) => {
-      const [x, y] = [centerX - Math.sin(angle) * reach, centerY + Math.cos(angle) * reach];
-      return x < 0 || y < 0 || x > scene.width || y > scene.height || sea([x, y]);
-    });
+    openWater.some(({ reach, inside }) =>
+      [-1, -0.5, 0, 0.5, 1].every((part) => {
+        const [x, y] = [centerX - Math.sin(angle) * reach * part, centerY + Math.cos(angle) * reach * part];
+        return x < 0 || y < 0 || x > scene.width || y > scene.height || inside([x, y]);
+      }),
+    );
+  const waterShown: { name: string; at: Point }[] = [];
+  const waterNear = (name: string, [x, y]: Point) => waterShown.some((other) => wordsOf(other.name) === wordsOf(name) && Math.hypot(other.at[0] - x, other.at[1] - y) < SAME_NAME_GAP);
+  const middleOf = (glyphs: Glyph[]): Point => {
+    const { centerX, centerY } = glyphs[Math.floor(glyphs.length / 2)];
+    return [centerX, centerY];
+  };
 
   const placeLines = (labels: Label[], size: (label: Label) => number, role: PlacedLabel['role']) => {
     const centres = new Map<string, Point[]>();
@@ -453,7 +465,7 @@ export function layoutLabels(
       const glyphs = along(context, label.name, label.points, textSize, family);
       if (!glyphs) continue;
       const middle = glyphs[Math.floor(glyphs.length / 2)];
-      if (role === 'water' && atSea(middle)) continue;
+      if (role === 'water' && (atSea(middle) || waterNear(label.name, [middle.centerX, middle.centerY]))) continue;
       const same = centres.get(label.name) ?? [];
       if (same.some(([centreX, centreY]) => Math.hypot(centreX - middle.centerX, centreY - middle.centerY) < SAME_NAME_GAP)) continue;
       if (!placer.tryAdd(glyphBoxes(glyphs, textSize))) continue;
@@ -550,7 +562,7 @@ export function layoutLabels(
   }
 
   const known = new Set([...scene.places, ...(scene.airports ?? [])].map((label) => label.name));
-  const atStation = (name: string, point: Point) => stationsShown.some((station) => sameStation(station.name, name) && Math.hypot(station.at[0] - point[0], station.at[1] - point[1]) < (STATION_WORD.test(name) ? SAME_STATION_GAP : STATION_SIGHT_GAP));
+  const atStation = (name: string, point: Point) => stationsShown.some((station) => sameStation(station.name, name) && Math.hypot(station.at[0] - point[0], station.at[1] - point[1]) < (STATION_WORD.test(name) || wordsOf(name) === wordsOf(station.name) ? SAME_STATION_GAP : STATION_SIGHT_GAP));
   const landmarks = new Map<string, Point>();
   for (const { name, point } of landmarksOf(scene)) {
     if (landmarks.size >= MAXIMUM_LANDMARKS) break;
@@ -613,12 +625,15 @@ export function layoutLabels(
         if (!glyphs || !inWater(glyphs) || !placer.tryAdd(glyphBoxes(glyphs, size))) continue;
         placed.push({ glyphs, size, bold: false, role: 'water', family });
         lakeNames.add(label.name);
+        waterShown.push({ name: label.name, at: middleOf(glyphs) });
         return;
       }
       const spots = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((part) => label.points[Math.floor((label.points.length - 1) * part)]);
       const known = placed.length;
       placePoint({ ...label, points: [spots[0]], spots: spots.slice(1) }, 15, false, 'water');
-      if (placed.length > known) lakeNames.add(label.name);
+      if (placed.length === known) return;
+      lakeNames.add(label.name);
+      waterShown.push({ name: label.name, at: middleOf(placed[known].glyphs) });
     });
 
   const shoreGap = ([x, y]: Point) =>
@@ -632,7 +647,12 @@ export function layoutLabels(
   scene.waterNames
     .filter((label) => label.points.length === 1 && !landmarks.has(label.name))
     .filter((label) => label.kind !== 'lake' || famous.has(label.name) || (roomAt(label.points[0], lakes) >= nameWidth(label, 15, false) * SMALLEST_NAMED_WATER && shoreGap(label.points[0]) >= NARROWEST_NAMED_WATER))
-    .forEach((label) => placePoint(label, 15, false, 'water'));
+    .forEach((label) => {
+      if (waterNear(label.name, label.points[0])) return;
+      const known = placed.length;
+      placePoint(label, 15, false, 'water');
+      if (placed.length > known) waterShown.push({ name: label.name, at: label.points[0] });
+    });
 
   const holes = scene.water.flatMap((shape) => shape.filter((line) => line.key === undefined).map((line) => ({ points: line.points, box: boundsOf(line.points) })));
   const islandRoom = ([x, y]: Point) =>

@@ -7,4 +7,6 @@ export { mergeAreas } from '../src/sketch/merge';
 export { spotsFor } from '../src/sketch/doodling';
 export { clearestBox } from '../src/furniture';
 export { ridgeLines } from '../src/terrain';
+export { fetchAgain } from '../src/retry';
+export { mendMap } from '../src/app/mending';
 export { loadCountryData, loadDetails, prepareCountryScene } from '../src/countries';

@@ -47,13 +47,11 @@ function credit({ style, settings, context, text }: Drawing, lines: string[], [r
     context.textAlign = 'right';
     context.textBaseline = 'bottom';
     context.lineJoin = 'round';
-    context.lineWidth = 3;
+    context.lineWidth = 5;
     context.strokeStyle = style.paper;
     context.fillStyle = text;
-    lines.forEach((line, lineIndex) => {
-      context.strokeText(line, rightX, bottomY - size * 1.25 * lineIndex);
-      context.fillText(line, rightX, bottomY - size * 1.25 * lineIndex);
-    });
+    lines.forEach((line, lineIndex) => context.strokeText(line, rightX, bottomY - size * 1.25 * lineIndex));
+    lines.forEach((line, lineIndex) => context.fillText(line, rightX, bottomY - size * 1.25 * lineIndex));
     context.restore();
   };
 }

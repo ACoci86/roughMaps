@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Label, Point, Scene } from './sketch';
 import { fold, loadCities, type City, type Place } from './search';
+import { fetchAgain } from './retry';
 import { insideShape, simplifyShape } from './shapes';
 
 type Ring = [number, number][];
@@ -32,28 +33,27 @@ let natureData: Promise<Nature> | null = null;
 let ready: { countries: Country[]; nature: Nature; cities: City[] } | null = null;
 
 export function loadCountries(): Promise<Country[]> {
-  countryList ??= fetch('/countries.json')
-    .then((response) => (response.ok ? (response.json() as Promise<CountryRow[]>) : []))
-    .then((rows) =>
-      rows.map(([names, short, capital, label, bounds, shapes], index) => ({
-        index,
-        extent: extentOf(shapes),
-        names,
-        short,
-        capital,
-        label,
-        bounds,
-        shapes,
-      })),
-    )
-    .catch(() => []);
+  countryList ??= fetchAgain('/countries.json', (response) => response.json() as Promise<CountryRow[]>).then((rows) => {
+    if (!rows) countryList = null;
+    return (rows ?? []).map(([names, short, capital, label, bounds, shapes], index) => ({
+      index,
+      extent: extentOf(shapes),
+      names,
+      short,
+      capital,
+      label,
+      bounds,
+      shapes,
+    }));
+  });
   return countryList;
 }
 
 function loadNature(): Promise<Nature> {
-  natureData ??= fetch('/nature.json')
-    .then((response) => (response.ok ? (response.json() as Promise<Nature>) : { lakes: [], rivers: [] }))
-    .catch(() => ({ lakes: [], rivers: [] }));
+  natureData ??= fetchAgain('/nature.json', (response) => response.json() as Promise<Nature>).then((nature) => {
+    if (!nature) natureData = null;
+    return nature ?? { lakes: [], rivers: [] };
+  });
   return natureData;
 }
 
@@ -99,13 +99,11 @@ function cellsInView(map: MapLibreMap, known: string[]): string[] {
 function loadWaters(cell: string): Promise<Waters | null> {
   let request = waters.get(cell);
   if (!request) {
-    request = fetch(`/waters/${cell}.json`)
-      .then((response) => (response.ok ? (response.json() as Promise<Waters>) : null))
-      .then((found) => {
-        if (found) loadedWaters.set(cell, found);
-        return found;
-      })
-      .catch(() => null);
+    request = fetchAgain(`/waters/${cell}.json`, (response) => response.json() as Promise<Waters>).then((found) => {
+      if (found) loadedWaters.set(cell, found);
+      else waters.delete(cell);
+      return found;
+    });
     waters.set(cell, request);
   }
   return request;
@@ -132,13 +130,11 @@ export async function loadDetails(map: MapLibreMap): Promise<void> {
     ...wanted.map((country) => {
       let request = details.get(country.index);
       if (!request) {
-        request = fetch(`/detail/${country.index}.json`)
-          .then((response) => (response.ok ? (response.json() as Promise<Polygon[]>) : null))
-          .then((shapes) => {
-            if (shapes) loadedDetails.set(country.index, shapes);
-            return shapes;
-          })
-          .catch(() => null);
+        request = fetchAgain(`/detail/${country.index}.json`, (response) => response.json() as Promise<Polygon[]>).then((shapes) => {
+          if (shapes) loadedDetails.set(country.index, shapes);
+          else details.delete(country.index);
+          return shapes;
+        });
         details.set(country.index, request);
       }
       return request;

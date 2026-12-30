@@ -357,15 +357,108 @@ test('capitals and city names are right', () => {
   assert.ok(cities.some(([name, other]) => name === 'Copenhagen' && other.includes('København')));
 });
 
+test('meadows cut by map tiles join on far maps, and still water has no seam', async () => {
+  const { prepareScene } = await import(`${bundle}drawing.mjs?seams`);
+  const at = (point) => map.unproject(point).toArray();
+  const piece = (kind, id, left, right) => ({ type: 'Feature', id, properties: kind, geometry: { type: 'Polygon', coordinates: [[[left, 60], [right, 60], [right, 260], [left, 260], [left, 60]].map(at)] } });
+  const meadows = [piece({ class: 'grass', subclass: 'meadow' }, 1, 40, 200), piece({ class: 'grass', subclass: 'meadow' }, 2, 200.7, 380)];
+  const count = (zoom) => prepareScene({ ...map, getZoom: () => zoom }, { ...features, green: meadows, forest: [] }, 'Testford').green.length;
+  assert.deepEqual([count(11), count(15)], [1, 2]);
+  const lake = [piece({ class: 'lake' }, 5, 40, 210), piece({ class: 'lake' }, 5, 200, 380)];
+  assert.equal(prepareScene(map, { ...features, water: lake }, 'Testford').waterParts.length, 1);
+});
+
+test('a name is written once for a bay, and a river has no name in a lake', async () => {
+  const { prepareScene, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?bays`);
+  const scene = prepareScene(map, features, 'Testford');
+  const pen = createCanvas(10, 10).getContext('2d');
+  const box = (left, top, right, bottom) => [{ points: [[left, top], [right, top], [right, bottom], [left, bottom]], closed: true }];
+  const names = (changed) =>
+    layoutLabels(pen, { ...scene, places: [], pois: [], stations: [], ...changed }, new Placer(scene.width, scene.height), 1, 'Gaegu')
+      .filter(({ role }) => role === 'water')
+      .map(({ glyphs }) => glyphs.map((glyph) => glyph.text).join(''));
+  const bay = { name: 'Test Basin', kind: 'bay', points: [[60, 400], [240, 400], [420, 400]] };
+  const twice = names({ water: [box(0, 300, 480, 560)], waterNames: [bay, { ...bay, points: [[250, 440]] }] });
+  assert.equal(twice.filter((name) => name === 'Test Basin').length, 1);
+  const river = { name: 'Test River', kind: 'river', points: [[40, 400], [240, 402], [440, 400]] };
+  const inLake = (openLakes) => names({ water: [box(0, 370, 480, 430)], openLakes, waterNames: [river] }).includes('Test River');
+  assert.deepEqual([inLake([]), inLake([box(0, 370, 480, 430)])], [true, false]);
+});
+
+test('lost downloads are tried again', async (t) => {
+  const { fetchAgain } = await import(`${bundle}drawing.mjs?downloads`);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const answers = [() => Promise.reject(new TypeError('offline')), () => ({ ok: false, status: 503 }), () => ({ ok: true, status: 200, json: async () => 'found' })];
+  let asked = 0;
+  t.mock.method(globalThis, 'fetch', async () => answers[Math.min(asked++, answers.length - 1)]());
+  const settle = async (job) => {
+    let done = false;
+    job.then(() => (done = true));
+    for (let turn = 0; turn < 40 && !done; turn++) {
+      await new Promise((next) => setImmediate(next));
+      t.mock.timers.tick(5000);
+    }
+    return job;
+  };
+  assert.equal(await settle(fetchAgain('/file', (response) => response.json())), 'found');
+  assert.equal(asked, 3);
+  answers.splice(0, answers.length, () => ({ ok: false, status: 404 }));
+  asked = 0;
+  assert.equal(await settle(fetchAgain('/file', (response) => response.json())), null);
+  assert.equal(asked, 1);
+});
+
+test('lost map pieces are asked for again, and what stays lost is known', async (t) => {
+  const { mendMap } = await import(`${bundle}drawing.mjs?mending`);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const heard = {};
+  const asked = [];
+  const changes = [];
+  const fake = {
+    on: (name, hear) => (heard[name] = hear),
+    refreshTiles: (_, [{ z, x, y }]) => asked.push(`${z}/${x}/${y}`),
+    triggerRepaint: () => {},
+    getStyle: () => ({}),
+    getSource: () => ({ load: () => asked.push('source') }),
+    setStyle: () => asked.push('style'),
+  };
+  const mender = mendMap(fake, 'style', (found) => changes.push(found));
+  const event = { sourceId: 'openmaptiles', tile: { tileID: { canonical: { x: 3, y: 4, z: 5 } } } };
+  heard.error(event);
+  assert.deepEqual([mender.waiting(), mender.missing(), asked.length], [true, false, 0]);
+  t.mock.timers.tick(600);
+  assert.deepEqual(asked, ['5/3/4']);
+  heard.sourcedata(event);
+  assert.deepEqual([mender.waiting(), mender.missing(), changes.length], [false, false, 0]);
+  for (let turn = 0; turn < 4; turn++) {
+    heard.error(event);
+    t.mock.timers.tick(5000);
+  }
+  assert.deepEqual([mender.waiting(), mender.missing(), changes], [false, true, [false]]);
+  assert.equal(mender.tryAgain(), true);
+  assert.equal(mender.missing(), false);
+  heard.error({ sourceId: 'openmaptiles' });
+  t.mock.timers.tick(600);
+  assert.deepEqual([asked.at(-1), mender.waiting()], ['source', true]);
+  heard.sourcedata({ sourceId: 'openmaptiles' });
+  assert.equal(mender.waiting(), false);
+});
+
 test('ferry lines side by side become one', async () => {
   const { prepareScene, sceneFerries } = await import(`${bundle}drawing.mjs?ferries`);
   const scene = prepareScene(map, features, 'Testford');
   assert.deepEqual([scene.ferries.length, sceneFerries(scene).length], [2, 1]);
 });
 
-test('water stored twice in the map is drawn once', async () => {
+test('water stored twice in the map is drawn once, and a lake cut in two is one', async () => {
   const { prepareScene } = await import(`${bundle}drawing.mjs?water`);
-  assert.equal(prepareScene(map, features, 'Testford').waterParts.length, features.water.length - 1);
+  const wide = (part) => Math.round(Math.max(...part[0].points.map(([x]) => x)) - Math.min(...part[0].points.map(([x]) => x)));
+  const [river, pond, puddle, , , , sea] = features.water;
+  const alone = (water) => prepareScene(map, { ...features, water }, 'Testford').waterParts;
+  const parts = alone(features.water).map(wide).sort((first, second) => first - second);
+  const lake = wide(alone([features.water[3], features.water[4]])[0]);
+  assert.deepEqual(parts, [...[river, pond, puddle, sea].map((piece) => wide(alone([piece])[0])), lake].sort((first, second) => first - second));
+  assert.ok(lake > 200);
 });
 
 test('tracks side by side become one from far, and tracks end to end stay whole', async () => {

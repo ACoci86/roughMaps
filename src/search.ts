@@ -1,3 +1,4 @@
+import { fetchAgain } from './retry';
 export type Place = {
   name: string;
   label: string;
@@ -112,9 +113,10 @@ export type City = [string, string, string, string, number, number, number];
 let cityList: Promise<City[]> | null = null;
 
 export function loadCities(): Promise<City[]> {
-  cityList ??= fetch('/cities.json')
-    .then((response) => (response.ok ? (response.json() as Promise<City[]>) : []))
-    .catch(() => []);
+  cityList ??= fetchAgain('/cities.json', (response) => response.json() as Promise<City[]>).then((cities) => {
+    if (!cities) cityList = null;
+    return cities ?? [];
+  });
   return cityList;
 }
 

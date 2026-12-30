@@ -5,7 +5,7 @@ import { showNoMap } from './nomap';
 
 maplibregl.setWorkerUrl(workerUrl);
 
-const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+export const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const START_CENTER: [number, number] = [-6.2603, 53.3498];
 const START_ZOOM = 15;
 export const MINIMUM_ZOOM = 9;

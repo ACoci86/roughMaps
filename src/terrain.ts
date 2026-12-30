@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { fetchAgain } from './retry';
 import type { Point } from './sketch';
 import { simplifyShape } from './shapes';
 
@@ -39,9 +40,7 @@ const MINIMUM_CONTOUR_LENGTH = 18;
 
 const cache = new Map<string, Promise<Float32Array | null>>();
 
-async function decode(url: string): Promise<Float32Array | null> {
-  const response = await fetch(url);
-  if (!response.ok) return null;
+async function decode(response: Response): Promise<Float32Array> {
   const bitmap = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const canvas = document.createElement('canvas');
   canvas.width = TILE_SIZE;
@@ -61,7 +60,7 @@ function readTile(zoom: number, column: number, row: number): Promise<Float32Arr
   const url = TILE_URL.replace('{z}', String(zoom)).replace('{x}', String(column)).replace('{y}', String(row));
   let request = cache.get(url);
   if (!request) {
-    request = decode(url).catch(() => null);
+    request = fetchAgain(url, decode);
     request.then((tile) => {
       if (!tile) cache.delete(url);
     });
