@@ -49,6 +49,9 @@ export type MapFeatures = {
   parkNames: GeoJSONFeature[];
   reserves: GeoJSONFeature[];
   reserveNames: GeoJSONFeature[];
+  parkAreas: GeoJSONFeature[];
+  dams: GeoJSONFeature[];
+  gates: GeoJSONFeature[];
   airports: GeoJSONFeature[];
   ridgeNames: GeoJSONFeature[];
   railTunnels: GeoJSONFeature[];
@@ -106,13 +109,18 @@ export const POI_ICONS: Record<string, string> = {
 };
 
 const NUMBERED = ['motorway', 'trunk', 'primary', 'secondary'];
-const NAMED_PARKS = ['park', 'garden', 'golf_course', 'cemetery', 'nature_reserve'];
+export const NAMED_PARKS = ['park', 'garden', 'golf_course', 'cemetery', 'nature_reserve'];
 const SETTLED = ['residential', 'commercial', 'retail', 'industrial'];
 const GROUNDS = ['stadium', 'zoo', 'theme_park', 'water_park'];
 export const STATE_CLASSES = ['office', 'town_hall'];
 const STATE_KINDS = ['government', 'townhall', 'courthouse'];
 const HUTS = ['alpine_hut', 'wilderness_hut'];
 const HOUSE_NUMBER_ZOOM = 16.8;
+const GATE_ZOOM = 15;
+export const DETAIL_ZOOM = 14;
+const NATIONAL_PARK = /national ?par[kc]|parc national\b|par(que|co) na[cz]ional|park narodowy|n[aá]rodn[ií] park|n[aá]rodn[yý] park|nationaal park|nasjonalpark|kansallispuisto|nemzeti park|国立公園|國家公園|국립공원/i;
+const PARK_NAME = /park|\b(parc|parco|parque|parcul)\b|forest|wilderness|seashore|recreation area|national landscape|nature reserve|wildlife refuge|r[ée]serve naturelle|riserva naturale|reserva natural|naturschutzgebiet|парк|заповедник|公園|公园|공원/i;
+const DULL_PARK = /geopark|biosph|\bzone\b|\bzona\b|kernzone|marine|\btrail\b|\bunit\b|heritage|car park|parking/i;
 
 const isLine: ExpressionSpecification = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false];
 const isArea: ExpressionSpecification = ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false];
@@ -136,6 +144,15 @@ function landcover(map: Map, classes: string[]): GeoJSONFeature[] {
   return read(map, 'landcover', ['match', ['get', 'class'], classes, true, false]);
 }
 
+export function isNational({ properties }: GeoJSONFeature): boolean {
+  return properties.class === 'national_park' || (NATIONAL_PARK.test(String(properties.name)) && !DULL_PARK.test(String(properties.name)));
+}
+
+export function isPark(feature: GeoJSONFeature): boolean {
+  const known = String(feature.properties.name);
+  return isNational(feature) || (PARK_NAME.test(known) && !DULL_PARK.test(known));
+}
+
 export function readFeatures(map: Map): MapFeatures {
   const streams = read(map, 'waterway', ['all', isLine, ['!', isTunnel]]);
   return {
@@ -153,7 +170,7 @@ export function readFeatures(map: Map): MapFeatures {
     roads: read(map, 'transportation', ['all', isLine, notRail, ['!', ['all', isSmallWay, isTunnel]]]),
     railways: read(map, 'transportation', ['all', isLine, isRail, ['!', isTunnel]]),
     streetNames: read(map, 'transportation_name', ['has', 'name']),
-    places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'island', 'hamlet', 'isolated_dwelling'], true, false]),
+    places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'borough', 'island', 'hamlet', 'isolated_dwelling'], true, false]),
     waterNames: [...read(map, 'water_name', ['has', 'name']), ...streams.filter((stream) => 'name' in stream.properties)],
     pois: read(map, 'poi', [
       'all',
@@ -189,7 +206,8 @@ export function readFeatures(map: Map): MapFeatures {
     roadNumbers: read(map, 'transportation_name', ['all', isLine, ['has', 'ref'], ['match', ['get', 'class'], NUMBERED, true, false]]),
     exits: read(map, 'transportation_name', ['all', ['==', ['get', 'subclass'], 'junction'], ['has', 'ref'], ['match', ['get', 'class'], ['motorway', 'trunk'], true, false]]),
     stations: read(map, 'poi', ['all', ['has', 'name'], ['==', ['get', 'class'], 'railway']]),
-    reserves: read(map, 'park', ['all', isArea, isNationalPark]),
+    reserves: read(map, 'park', ['all', isArea, ['any', isNationalPark, ['has', 'name']]]).filter(isNational),
+    parkAreas: map.getZoom() < DETAIL_ZOOM ? read(map, 'park', ['all', isArea, ['has', 'name']]).filter(isPark) : [],
     reserveNames: read(map, 'park', ['all', ['has', 'name'], isNationalPark]).filter((feature) => feature.geometry.type === 'Point'),
     airports: read(map, 'aerodrome_label', ['has', 'name']),
     ridgeNames: read(map, 'mountain_peak', ['all', isLine, ['has', 'name']]),
@@ -205,6 +223,8 @@ export function readFeatures(map: Map): MapFeatures {
     military: read(map, 'landuse', ['==', ['get', 'class'], 'military']),
     parkNames: read(map, 'poi', ['all', ['has', 'name'], planted(NAMED_PARKS)]),
     viewpoints: read(map, 'poi', planted(['viewpoint'])),
+    dams: read(map, 'landuse', ['==', ['get', 'class'], 'dam']),
+    gates: map.getZoom() >= GATE_ZOOM ? read(map, 'aeroway', ['all', ['==', ['get', 'class'], 'gate'], ['has', 'ref']]) : [],
     houseNumbers: map.getZoom() >= HOUSE_NUMBER_ZOOM ? read(map, 'housenumber') : [],
   };
 }

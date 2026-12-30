@@ -519,7 +519,7 @@ test('walking streets, trails, lifts, ferries, farms and viewpoints are named, a
   assert.equal(labels.filter(({ mark }) => mark?.kind === 'view').length, 2);
   assert.ok(!scene.streetNames.some(({ name, kind }) => (name === 'Mill Street' && kind === 'trail') || name === 'B7'));
   const numbers = read(layoutNumbers(pen, scene, new Placer(scene.width, scene.height), 1, 'Gaegu'));
-  assert.deepEqual(numbers.sort(), ['12A', '7', '7', '7']);
+  assert.deepEqual(numbers.sort(), ['12A', '7', '7', '7', 'F7']);
 });
 
 test('a house cut by the edge of a map piece is one house', async () => {
@@ -574,6 +574,67 @@ test('a trail in the woods stands out, and a viewpoint name is written once', as
   const labels = layoutLabels(pen, empty, new Placer(empty.width, empty.height), 1, 'Gaegu');
   assert.equal(labels.filter(({ mark }) => mark?.kind === 'view').length, 2);
   assert.equal(labels.filter(({ glyphs }) => glyphs.map(({ text }) => text).join('').includes('Castle')).length, 1);
+});
+
+test('big parks are named on far maps, and dull zones are not', async () => {
+  const { isNational, isPark, layoutLabels, Placer, prepareScene } = await import(`${bundle}drawing.mjs?parks`);
+  const known = (name, kind = 'conservation') => ({ properties: { name, class: kind } });
+  for (const name of ['Harriman State Park', 'Parc naturel régional du Luberon', 'Naturpark Schönbuch', 'Sierra National Forest', 'Surrey Hills National Landscape']) assert.ok(isPark(known(name)) && !isNational(known(name)), name);
+  for (const name of ['Lake District National Park', 'Tatranský národný park', 'Parque Nacional Sierra Nevada', 'Parco Nazionale del Circeo', 'Nationalpark Schwarzwald']) assert.ok(isNational(known(name)), name);
+  for (const name of ['North Bull Island Special Protection Area', 'Geopark Schwäbische Alb', 'Kernzone Nationalpark Schwarzwald', 'Appalachian National Scenic Trail', 'Jamaica Bay Unit']) assert.ok(!isPark(known(name)), name);
+  const at = (point) => map.unproject(point).toArray();
+  const land = (name, points) => ({ type: 'Feature', properties: { name, class: 'conservation' }, geometry: { type: 'Polygon', coordinates: [[...points, points[0]].map(at)] } });
+  const far = { ...map, getZoom: () => 11 };
+  const parkAreas = [land('Wide State Park', [[-900, 200], [420, 200], [420, 700], [-900, 700]]), land('Tiny State Park', [[430, 900], [470, 900], [470, 940], [430, 940]])];
+  const scene = prepareScene(far, { ...features, reserveNames: [], parkNames: [], parkAreas }, 'Testford');
+  assert.deepEqual(scene.parkNames.map(({ name, kind }) => [name, kind]), [['Wide State Park', 'reserve']]);
+  const [{ points, spots }] = scene.parkNames;
+  for (const [x, y] of [...points, ...spots]) assert.ok(x > 0 && x < 420 && y > 200 && y < 700);
+  const empty = { ...scene, ...Object.fromEntries(Object.entries(scene).filter(([key, value]) => key !== 'center' && Array.isArray(value)).map(([key]) => [key, []])) };
+  const pen = createCanvas(10, 10).getContext('2d');
+  const read = (changed) => layoutLabels(pen, { ...empty, ...changed }, new Placer(empty.width, empty.height), 1, 'Gaegu').map(({ glyphs }) => glyphs.map(({ text }) => text).join(''));
+  assert.deepEqual(read({ parkNames: scene.parkNames }), ['Wide State Park']);
+  const square = (left, top, right, bottom) => ({ points: [[left, top], [right, top], [right, bottom], [left, bottom]], closed: true });
+  assert.deepEqual(read({ parkNames: [{ name: 'Second Park', kind: 'park', points: [[250, 500]] }], green: [[square(0, 0, 60, 60), square(100, 400, 460, 600)]] }), ['Second Park']);
+});
+
+test('each sport has its own lines, and an unclear ball field stays plain', async () => {
+  const { fieldLines, insideShape } = await import(`${bundle}drawing.mjs?sports`);
+  const view = { zoom: 17, center: [10, 45], bearing: 0 };
+  const shape = (...points) => [{ points, closed: true }];
+  const lines = (sport, field, scene = view) => fieldLines({ sport, shape: field }, scene);
+  const arc = Array.from({ length: 9 }, (_, step) => [100 + Math.cos((step / 8) * (Math.PI / 2)) * 120, 300 - Math.sin((step / 8) * (Math.PI / 2)) * 120]);
+  const fan = shape([100, 300], ...arc);
+  const [bases, grass, mound] = lines('baseball', fan);
+  assert.ok(Math.hypot(bases[0][0] - 100, bases[0][1] - 300) < 1);
+  assert.ok([...bases.slice(1, 4), ...mound].every((point) => insideShape(point, shape([99, 301], [221, 301], [221, 179], [99, 179]))));
+  assert.ok(grass.length > 8);
+  assert.deepEqual(lines('softball', shape([0, 0], [100, 0], [100, 100], [0, 100])), []);
+  const oval = shape(...Array.from({ length: 24 }, (_, step) => [200 + Math.cos((step / 12) * Math.PI) * 120, 200 + Math.sin((step / 12) * Math.PI) * 100]));
+  const size = (points) => [0, 1].map((axis) => Math.max(...points.map((point) => point[axis])) - Math.min(...points.map((point) => point[axis])));
+  const [across, along] = size(lines('cricket;soccer', oval)[0]);
+  const [turnedAcross, turnedAlong] = size(lines('cricket', oval, { ...view, bearing: 90 })[0]);
+  assert.ok(along > across * 3 && turnedAcross > turnedAlong * 3);
+  assert.deepEqual([lines('cricket', shape([0, 0], [8, 0], [8, 30], [0, 30])), lines('soccer', oval)], [[], []]);
+});
+
+test('tracks go under roofs but bridges stay on top, a dam has strokes, and no tree leans over a pitch', async () => {
+  const { damStrokes, insideShape, prepareScene, spotsFor } = await import(`${bundle}drawing.mjs?roofs`);
+  const at = (point) => map.unproject(point).toArray();
+  const rail = (y, more = {}) => ({ type: 'Feature', properties: { class: 'rail', subclass: 'rail', ...more }, geometry: { type: 'LineString', coordinates: [[20, y], [460, y]].map(at) } });
+  const hall = { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[200, 1000], [300, 1000], [300, 1060], [200, 1060], [200, 1000]].map(at)] } };
+  const { railways } = prepareScene(map, { ...features, buildings: [hall], railways: [rail(1020), rail(1040, { brunnel: 'bridge' })] }, 'Testford');
+  const ends = railways.map(({ shape }) => shape.map(({ points }) => [Math.round(points[0][0]), Math.round(points.at(-1)[0])]));
+  assert.deepEqual(ends, [[[20, 201], [299, 460]], [[20, 460]]]);
+  const scene = prepareScene(map, features, 'Testford');
+  const [dam] = scene.dams;
+  const strokes = damStrokes(dam, 1, 0);
+  assert.ok(strokes.length >= 3 && strokes.every(({ from, to }) => insideShape([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], dam)));
+  const box = (left, top, right, bottom) => [{ points: [[left, top], [right, top], [right, bottom], [left, bottom]], closed: true }];
+  const lawn = { ...scene, green: [box(0, 400, 480, 800)], forest: [], pitches: [], playgrounds: [], buildings: [], meadow: [], moor: [], golf: [] };
+  const beside = (list) => list.filter(([x, y]) => x > 195 && x < 305 && y > 495 && y < 605).length;
+  assert.ok(beside(spotsFor(lawn).green) > 0);
+  assert.equal(beside(spotsFor({ ...lawn, pitches: [{ shape: box(200, 500, 300, 600), sport: 'soccer' }] }).green), 0);
 });
 
 test('lost downloads are tried again', async (t) => {

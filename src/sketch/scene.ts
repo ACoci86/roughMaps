@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
-import { POI_ICONS, STATE_CLASSES, type MapFeatures } from '../features';
+import { isNational, POI_ICONS, STATE_CLASSES, type MapFeatures } from '../features';
 import { labelName } from '../labels';
 import { boundsOf, cutter, innerPoints, insideShape, lineDistance, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
 import type { Town } from '../countries';
@@ -12,6 +12,7 @@ import type { Profile } from '../profile';
 import type { Terrain } from '../terrain';
 import { buildingHeight } from './blocks';
 import { clipRing, forgetOldMerges, LAST_TILE_ZOOM, mergeAreas, mergeView, nextMergeRound, withoutOverhang } from './merge';
+import { parkLabels } from './parknames';
 import { DEVELOPMENT, milliseconds } from './timing';
 import { wholeHouses } from './whole';
 
@@ -98,6 +99,7 @@ export type Scene = {
   exits?: Label[];
   stations?: Label[];
   parkNames?: Label[];
+  dams?: Shape[];
   reserves?: Shape[];
   airports?: Label[];
   ridgeNames?: Label[];
@@ -124,6 +126,8 @@ const MINIMUM_GREEN_AREA = 60;
 const ROAD_KINDS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'path'];
 const MINIMUM_PITCH_AREA = 25;
 const STREAM_OVERLAP = 3;
+const ROOF_OVERLAP = 1;
+const SMALLEST_ROOF = 60;
 const AISLE_REACH = 1.5;
 const STAIRS_ZOOM = 15;
 const SHORTEST_STAIRS = 9;
@@ -353,6 +357,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     ...splitPolygons(merged(features.water.filter((feature) => !flowing(feature)), ({ properties }) => !STILL_WATER.includes(String(properties.class))).map((geometry) => ({ geometry }))),
   ];
   const besideWater = cutter(water, STREAM_OVERLAP);
+  const underRoofs = cutter(blocks.map((block) => block.shape).filter((shape) => ringArea(shape[0].points) >= SMALLEST_ROOF), ROOF_OVERLAP);
 
   const [roadTunnels, roads] = [true, false].map((tunnel) =>
     features.roads
@@ -401,8 +406,10 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     roads,
     roadTunnels,
     railways: features.railways
-      .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: trackKind(properties) }))
-      .filter((track) => onScreen(track.shape)),
+      .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: trackKind(properties), bridge: isBridge(properties) }))
+      .filter((track) => onScreen(track.shape))
+      .map(({ shape, kind, bridge }) => ({ kind, shape: bridge ? shape : shape.flatMap(underRoofs) }))
+      .filter((track) => track.shape.length > 0),
     streams: features.streams
       .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: String(properties.class), dry: Number(properties.intermittent) === 1 }))
       .filter((stream) => onScreen(stream.shape))
@@ -415,6 +422,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
       const joined = shapes(splitPolygons(merged(pieces).map((geometry) => ({ geometry }))));
       return withoutSeams(joined).filter((shape) => ringArea(shape[0].points) >= MINIMUM_PITCH_AREA).map((shape) => ({ shape, sport }));
     }),
+    dams: plots(features.dams),
     graves: plots(features.graves),
     marsh: plots(features.marsh),
     airfields: plots(features.airfields),
@@ -573,6 +581,13 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
   const wayNames = lines(features.streetNames.filter(({ properties }) => !INDOORS.includes(String(properties.subclass))), wayKind).filter((label) => (CODED.includes(label.kind) ? REAL_NAME.test(label.name) : label.name));
   const onRoads = new Set(wayNames.filter(({ kind }) => kind !== 'trail').map((label) => label.name));
 
+  const gates = features.gates.flatMap(({ geometry, properties }): Label[] => {
+    const number = String(properties.ref).trim();
+    if (geometry.type !== 'Point' || !HOUSE_NUMBER.test(number)) return [];
+    const point = project(geometry.coordinates);
+    return visible(point) ? [{ name: number, kind: 'gate', points: [point] }] : [];
+  });
+
   const numbersAt = new Set<string>();
   const houseNumbers = features.houseNumbers.flatMap(({ geometry, properties }): Label[] => {
     const number = String(properties.housenumber ?? '').trim();
@@ -587,6 +602,17 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     });
   });
 
+  const bigParks =
+    map.getZoom() >= RESERVE_ZOOM
+      ? parkLabels(
+          features.parkAreas.flatMap((feature) =>
+            splitPolygons([feature]).map((polygon) => ({ name: name(feature), kind: isNational(feature) ? 'national_park' : 'reserve', shape: toShape(map, polygon) })),
+          ),
+          width,
+          height,
+        )
+      : [];
+
   const viewpoints = features.viewpoints
     .flatMap((feature): Label[] => {
       if (feature.geometry.type !== 'Point') return [];
@@ -600,7 +626,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     liftNames: wayNames.filter((label) => label.kind === 'aerialway'),
     ferryNames: wayNames.filter((label) => label.kind === 'ferry'),
     viewpoints,
-    houseNumbers,
+    houseNumbers: [...gates, ...houseNumbers],
     places: points([...features.places.filter((feature) => !isIsland(feature)).sort((first, second) => Number(first.properties.rank ?? 99) - Number(second.properties.rank ?? 99)), ...features.places.filter((feature) => isIsland(feature) && islandFits(feature))]),
     waterNames: [
       ...points(features.waterNames.filter((feature) => feature.geometry.type === 'Point')),
@@ -611,7 +637,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     roadNumbers,
     exits,
     stations: ranked(features.stations.filter(({ properties }) => STATION_ORDER.includes(String(properties.subclass))), STATION_ORDER),
-    parkNames: ranked([...features.reserveNames, ...features.parkNames], PARK_ORDER),
+    parkNames: [...bigParks, ...ranked([...features.reserveNames, ...features.parkNames], PARK_ORDER).filter((label) => !bigParks.some((park) => park.name === label.name))],
     airports: ranked(features.airports.filter(({ properties }) => !HELIPORT.test(String(properties.name)) && map.getZoom() >= (AIRPORT_ZOOMS[String(properties.class)] ?? SMALL_AIRPORT_ZOOM)), Object.keys(AIRPORT_ZOOMS)),
     ridgeNames: lines(features.ridgeNames).filter((label) => label.name),
   };

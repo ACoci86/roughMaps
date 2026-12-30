@@ -1,7 +1,6 @@
 import type { LngLat } from 'maplibre-gl';
-import type { Feature } from 'geojson';
-import { readFeatures } from '../features';
-import { DETAIL_ZOOM, loadHouses } from '../houses';
+import { DETAIL_ZOOM, readFeatures } from '../features';
+import { loadHouses, type Details } from '../houses';
 import { prepareScene, drawSketch, cancelSketch, type Scene } from '../sketch';
 import { loadDetails, prepareCountryScene } from '../countries';
 import { findLocator } from '../locator';
@@ -83,9 +82,9 @@ function follow(): void {
   }
 }
 
-export function makeScene(houses: Feature[] | null = null, terrain?: Terrain | null): Scene {
+export function makeScene(details: Details | null = null, terrain?: Terrain | null): Scene {
   const features = readFeatures(map);
-  if (houses) Object.assign(features, { buildings: houses, housesZoom: DETAIL_ZOOM });
+  if (details) Object.assign(features, details, { housesZoom: DETAIL_ZOOM });
   const scene = state.countryMode
     ? prepareCountryScene(map, state.focusCountry, titleInput.value)
     : prepareScene(map, features, titleInput.value, settings.labelLanguage);
@@ -154,10 +153,10 @@ export function redrawSoon(): void {
 async function sketch(): Promise<void> {
   const run = ++sketchRun;
   const readyAt = performance.now();
-  const [houses, terrain] = await sceneData();
+  const [details, terrain] = await sceneData();
   if (run !== sketchRun) return;
   const housesAt = performance.now();
-  state.scene = makeScene(houses, terrain);
+  state.scene = makeScene(details, terrain);
   const sceneAt = performance.now();
   state.stale = false;
   if (state.fresh || !shownScene) showScene(state.scene, liveSheet);

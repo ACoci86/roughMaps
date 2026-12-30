@@ -4,7 +4,7 @@ import type { Poi, Shape } from './sketch/scene';
 import { accentHidesLetter, borrowedLetters, canDrawAccents, drawAccent, hasAccent, withoutAccents } from './accents';
 import { HERSHEY_FONTS } from './hershey';
 import { inLatin, inLocal, withoutUpright } from './latin';
-import { boundsOf, finder, insideRing, insideShape, lineDistance, lineLength, spaced } from './shapes';
+import { boundsOf, finder, insideRing, insideShape, lineDistance, lineLength, spaced, splitPieces } from './shapes';
 
 export const LABEL_LANGUAGES = [
   { id: 'local', label: 'Local', note: 'Names as the map gives them' },
@@ -155,6 +155,7 @@ const PLACE_SIZES: Record<string, number> = {
   town: 26,
   village: 22,
   suburb: 22,
+  borough: 22,
   quarter: 19,
   neighbourhood: 18,
   island: 24,
@@ -185,6 +186,7 @@ const MAXIMUM_STOPS = 8;
 const STOP_ZOOM = 14.5;
 const STOP_GAP = 150;
 const PARK_NAME_GAP = 260;
+const BIG_PARK_SIZES: Record<string, number> = { national_park: 21, reserve: 18 };
 const SMALLEST_NAMED_WATER = 0.3;
 const NARROWEST_NAMED_WATER = 4.5;
 const WATER_BODIES = ['lake', 'bay', 'strait', 'sea', 'ocean'];
@@ -209,7 +211,7 @@ const SAME_PLACE_GAP = 170;
 const NAME_GAP = 0.3;
 const BIG_PLACES = ['city', 'town', 'village'];
 const NUDGE_STEP = 6;
-const TOWN_PARTS = ['suburb', 'quarter', 'neighbourhood'];
+const TOWN_PARTS = ['suburb', 'borough', 'quarter', 'neighbourhood'];
 const CALM_PARTS = 24;
 const WIDEST_PART_GAP = 125;
 const PART_GAP_GROWTH = 4;
@@ -638,25 +640,27 @@ export function layoutLabels(
       return Math.max(most, Math.min(scene.width, right) - Math.max(0, left));
     }, 0);
 
-  const parks = [...scene.green, ...scene.forest, ...(scene.graves ?? []), ...(scene.golf ?? [])];
+  const parks = [...scene.green, ...scene.forest, ...(scene.graves ?? []), ...(scene.golf ?? [])].flatMap(splitPieces);
+  const groundsOf = (kind: string) => (kind === 'cemetery' ? (scene.graves ?? []) : parks);
   const parkSpots: Point[] = [];
   for (const label of scene.parkNames ?? []) {
     const [x, y] = label.points[0];
     if (landmarks.has(label.name) || shownNear(label.name, [x, y])) continue;
     if (parkSpots.some((spot) => Math.hypot(spot[0] - x, spot[1] - y) < PARK_NAME_GAP)) continue;
     const wide = nameWidth(label, 16, true);
-    const national = label.kind === 'national_park';
-    const room = national ? Infinity : roomAt([x, y], parks);
+    const big = BIG_PARK_SIZES[label.kind];
+    const room = big ? Infinity : roomAt([x, y], groundsOf(label.kind));
     if (room < wide * 0.8) continue;
-    const size = room > wide * 3.5 ? 21 : room > wide * 2 ? 18 : 16;
+    const size = big ?? (label.kind === 'garden' ? 16 : room > wide * 3.5 ? 21 : room > wide * 2 ? 18 : 16);
+    const free = (label.spots ?? []).filter((spot) => parkSpots.every((other) => Math.hypot(other[0] - spot[0], other[1] - spot[1]) >= PARK_NAME_GAP));
     const known = placed.length;
-    placePoint({ ...label, spots: [20, -20, 42, -42, 66, -66].map((shift): Point => [x, y + shift]) }, size, true, 'park');
-    if (placed.length > known) parkSpots.push([x, y]);
+    placePoint({ ...label, spots: [...[20, -20, 42, -42, 66, -66].map((shift): Point => [x, y + shift]), ...free] }, size, true, 'park');
+    if (placed.length > known) parkSpots.push(middleOf(placed[known].glyphs));
   }
 
   const seen = (points: Point[]) => points.filter(([x, y]) => x >= 0 && y >= 0 && x <= scene.width && y <= scene.height);
   const isWaterBody = (label: Label) => label.points.length > 1 && WATER_BODIES.includes(label.kind);
-  const lakes = [...scene.water, ...(scene.dryLakes ?? [])];
+  const lakes = [...scene.water, ...(scene.dryLakes ?? [])].flatMap(splitPieces);
   const wet = finder(lakes, scene.height);
   const lakeNames = new Set<string>();
   scene.waterNames

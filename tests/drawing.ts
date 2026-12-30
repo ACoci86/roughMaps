@@ -16,4 +16,7 @@ export { findLocator } from '../src/locator';
 export { besideView } from '../src/dateline';
 export { prepareGrid } from '../src/kmgrid';
 export { townsUnder } from '../src/furniture';
-export { finder } from '../src/shapes';
+export { finder, insideShape } from '../src/shapes';
+export { isNational, isPark } from '../src/features';
+export { fieldLines } from '../src/sketch/pitches';
+export { damStrokes } from '../src/sketch/sites';

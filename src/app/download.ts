@@ -75,8 +75,8 @@ async function exportFile(format: Format): Promise<void> {
       exportStatus.textContent = 'The map is still loading. Try again in a moment.';
       return;
     }
-    const [houses, terrain] = await sceneData();
-    state.scene = makeScene(houses, terrain);
+    const [details, terrain] = await sceneData();
+    state.scene = makeScene(details, terrain);
   }
   if (wantsTerrain() && state.scene.terrain === undefined) state.scene.terrain = await loadTerrain(map);
   await ensureLocator(state.scene);

@@ -9,7 +9,8 @@ import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sce
 import { drawCliffs, drawDryLakes, drawFalls, drawFerries, drawMilitary, drawRaces, drawReserves, drawWild } from './wild';
 import { drawAllotments, drawFlowers, drawPlaygrounds, drawRunningTracks, drawShallows, drawSpeckles } from './gardens';
 import { drawQuarries } from './quarries';
-import { drawGraves, drawMarsh, drawPitches, drawRunways } from './sites';
+import { drawPitches } from './pitches';
+import { drawDams, drawGraves, drawMarsh, drawRunways } from './sites';
 import { colorGap, fade, lineInk, mix, vividness } from './settings';
 
 const LIVELY_ROOF = 30;
@@ -291,6 +292,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   drawRaces(drawing);
   areas('water', scene.water, () => style.water, { parts: scene.waterParts });
   if (!scene.land.length) drawRipples(drawing);
+  drawDams(drawing);
   drawShallows(drawing);
   drawReserves(drawing);
   drawMilitary(drawing);

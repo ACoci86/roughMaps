@@ -100,6 +100,10 @@ export function siteSize(scene: Scene): number {
   return Math.min(1.5, Math.max(0.8, 2 ** ((scene.zoom - 15) * 0.6)));
 }
 
+export function metreSize({ zoom, center }: Scene): number {
+  return (512 * 2 ** zoom) / (40075016.686 * Math.cos((center[1] * Math.PI) / 180));
+}
+
 function cellsNear(lines: Point[][], reach: number, { width, height }: Scene): (x: number, y: number) => boolean {
   const columns = Math.ceil(width / CELL);
   const rows = Math.ceil(height / CELL);
