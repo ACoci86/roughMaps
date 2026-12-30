@@ -8,7 +8,7 @@ import { drawSwings } from './gardens';
 import { drawExits, drawRoadSigns } from './signs';
 import { drawHelipads } from './sites';
 import { doodleDrawer } from './doodling';
-import { sceneBoats, sceneContours } from './layers';
+import { sceneBoats, sceneContours, scenePeaks } from './layers';
 import type { Label, Point } from './scene';
 import { colorGap, mix } from './settings';
 
@@ -126,7 +126,8 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
           .filter((contour) => contour.major)
           .map((contour): Label => ({ name: String(contour.height), kind: 'contour', points: contour.points }))
       : [];
-  const labels = settings.labels ? layoutLabels(context, scene, placer, settings.labelScale, settings.labelFont, contourLabels, settings.doodles) : [];
+  const named = drawing.relief === 'ridges' ? { ...scene, peaks: scenePeaks(scene) } : scene;
+  const labels = settings.labels ? layoutLabels(context, named, placer, settings.labelScale, settings.labelFont, contourLabels, settings.doodles) : [];
 
   drawing.names.push(...labels.flatMap(labelBoxes));
   if (settings.labels) {

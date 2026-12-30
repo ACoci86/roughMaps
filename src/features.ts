@@ -28,6 +28,10 @@ export type MapFeatures = {
   marsh: GeoJSONFeature[];
   runways: GeoJSONFeature[];
   aprons: GeoJSONFeature[];
+  airfields: GeoJSONFeature[];
+  sea: GeoJSONFeature[];
+  shallows: GeoJSONFeature[];
+  aisles: GeoJSONFeature[];
   meadow: GeoJSONFeature[];
   moor: GeoJSONFeature[];
   golf: GeoJSONFeature[];
@@ -162,6 +166,10 @@ export function readFeatures(map: Map): MapFeatures {
     marsh: read(map, 'landcover', ['all', ['==', ['get', 'class'], 'wetland'], ['!', planted(['tidalflat', 'saltern', 'mud'])]]),
     runways: read(map, 'aeroway', ['all', isLine, ['match', ['get', 'class'], ['runway', 'taxiway'], true, false]]),
     aprons: read(map, 'aeroway', ['all', isArea, ['==', ['get', 'class'], 'apron']]),
+    airfields: read(map, 'aeroway', ['all', isArea, ['==', ['get', 'class'], 'aerodrome']]),
+    sea: read(map, 'water', ['==', ['get', 'class'], 'ocean']),
+    shallows: landcover(map, ['wetland', 'sand']),
+    aisles: read(map, 'transportation', ['all', isLine, ['==', ['get', 'service'], 'parking_aisle']]),
     meadow: read(map, 'landcover', planted(['meadow', 'grassland'])),
     moor: read(map, 'landcover', planted(['heath', 'scrub', 'shrubbery', 'fell', 'tundra'])),
     golf: read(map, 'landcover', planted(['golf_course'])),

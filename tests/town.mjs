@@ -1,5 +1,5 @@
 export const WIDTH = 480;
-export const HEIGHT = 1330;
+export const HEIGHT = 1430;
 
 const ZOOM = 15.2;
 const CENTER = [10, 45];
@@ -78,6 +78,8 @@ const trackRing = (reach) =>
     return [70 + Math.sign(Math.cos(turn)) * 26 + Math.cos(turn) * reach, 985 + Math.sin(turn) * reach];
   });
 
+const sea = area([[-20, 1140], [120, 1146], [300, 1134], [500, 1142], [500, 1240], [-20, 1240]]);
+
 const houses = [];
 for (let row = 0; row < 4; row++) {
   for (let col = 0; col < 9; col++) {
@@ -91,7 +93,11 @@ for (let row = 0; row < 4; row++) {
 houses.push(area([[392, 60], [450, 64], [446, 112], [388, 108]], [[408, 76], [432, 78], [430, 96], [406, 94]]));
 
 export const features = {
-  water: [area([...river, ...below]), area(blob(60, 150, 34, 24)), area(blob(400, 630, 4, 4)), area(lakeCut(0, 124)), area(lakeCut(118, 300)), area(blob(70, 870, 18, 10))],
+  water: [area([...river, ...below]), area(blob(60, 150, 34, 24)), area(blob(400, 630, 4, 4)), area(lakeCut(0, 124)), area(lakeCut(118, 300)), area(blob(70, 870, 18, 10)), sea],
+  sea: [sea],
+  shallows: [area([[-20, 1120], [150, 1126], [210, 1150], [190, 1190], [230, 1240], [-20, 1240]])],
+  airfields: [area([[355, 132], [435, 132], [435, 190], [355, 190]])],
+  aisles: [line('service', [[300, 1000], [380, 1002]])],
   green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22)), park, meadow, moor, golf, allotment],
   forest: [area(blob(420, 24, 70, 28)), area([[300, 262], [480, 246], [500, 330], [310, 330]])],
   fields: [area([[-10, 285], [90, 272], [130, 290], [120, 345], [-10, 345]])],
@@ -187,6 +193,8 @@ export const features = {
     line('tertiary', [[140, 70], [380, 72]], 'Baker Street'),
     line('motorway', [[-20, 225], [120, 226], [250, 206], [500, 190]], 'North Road'),
     line('raceway', [[20, 455], [100, 446]], 'Straight'),
+    line('service', [[300, 1000], [380, 1002]], 'Row B5'),
+    line('service', [[380, 40], [376, 190]], 'Back Lane'),
   ],
   places: [point('town', [230, 125], 'Testford'), point('city', [462, 985], 'Edgeville'), point('suburb', [400, 140], 'Eastside'), point('hamlet', [400, 600], 'Littleham'), point('island', [420, 236], 'Gull Isle', { rank: 6 }), point('island', [230, 310], 'Mainland', { rank: 1 })],
   waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), line('lake', [[40, 880], [80, 840], [120, 872], [160, 846], [200, 860]], 'Lough Test'), point('lake', [60, 150], 'Round Pond'), point('lake', [400, 630], 'Little Old Fountain'), point('lake', [440, 262], 'Dry Fountain')],

@@ -3,7 +3,7 @@ import { plantRows, type Plant } from '../planting';
 import { lineLength, spaced } from '../shapes';
 import type { StyleSpec } from '../styles';
 import type { Drawing } from './context';
-import { sceneFalls, sceneFences, sceneFerries, sceneFlags, sceneWild, siteSize } from './layers';
+import { sceneFalls, sceneFences, sceneFerries, sceneFlags, sceneReserves, sceneWild, siteSize } from './layers';
 import type { Point, Shape } from './scene';
 import { colorGap, fade, focusColor, lineInk, mix, vividness } from './settings';
 
@@ -363,7 +363,7 @@ function borderColor(style: StyleSpec): string {
 
 export function drawReserves(drawing: Drawing): void {
   const { scene, style, context, steps } = drawing;
-  const reserves = scene.reserves ?? [];
+  const reserves = sceneReserves(scene);
   if (!reserves.length) return;
   const green = mix(style.wood.patternColor ?? style.wood.color, style.ink, 0.15);
   const leaf = colorGap(green, style.paper) >= CLEAR_GAP ? green : mix(lineInk(style), style.paper, 0.35);
@@ -373,7 +373,6 @@ export function drawReserves(drawing: Drawing): void {
     context.beginPath();
     for (const { points } of reserves.flat()) {
       points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
-      context.closePath();
     }
     context.strokeStyle = fade(leaf, 0.12);
     for (const width of RESERVE_WASH) {

@@ -2,7 +2,7 @@ import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
 import { POI_ICONS, STATE_CLASSES, type MapFeatures } from '../features';
 import { labelName } from '../labels';
-import { boundsOf, cutter, innerPoints, insideShape, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
+import { boundsOf, cutter, innerPoints, insideShape, lineDistance, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
 import type { Town } from '../countries';
 import { prepareGrid, type KmGrid } from '../kmgrid';
 import type { Locator } from '../locator';
@@ -74,6 +74,9 @@ export type Scene = {
   pitches?: Pitch[];
   graves?: Shape[];
   marsh?: Shape[];
+  airfields?: Shape[];
+  sea?: Shape[];
+  shallows?: Shape[];
   aprons?: Shape[];
   runways?: { shape: Shape; kind: string }[];
   railBridges?: Shape[];
@@ -115,6 +118,7 @@ const MINIMUM_GREEN_AREA = 60;
 const ROAD_KINDS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'path'];
 const MINIMUM_PITCH_AREA = 25;
 const STREAM_OVERLAP = 3;
+const AISLE_REACH = 1.5;
 const STAIRS_ZOOM = 15;
 const SHORTEST_STAIRS = 9;
 const PATH_KINDS = ['path', 'track'];
@@ -397,6 +401,9 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     }),
     graves: plots(features.graves),
     marsh: plots(features.marsh),
+    airfields: plots(features.airfields),
+    sea: shapes(merged(features.sea)),
+    shallows: features.sea.length ? plots(features.shallows) : [],
     aprons: plots(features.aprons),
     runways: features.runways.map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: String(properties.class) })).filter((way) => onScreen(way.shape)),
     railBridges: shapes(geometries(features.railways.filter(({ properties }) => isBridge(properties)))),
@@ -472,6 +479,14 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     });
   };
 
+  const aisles = lines(features.aisles);
+  const inCarPark = ({ points: way }: Label) => {
+    const middle = way[Math.floor(way.length / 2)];
+    const start = way[Math.floor(way.length / 2) - 1];
+    const spot: Point = [(middle[0] + start[0]) / 2, (middle[1] + start[1]) / 2];
+    return aisles.some((aisle) => lineDistance(spot, aisle.points) < AISLE_REACH);
+  };
+
   const isIsland = (feature: GeoJSONFeature) => feature.properties.class === 'island';
   const islandFits = (feature: GeoJSONFeature) => map.getZoom() <= (ISLAND_ZOOMS[Number(feature.properties.rank)] ?? Infinity);
 
@@ -537,7 +552,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
   };
 
   return {
-    streetNames: lines(features.streetNames).filter((label) => label.name),
+    streetNames: lines(features.streetNames).filter((label) => label.name && !(label.kind === 'service' && inCarPark(label))),
     places: points([...features.places.filter((feature) => !isIsland(feature)).sort((first, second) => Number(first.properties.rank ?? 99) - Number(second.properties.rank ?? 99)), ...features.places.filter((feature) => isIsland(feature) && islandFits(feature))]),
     waterNames: [
       ...points(features.waterNames.filter((feature) => feature.geometry.type === 'Point')),

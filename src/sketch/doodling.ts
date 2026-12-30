@@ -50,8 +50,9 @@ export function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
       ]),
     );
     const built = finder(scene.buildings, scene.height);
+    const flying = finder(scene.airfields ?? [], scene.height);
     const outside = (list: Point[]) => list.filter((spot) => !built(spot));
-    treeCache.set(scene, (spots = { green: outside(green), forest: outside(forest) }));
+    treeCache.set(scene, (spots = { green: outside(green).filter((spot) => !flying(spot)), forest: outside(forest) }));
   }
   return spots;
 }

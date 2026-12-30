@@ -1,4 +1,4 @@
-import { contourLines, hachureStrokes, heightBands, ridgeLines, type Contour, type Hachure } from '../terrain';
+import { contourLines, hachureStrokes, heightBands, onRidges, ridgeLines, type Contour, type Hachure } from '../terrain';
 import { rippleLines, type Ripple } from '../ripples';
 import { splitFields } from '../fields';
 import { hash } from '../ink';
@@ -36,6 +36,12 @@ export function sceneHachures(scene: Scene): Hachure[] {
 export function sceneRidges(scene: Scene): Point[][] {
   return scene.terrain ? ridges(scene.terrain) : [];
 }
+
+export const scenePeaks = remembered((scene: Scene): Scene['peaks'] => {
+  if (!scene.terrain) return scene.peaks;
+  const lifted = onRidges(scene.terrain, scene.peaks.map((peak) => peak.point));
+  return scene.peaks.map((peak, index) => ({ ...peak, point: lifted[index] }));
+});
 
 export const sceneRipples = remembered((scene: Scene): Ripple[] => {
   const sea = scene.land.length > 0;
@@ -252,12 +258,10 @@ const SHORE_ROOM = 7;
 const FENCE_STEP = 4;
 const SHORTEST_FENCE = 8;
 
-export const sceneFences = remembered((scene: Scene): Shape[] => {
-  const bases = scene.military ?? [];
-  if (!bases.length) return [];
-  const wet = finder(scene.water, scene.height);
+function onLandOnly(lines: Line[], water: Shape[], height: number): Shape[] {
+  const wet = finder(water, height);
   const onLand = ({ x, y }: Spots[number]) => [[0, 0], [SHORE_ROOM, 0], [-SHORE_ROOM, 0], [0, SHORE_ROOM], [0, -SHORE_ROOM]].every(([shiftX, shiftY]) => !wet([x + shiftX, y + shiftY]));
-  return bases.flat().flatMap((line): Shape[] => {
+  return lines.flatMap((line): Shape[] => {
     const points = [...line.points, line.points[0]];
     const spots = spaced(points, FENCE_STEP);
     const first = spots.findIndex((spot) => !onLand(spot));
@@ -269,6 +273,23 @@ export const sceneFences = remembered((scene: Scene): Shape[] => {
     }
     return runs.filter((run) => run.length >= SHORTEST_FENCE).map((run) => [{ ...line, points: run, closed: false }]);
   });
+}
+
+export const sceneFences = remembered((scene: Scene): Shape[] => (scene.military?.length ? onLandOnly(scene.military.flat(), scene.water, scene.height) : []));
+
+export const sceneReserves = remembered((scene: Scene): Shape[] => (scene.reserves?.length ? onLandOnly(scene.reserves.flat(), scene.sea ?? [], scene.height) : []));
+
+const SAND_ROW = 5;
+const SAND_STEP = 6;
+const SAND_SHORE = 3;
+
+export const sceneShallows = remembered((scene: Scene): { rows: Plant[]; dots: Plant[]; size: number } => {
+  const size = Math.max(1, siteSize(scene));
+  if (!scene.shallows?.length || !scene.sea?.length) return { rows: [], dots: [], size };
+  const wet = finder(scene.sea, scene.height);
+  const bare = ({ x, y }: Plant) => wet([x, y]) && wet([x - SAND_SHORE, y]) && wet([x + SAND_SHORE, y]);
+  const planted = (row: number, step: number) => scene.shallows!.flatMap((shape) => plantRows(shape, 0, row * size, step * size, scene.width, scene.height)).filter(bare);
+  return { rows: planted(SAND_ROW, SAND_STEP * 2), dots: planted(SAND_ROW * 1.6, SAND_STEP * 1.2), size };
 });
 
 const TOOTH_GAP = 3.4;

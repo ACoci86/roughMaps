@@ -413,8 +413,7 @@ const RIDGE_LIFT = 2.5;
 const RIDGE_ROOM = 0.32;
 const RIDGE_EDGE = 0.5;
 
-export function ridgeLines(terrain: Terrain): Point[][] {
-  const width = (terrain.columns - 1) * terrain.step;
+function ridgeScale(terrain: Terrain): { low: number; high: number; middle: number; lift: number } {
   const height = (terrain.rows - 1) * terrain.step;
   let low = Infinity;
   let high = -Infinity;
@@ -425,7 +424,18 @@ export function ridgeLines(terrain: Terrain): Point[][] {
     sum += value;
   }
   const middle = sum / terrain.heights.length;
-  const lift = Math.min(RIDGE_LIFT / terrain.metres, (height * RIDGE_ROOM) / Math.max(1, high - low));
+  return { low, high, middle, lift: Math.min(RIDGE_LIFT / terrain.metres, (height * RIDGE_ROOM) / Math.max(1, high - low)) };
+}
+
+export function onRidges(terrain: Terrain, points: Point[]): Point[] {
+  const { middle, lift } = ridgeScale(terrain);
+  return points.map(([x, y]): Point => [x, y - (heightAt(terrain, x, y) - middle) * lift]);
+}
+
+export function ridgeLines(terrain: Terrain): Point[][] {
+  const width = (terrain.columns - 1) * terrain.step;
+  const height = (terrain.rows - 1) * terrain.step;
+  const { low, high, middle, lift } = ridgeScale(terrain);
   const sampleXs: number[] = [];
   for (let sampleX = 0; sampleX <= width; sampleX += terrain.step) sampleXs.push(sampleX);
   const horizon = new Float32Array(sampleXs.length).fill(Infinity);

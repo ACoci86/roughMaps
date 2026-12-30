@@ -20,7 +20,10 @@ export type Country = {
 };
 
 type CountryRow = [string[], string, [string, number, number] | null, [number, number], [number, number, number, number], Polygon[]];
-type Nature = { lakes: [string, Polygon[]][]; rivers: [string, number, Ring[]][] };
+type Lake = [string, Polygon[]];
+type River = [string, number, Ring[]];
+type Nature = { lakes: Lake[]; rivers: River[]; cells?: string[] };
+type Waters = { lakes: [number, ...Lake][]; rivers: [number, ...River][] };
 
 export type Town = { point: Point; capital: boolean };
 
@@ -71,6 +74,10 @@ const DETAIL_ZOOM = 5.5;
 const MAXIMUM_DETAIL_FILES = 40;
 const details = new Map<number, Promise<Polygon[] | null>>();
 const loadedDetails = new Map<number, Polygon[]>();
+const WATER_CELL = 15;
+const CELLS_AROUND = 24;
+const waters = new Map<string, Promise<Waters | null>>();
+const loadedWaters = new Map<string, Waters>();
 
 function inBounds(map: MapLibreMap, [west, south, east, north]: Country['extent']): boolean {
   const view = map.getBounds();
@@ -78,11 +85,51 @@ function inBounds(map: MapLibreMap, [west, south, east, north]: Country['extent'
   return [-360, 0, 360].some((shift) => east + shift >= view.getWest() && west + shift <= view.getEast());
 }
 
+function cellsInView(map: MapLibreMap, known: string[]): string[] {
+  const view = map.getBounds();
+  const cells = new Set<string>();
+  for (let column = Math.floor(view.getWest() / WATER_CELL); column <= Math.floor(view.getEast() / WATER_CELL); column++) {
+    for (let row = Math.floor(view.getSouth() / WATER_CELL); row <= Math.floor(view.getNorth() / WATER_CELL); row++) {
+      cells.add(`${((((column + CELLS_AROUND / 2) % CELLS_AROUND) + CELLS_AROUND) % CELLS_AROUND) - CELLS_AROUND / 2}_${row}`);
+    }
+  }
+  return known.filter((cell) => cells.has(cell));
+}
+
+function loadWaters(cell: string): Promise<Waters | null> {
+  let request = waters.get(cell);
+  if (!request) {
+    request = fetch(`/waters/${cell}.json`)
+      .then((response) => (response.ok ? (response.json() as Promise<Waters>) : null))
+      .then((found) => {
+        if (found) loadedWaters.set(cell, found);
+        return found;
+      })
+      .catch(() => null);
+    waters.set(cell, request);
+  }
+  return request;
+}
+
+function natureInView(map: MapLibreMap, nature: Nature): Nature {
+  const cells = map.getZoom() >= DETAIL_ZOOM ? cellsInView(map, nature.cells ?? []) : [];
+  const found = cells.map((cell) => loadedWaters.get(cell));
+  if (!found.length || !found.every((cell) => cell !== undefined)) return nature;
+  const lakes = new Map<number, Lake>();
+  const rivers = new Map<number, River>();
+  for (const cell of found) {
+    for (const [id, ...lake] of cell.lakes) lakes.set(id, lake);
+    for (const [id, ...river] of cell.rivers) rivers.set(id, river);
+  }
+  return { lakes: [...lakes.values()], rivers: [...rivers.values()] };
+}
+
 export async function loadDetails(map: MapLibreMap): Promise<void> {
   if (!ready || map.getZoom() < DETAIL_ZOOM) return;
   const wanted = ready.countries.filter((country) => inBounds(map, country.extent)).slice(0, MAXIMUM_DETAIL_FILES);
-  await Promise.all(
-    wanted.map((country) => {
+  await Promise.all([
+    ...cellsInView(map, ready.nature.cells ?? []).map(loadWaters),
+    ...wanted.map((country) => {
       let request = details.get(country.index);
       if (!request) {
         request = fetch(`/detail/${country.index}.json`)
@@ -96,7 +143,7 @@ export async function loadDetails(map: MapLibreMap): Promise<void> {
       }
       return request;
     }),
-  );
+  ]);
 }
 
 export async function loadCountryData(): Promise<void> {
@@ -186,11 +233,8 @@ function pieceSizes(shape: Shape): { point: Point; size: number }[] {
 
 function around([pointX, pointY]: Point, name: string, gap: number): Point[] {
   const half = name.length * 4.6 + 12;
-  return [
-    [pointX, pointY + gap],
-    [pointX + half, pointY],
-    [pointX - half, pointY],
-  ];
+  const beside = [half, half + 14].flatMap((reach) => [0, -9, 9].flatMap((rise): Point[] => [[pointX + reach, pointY + rise], [pointX - reach, pointY + rise]]));
+  return [[pointX, pointY + gap], ...beside];
 }
 
 function freeSpot(start: Point, name: string, shape: Shape, towns: Town[]): Point {
@@ -263,7 +307,7 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     land.push(shape);
     const [labelLongitude, labelLatitude] = country.label;
     const point = clear(labelLongitude, labelLatitude) ? project(labelLongitude, labelLatitude) : null;
-    if (point && onScreen(point)) places.push({ name: isFocus ? country.names[0] : country.short, kind: isFocus ? FOCUS_SIZE : 'nation', points: [point] });
+    if (point && onScreen(point)) places.push({ name: isFocus || country.short.includes('.') ? country.names[0] : country.short, kind: isFocus ? FOCUS_SIZE : 'nation', points: [point] });
     else if (isFocus) places.push({ name: country.names[0], kind: FOCUS_SIZE, points: [[width / 2, height / 2]] });
     if (country.capital) {
       const [name, capitalLongitude, capitalLatitude] = country.capital;
@@ -312,9 +356,10 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     }
   }
 
+  const nature = natureInView(map, loaded.nature);
   const lakes: Shape[] = [];
   const waterNames: Label[] = [];
-  for (const [name, polygons] of loaded.nature.lakes) {
+  for (const [name, polygons] of nature.lakes) {
     const shape = toShape(polygons);
     if (!shape.length || !inView(shape)) continue;
     lakes.push(shape);
@@ -331,7 +376,7 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
 
   const rivers: { shape: Shape; rank: number }[] = [];
   const minimumRank = zoom < 4 ? 4 : zoom < 5.5 ? 6 : 9;
-  for (const [name, rank, parts] of loaded.nature.rivers) {
+  for (const [name, rank, parts] of nature.rivers) {
     if (rank > minimumRank) continue;
     const shape = simplifyShape(
       parts.map((part) => projectRing(part, false)).filter((line): line is Line => line !== null),

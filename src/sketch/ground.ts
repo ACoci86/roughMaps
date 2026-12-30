@@ -7,7 +7,7 @@ import type { Drawing } from './context';
 import type { Shape } from './scene';
 import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sceneRipples } from './layers';
 import { drawCliffs, drawDryLakes, drawFalls, drawFerries, drawMilitary, drawRaces, drawReserves, drawWild } from './wild';
-import { drawAllotments, drawFlowers, drawPlaygrounds, drawRunningTracks, drawSpeckles } from './gardens';
+import { drawAllotments, drawFlowers, drawPlaygrounds, drawRunningTracks, drawShallows, drawSpeckles } from './gardens';
 import { drawQuarries } from './quarries';
 import { drawGraves, drawMarsh, drawPitches, drawRunways } from './sites';
 import { colorGap, fade, lineInk, mix, vividness } from './settings';
@@ -291,6 +291,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   drawRaces(drawing);
   areas('water', scene.water, () => style.water, { parts: scene.waterParts });
   if (!scene.land.length) drawRipples(drawing);
+  drawShallows(drawing);
   drawReserves(drawing);
   drawMilitary(drawing);
   drawCliffs(drawing);

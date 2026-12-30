@@ -11,6 +11,7 @@ const load = (name) => JSON.parse(readFileSync(join(folder, `${name}.geojson`), 
 const round = (n, digits = 2) => Math.round(n * 10 ** digits) / 10 ** digits;
 const TOLERANCE = 0.012;
 const DETAIL_TOLERANCE = 0.0015;
+const WATER_TOLERANCE = 0.003;
 
 function away([px, py], [ax, ay], [bx, by]) {
   const dx = bx - ax;
@@ -41,10 +42,10 @@ function simplify(points, tolerance) {
   return points.filter((_, i) => keep[i]);
 }
 
-function ring(points, detail = false) {
+function ring(points, detail = false, tolerance = detail ? DETAIL_TOLERANCE : TOLERANCE) {
   const out = [];
   const digits = detail ? 3 : 2;
-  for (const [x, y] of simplify(points, detail ? DETAIL_TOLERANCE : TOLERANCE)) {
+  for (const [x, y] of simplify(points, tolerance)) {
     const p = [round(x, digits), round(y, digits)];
     const last = out[out.length - 1];
     if (!last || last[0] !== p[0] || last[1] !== p[1]) out.push(p);
@@ -52,16 +53,16 @@ function ring(points, detail = false) {
   return out;
 }
 
-function polygons(geometry, detail = false) {
+function polygons(geometry, detail = false, tolerance = undefined) {
   const list = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
   return list
-    .map((rings) => rings.map((r) => ring(r, detail)).filter((r) => r.length >= 4))
+    .map((rings) => rings.map((r) => ring(r, detail, tolerance)).filter((r) => r.length >= 4))
     .filter((rings) => rings.length > 0);
 }
 
-function lines(geometry) {
+function lines(geometry, detail = false, tolerance = undefined) {
   const list = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : [];
-  return list.map((l) => ring(l)).filter((l) => l.length >= 2);
+  return list.map((l) => ring(l, detail, tolerance)).filter((l) => l.length >= 2);
 }
 
 function size(outer) {
@@ -247,6 +248,37 @@ const rivers = load('ne_50m_rivers_lake_centerlines')
   .map(({ properties: p, geometry }) => [p.name ?? '', p.scalerank ?? 9, lines(geometry)])
   .filter(([, , parts]) => parts.length);
 
+const CELL = 15;
+const waterFolder = new URL('../public/waters/', import.meta.url);
+rmSync(waterFolder, { recursive: true, force: true });
+mkdirSync(waterFolder, { recursive: true });
+const cells = new Map();
+const share = (kind, entry, points) => {
+  const [w, s, e, n] = boxOf(points);
+  for (let column = Math.floor(w / CELL); column <= Math.floor(e / CELL); column++) {
+    for (let row = Math.floor(s / CELL); row <= Math.floor(n / CELL); row++) {
+      const key = `${column}_${row}`;
+      if (!cells.has(key)) cells.set(key, { lakes: [], rivers: [] });
+      cells.get(key)[kind].push(entry);
+    }
+  }
+};
+let count = 0;
+const WRONG_NAMES = { 'Lago di Como': 'Lago Maggiore' };
+for (const file of ['ne_10m_lakes', 'ne_10m_lakes_europe']) {
+  for (const { properties: p, geometry } of load(file)) {
+    const shapes = polygons(geometry, true, WATER_TOLERANCE);
+    const name = (file === 'ne_10m_lakes' && WRONG_NAMES[p.name]) || (p.name ?? '');
+    if (shapes.length) share('lakes', [count++, name, shapes], shapes.flatMap((rings) => rings[0]));
+  }
+}
+for (const { properties: p, geometry } of [...load('ne_10m_rivers_lake_centerlines'), ...load('ne_10m_rivers_europe')]) {
+  if (!geometry || /lake centerline/i.test(p.featurecla)) continue;
+  const parts = lines(geometry, true, WATER_TOLERANCE);
+  if (parts.length) share('rivers', [count++, p.name ?? '', p.scalerank ?? 9, parts], parts.flat());
+}
+for (const [key, cell] of cells) writeFileSync(new URL(`${key}.json`, waterFolder), JSON.stringify(cell));
+
 writeFileSync(new URL('../public/countries.json', import.meta.url), JSON.stringify(countries));
-writeFileSync(new URL('../public/nature.json', import.meta.url), JSON.stringify({ lakes, rivers }));
+writeFileSync(new URL('../public/nature.json', import.meta.url), JSON.stringify({ lakes, rivers, cells: [...cells.keys()].sort() }));
 console.log(`Wrote ${countries.length} countries, ${lakes.length} lakes, ${rivers.length} rivers`);

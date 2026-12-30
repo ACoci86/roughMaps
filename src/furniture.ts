@@ -2,11 +2,14 @@ import type { RoughCanvas } from 'roughjs/bin/canvas';
 import type { Options } from 'roughjs/bin/core';
 import type { Rect } from './poster';
 
-type Box = [number, number, number, number];
+export type Box = [number, number, number, number];
 export type Colors = { paper: string; ink: string };
 
 const EARTH_CIRCUMFERENCE = 40075016.686;
 const MARGIN = 22;
+const BOX_MARGIN = 14;
+const BOX_GAP = 8;
+const COVER_ROOM = 8;
 
 export function compassRadius(width: number, height: number): number {
   const side = Math.min(width, height);
@@ -36,6 +39,26 @@ export function furnitureBoxes(width: number, height: number, area: Rect, bearin
     [centerX - reach, centerY - radius - 22, centerX + reach, centerY + reach],
     [left - 6, area.bottom - MARGIN - 34, left + (area.right - area.left) * 0.24, area.bottom - MARGIN + 8],
   ];
+}
+
+const overlaps = (first: Box, second: Box) => first[0] < second[2] && first[2] > second[0] && first[1] < second[3] && first[3] > second[1];
+
+export function clearestBox(usual: Box, area: Rect, taken: Box[], busy: [number, number][]): Box {
+  const [wide, tall] = [usual[2] - usual[0], usual[3] - usual[1]];
+  const covered = ([left, top, right, bottom]: Box) => busy.filter(([x, y]) => x > left - COVER_ROOM && x < right + COVER_ROOM && y > top - COVER_ROOM && y < bottom + COVER_ROOM).length;
+  const corners = [area.left + BOX_MARGIN, area.right - BOX_MARGIN - wide].flatMap((left) =>
+    [1, -1].flatMap((step): Box[] => {
+      let top = step > 0 ? area.top + BOX_MARGIN : area.bottom - BOX_MARGIN - tall;
+      for (let tries = 0; tries <= taken.length; tries++) {
+        const box: Box = [left, top, left + wide, top + tall];
+        const blocker = taken.find((other) => overlaps(box, other));
+        if (!blocker) return top >= area.top && top + tall <= area.bottom ? [box] : [];
+        top = step > 0 ? blocker[3] + BOX_GAP : blocker[1] - BOX_GAP - tall;
+      }
+      return [];
+    }),
+  );
+  return corners.reduce((best, box) => (covered(box) < covered(best) ? box : best), usual);
 }
 
 export function drawCompass(

@@ -3,7 +3,7 @@ import type { Placer } from '../labels';
 import { plantRows, rowAngle } from '../planting';
 import { boundsOf, insideShape, lineLength, ringArea } from '../shapes';
 import type { Drawing } from './context';
-import { sceneSpeckles, siteSize } from './layers';
+import { sceneShallows, sceneSpeckles, siteSize } from './layers';
 import type { Point, Shape } from './scene';
 import { colorGap, fade, lineInk, mix, vividness } from './settings';
 
@@ -36,6 +36,35 @@ export function drawSpeckles({ scene, style, context, steps }: Drawing): void {
     context.beginPath();
     for (const { x, y, seed } of speckles) {
       const reach = (0.35 + 0.45 * hash(seed + 0.2)) * size;
+      addBox(context, x - reach, y - reach * 0.8, reach * 2, reach * 1.6);
+    }
+    context.fill();
+    context.restore();
+  });
+}
+
+export function drawShallows({ scene, style, context, steps }: Drawing): void {
+  const { rows, dots, size } = sceneShallows(scene);
+  if (!rows.length && !dots.length) return;
+  const sand = style.sand.color.startsWith('#') ? style.sand.color : style.paper;
+  steps.push(() => {
+    context.save();
+    context.lineCap = 'round';
+    context.strokeStyle = fade(sand, 0.92);
+    context.lineWidth = 4.3 * size;
+    context.beginPath();
+    for (const { x, y, seed } of rows) {
+      const reach = (4 + 3.6 * hash(seed + 0.6)) * size;
+      const tilt = (hash(seed + 0.4) - 0.5) * 1.6 * size;
+      context.moveTo(x - reach, y - tilt);
+      context.lineTo(x + reach, y + tilt);
+    }
+    context.stroke();
+    context.fillStyle = mix(sand, lineInk(style), 0.45);
+    context.beginPath();
+    for (const { x, y, seed } of dots) {
+      if (hash(seed + 0.3) > 0.7) continue;
+      const reach = (0.4 + 0.45 * hash(seed + 0.2)) * size;
       addBox(context, x - reach, y - reach * 0.8, reach * 2, reach * 1.6);
     }
     context.fill();

@@ -212,6 +212,7 @@ const WIDEST_PART_GAP = 125;
 const PART_GAP_GROWTH = 4;
 const MAXIMUM_LANDMARKS = 10;
 const LANDMARK_GAP = 60;
+const OPEN_SEA = 90;
 
 export function formatHeight(metres: number): string {
   return `${metres.toLocaleString('en-US')} m`;
@@ -433,6 +434,14 @@ export function layoutLabels(
     }
   };
 
+  const sea = scene.sea?.length ? finder(scene.sea, scene.height) : null;
+  const atSea = ({ centerX, centerY, angle }: Glyph) =>
+    sea !== null &&
+    [-OPEN_SEA, -OPEN_SEA / 2, 0, OPEN_SEA / 2, OPEN_SEA].every((reach) => {
+      const [x, y] = [centerX - Math.sin(angle) * reach, centerY + Math.cos(angle) * reach];
+      return x < 0 || y < 0 || x > scene.width || y > scene.height || sea([x, y]);
+    });
+
   const placeLines = (labels: Label[], size: (label: Label) => number, role: PlacedLabel['role']) => {
     const centres = new Map<string, Point[]>();
     for (const label of labels) {
@@ -442,6 +451,7 @@ export function layoutLabels(
       const glyphs = along(context, label.name, label.points, textSize, family);
       if (!glyphs) continue;
       const middle = glyphs[Math.floor(glyphs.length / 2)];
+      if (role === 'water' && atSea(middle)) continue;
       const same = centres.get(label.name) ?? [];
       if (same.some(([centreX, centreY]) => Math.hypot(centreX - middle.centerX, centreY - middle.centerY) < SAME_NAME_GAP)) continue;
       if (!placer.tryAdd(glyphBoxes(glyphs, textSize))) continue;

@@ -232,6 +232,82 @@ test('army fences stay on land, and a cliff across water becomes a waterfall', a
   assert.equal(sceneFalls(scene).length, 1);
 });
 
+test('airports have no trees, low tide sand stays in the sea, and car park rows have no names', async () => {
+  const { prepareScene, sceneShallows, spotsFor } = await import(`${bundle}drawing.mjs?coast`);
+  const scene = prepareScene(map, features, 'Testford');
+  const inside = ([x, y]) => x > 355 && x < 435 && y > 132 && y < 190;
+  assert.equal(spotsFor(scene).green.filter(inside).length, 0);
+  assert.ok(spotsFor({ ...scene, airfields: [] }).green.some(inside));
+  const { rows, dots } = sceneShallows(scene);
+  assert.ok(rows.length > 20 && dots.length > 20);
+  assert.ok([...rows, ...dots].every(({ x, y }) => y > 1130 && x < 235));
+  assert.equal(sceneShallows({ ...scene, sea: [] }).rows.length, 0);
+  const streets = scene.streetNames.map((label) => label.name);
+  assert.ok(streets.includes('Back Lane') && !streets.includes('Row B5'));
+});
+
+test('sea park borders stop at the shore, and rivers have no name in open sea', async () => {
+  const { prepareScene, sceneReserves, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?sea`);
+  const box = (left, top, right, bottom) => [{ points: [[left, top], [right, top], [right, bottom], [left, bottom]], closed: true }];
+  const base = { width: 400, height: 400, zoom: 15, reserves: [box(100, 100, 300, 300)], water: [box(0, 0, 400, 400)] };
+  assert.equal(sceneReserves(base).length, 1);
+  assert.equal(sceneReserves({ ...base, sea: [box(0, 0, 400, 400)] }).length, 0);
+  const scene = prepareScene(map, features, 'Testford');
+  const pen = createCanvas(10, 10).getContext('2d');
+  const named = (sea) => layoutLabels(pen, { ...scene, sea }, new Placer(scene.width, scene.height), 1, 'Gaegu').some(({ glyphs }) => glyphs.map((glyph) => glyph.text).join('') === 'River Plume');
+  assert.ok(named(scene.sea));
+  assert.ok(!named([box(-20, 0, 500, 700)]));
+});
+
+test('mountains sit on the ridgelines, and the height chart leaves the route free', async () => {
+  const { prepareScene, scenePeaks, ridgeLines, clearestBox } = await import(`${bundle}drawing.mjs?ridges`);
+  const scene = prepareScene(map, features, 'Testford');
+  const land = terrain();
+  const [peak] = scenePeaks({ ...scene, terrain: land });
+  assert.ok(peak.point[1] < scene.peaks[0].point[1] - 20);
+  const nearest = Math.min(...ridgeLines(land).flat().map(([x, y]) => Math.hypot(x - peak.point[0], y - peak.point[1])));
+  assert.ok(nearest < 10);
+  const area = { left: 0, top: 0, right: 600, bottom: 400 };
+  const usual = [14, 276, 194, 344];
+  assert.deepEqual(clearestBox(usual, area, [], []), usual);
+  assert.deepEqual(clearestBox(usual, area, [[10, 10, 90, 100]], [[60, 300]]), [14, 108, 194, 176]);
+  assert.deepEqual(clearestBox(usual, area, [], [[60, 340], [60, 50]]), [406, 14, 586, 82]);
+});
+
+test('a close country map has the finer lakes, and every capital has a name', async () => {
+  const { loadCountryData, loadDetails, prepareCountryScene, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?country`);
+  const asked = globalThis.fetch;
+  globalThis.fetch = async (url) => new Response(readFileSync(`${root}public${url}`));
+  const view = (center, zoom) => {
+    const world = 512 * 2 ** zoom;
+    const project = ([longitude, latitude]) => ({ x: 480 + ((longitude - center[0]) / 360) * world, y: 320 - ((latitude - center[1]) / 360) * world * 1.45 });
+    const reach = [(480 / world) * 360, (320 / world / 1.45) * 360];
+    return {
+      getContainer: () => ({ clientWidth: 960, clientHeight: 640 }),
+      getCenter: () => ({ toArray: () => center }),
+      getZoom: () => zoom,
+      getBearing: () => 0,
+      getBounds: () => ({ getWest: () => center[0] - reach[0], getEast: () => center[0] + reach[0], getSouth: () => center[1] - reach[1], getNorth: () => center[1] + reach[1] }),
+      project,
+    };
+  };
+  await loadCountryData();
+  const close = view([8.2, 46.8], 7);
+  const rough = prepareCountryScene(close, 'Switzerland', '').lakes.length;
+  await loadDetails(close);
+  const scene = prepareCountryScene(close, 'Switzerland', '');
+  assert.ok(scene.lakes.length > rough + 5);
+  assert.ok(scene.waterNames.every((label) => label.name !== 'Lago di Como' || label.points[0][0] > 500));
+  const italy = prepareCountryScene(view([12.6, 41.5], 5), 'Italy', '');
+  globalThis.fetch = asked;
+  const pen = createCanvas(10, 10).getContext('2d');
+  const placer = new Placer(960, 640);
+  placer.add(italy.towns.map(({ point: [x, y] }) => [x - 7, y - 7, x + 7, y + 7]));
+  const names = layoutLabels(pen, italy, placer, 1, 'Gaegu').map(({ glyphs }) => glyphs.map((glyph) => glyph.text).join(''));
+  assert.ok(names.includes('San Marino'));
+  assert.ok(italy.places.every((place) => !place.name.includes('. ')));
+});
+
 test('ferry lines side by side become one', async () => {
   const { prepareScene, sceneFerries } = await import(`${bundle}drawing.mjs?ferries`);
   const scene = prepareScene(map, features, 'Testford');

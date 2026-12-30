@@ -1,17 +1,20 @@
 import { Placer, loadLabelFonts, loadMapFont } from '../labels';
 import { drawPosterTitle, drawBorder, loadTitleFont, posterLayout, type PosterLayout, type Rect } from '../poster';
-import { drawCompass, drawScaleBar, furnitureBoxes } from '../furniture';
+import { clearestBox, drawCompass, drawScaleBar, furnitureBoxes, type Box } from '../furniture';
 import { drawPin, loadPinFonts, pinBoxes } from '../pins';
 import { drawRoute } from '../routes';
 import { drawProfile, profileBox } from '../profile';
 import { gridNote } from '../kmgrid';
 import { drawLocator, locatorBox } from '../locator';
+import { spaced } from '../shapes';
 import { TERRAIN_CREDIT } from '../terrain';
 import type { Drawing, Step } from './context';
 import { drawGridNumbers, drawNames } from './lettering';
+import type { Point } from './scene';
 import { fade, focusColor, mix } from './settings';
 
 const CREDIT_WIDTH = 165;
+const PIN_WEIGHT = 6;
 
 function trimPaper({ style, settings, context, width, height }: Drawing, sheet: PosterLayout, trim: number): Step {
   const sheetWidth = width - trim * 2;
@@ -92,15 +95,17 @@ export async function drawExtras(drawing: Drawing, preview: boolean, cancelled: 
     ...(settings.credit ? ['© OpenStreetMap contributors', ...(relief === 'none' ? [] : [TERRAIN_CREDIT])] : []),
     ...(kmGrid ? [gridNote(kmGrid)] : []),
   ];
-  if (creditLines.length) {
-    placer.add([[creditAt[0] - (creditLines.length > 1 ? 215 : 175), creditAt[1] - 16 * creditLines.length, creditAt[0], creditAt[1]]]);
-  }
-  if (settings.compass) placer.add(furnitureBoxes(sheetWidth, sheetHeight, area, scene.bearing));
+  const creditBox: Box | null = creditLines.length ? [creditAt[0] - (creditLines.length > 1 ? 215 : 175), creditAt[1] - 16 * creditLines.length, creditAt[0], creditAt[1]] : null;
+  if (creditBox) placer.add([creditBox]);
+  const furniture = settings.compass ? furnitureBoxes(sheetWidth, sheetHeight, area, scene.bearing) : [];
+  placer.add(furniture);
+  const taken = [...furniture, ...sheet.reserved.map(([left, top, right, bottom]): Box => [left + trim, top + trim, right + trim, bottom + trim]), ...(creditBox ? [creditBox] : [])];
+  const busy = [...scene.routes.flatMap(({ points }) => spaced(points, 10).map(({ x, y }): Point => [x, y])), ...pins.flatMap(({ point }) => Array<Point>(PIN_WEIGHT).fill(point))];
   const locator = settings.locator && !scene.land.length ? scene.locator : null;
-  const locatorArea = locator ? locatorBox(area, locator, title && sheet.title && settings.titleLayout === 'corner' ? sheet.title.bottom + trim : 0) : null;
+  const locatorArea = locator ? clearestBox(locatorBox(area, locator, title && sheet.title && settings.titleLayout === 'corner' ? sheet.title.bottom + trim : 0), area, taken, busy) : null;
   if (locatorArea) placer.add([[locatorArea[0] - 4, locatorArea[1] - 4, locatorArea[2] + 4, locatorArea[3] + 4]]);
   const profile = settings.profile && !scene.land.length ? scene.profile : null;
-  const profileArea = profile ? profileBox(area, settings.compass) : null;
+  const profileArea = profile ? clearestBox(profileBox(area, settings.compass), area, [...taken, ...(locatorArea ? [locatorArea] : [])], busy) : null;
   if (profileArea) placer.add([profileArea]);
   placer.add(pinBoxes(context, pins, scene.center, area.right, settings.labelFont, settings.pinScale));
   placer.add(scene.towns.map(({ point: [townX, townY] }) => [townX - 7, townY - 7, townX + 7, townY + 7] as [number, number, number, number]));
