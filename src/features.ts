@@ -39,6 +39,7 @@ export type MapFeatures = {
   borders: GeoJSONFeature[];
   quarries: GeoJSONFeature[];
   roadNumbers: GeoJSONFeature[];
+  exits: GeoJSONFeature[];
   stations: GeoJSONFeature[];
   parkNames: GeoJSONFeature[];
   reserves: GeoJSONFeature[];
@@ -81,6 +82,8 @@ export const POI_ICONS: Record<string, string> = {
   college: 'school',
   library: 'school',
   attraction: 'star',
+  stadium: 'star',
+  zoo: 'star',
   theatre: 'star',
   cinema: 'star',
   campsite: 'tent',
@@ -98,7 +101,7 @@ const isArea: ExpressionSpecification = ['match', ['geometry-type'], ['Polygon',
 const isRail: ExpressionSpecification = ['match', ['get', 'class'], RAIL, true, false];
 const notRail: ExpressionSpecification = ['match', ['get', 'class'], NOT_ROADS, false, true];
 const isTunnel: ExpressionSpecification = ['==', ['get', 'brunnel'], 'tunnel'];
-const isPath: ExpressionSpecification = ['==', ['get', 'class'], 'path'];
+const isSmallWay: ExpressionSpecification = ['match', ['get', 'class'], ['path', 'track', 'service'], true, false];
 const isNationalPark: ExpressionSpecification = ['==', ['get', 'class'], 'national_park'];
 const isDry: ExpressionSpecification = ['==', ['get', 'intermittent'], 1];
 const isLift: ExpressionSpecification = ['==', ['get', 'class'], 'aerialway'];
@@ -129,7 +132,7 @@ export function readFeatures(map: Map): MapFeatures {
     lifts: read(map, 'transportation', ['all', isLine, isLift]),
     buildings: read(map, 'building'),
     bridges: read(map, 'transportation', isArea),
-    roads: read(map, 'transportation', ['all', isLine, notRail, ['!', ['all', isPath, isTunnel]]]),
+    roads: read(map, 'transportation', ['all', isLine, notRail, ['!', ['all', isSmallWay, isTunnel]]]),
     railways: read(map, 'transportation', ['all', isLine, isRail, ['!', isTunnel]]),
     streetNames: read(map, 'transportation_name', ['has', 'name']),
     places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'island', 'hamlet'], true, false]),
@@ -160,6 +163,7 @@ export function readFeatures(map: Map): MapFeatures {
     borders: read(map, 'boundary', ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]]),
     quarries: read(map, 'landuse', ['==', ['get', 'class'], 'quarry']),
     roadNumbers: read(map, 'transportation_name', ['all', isLine, ['has', 'ref'], ['match', ['get', 'class'], NUMBERED, true, false]]),
+    exits: read(map, 'transportation_name', ['all', ['==', ['get', 'subclass'], 'junction'], ['has', 'ref'], ['match', ['get', 'class'], ['motorway', 'trunk'], true, false]]),
     stations: read(map, 'poi', ['all', ['has', 'name'], ['==', ['get', 'class'], 'railway']]),
     reserves: read(map, 'park', ['all', isArea, isNationalPark]),
     reserveNames: read(map, 'park', ['all', ['has', 'name'], isNationalPark]).filter((feature) => feature.geometry.type === 'Point'),

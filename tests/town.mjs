@@ -122,6 +122,12 @@ export const features = {
     numbered('primary', [[140, 678], [500, 672]], 'N7;N9'),
     numbered('primary', [[140, 678], [500, 672]], 'not a number'),
   ],
+  exits: [
+    point('motorway', [60, 1000], undefined, { subclass: 'junction', ref: '9' }),
+    point('motorway', [66, 1003], undefined, { subclass: 'junction', ref: '9' }),
+    point('trunk', [440, 1096], undefined, { subclass: 'junction', ref: '12A' }),
+    point('trunk', [380, 1096], undefined, { subclass: 'junction', ref: 'not a number' }),
+  ],
   stations: [point('railway', [150, 712], 'Test Central', { subclass: 'station' }), point('railway', [360, 742], 'Tram Stop', { subclass: 'tram_stop' })],
   parkNames: [point('park', [238, 628], 'Town Park', { subclass: 'park' }), point('garden', [246, 634], 'Tiny Garden', { subclass: 'garden' })],
   borders: [border([[470, -20], [464, 120], [474, 250], [468, 400]]), border([[468, 400], [476, 520], [466, 680]], 1)],
@@ -157,6 +163,7 @@ export const features = {
     line('primary', [[140, 678], [500, 672]]),
     line('minor', [[144, 138], [380, 140]], 'Chapel Row'),
     line('service', [[380, 40], [376, 190]]),
+    feature('LineString', [[270, 1060], [350, 1036], [480, 1044]].map(at), { class: 'trunk', brunnel: 'tunnel' }),
     line('secondary_construction', [[20, 1066], [130, 1072], [210, 1104]]),
     line('path', [[20, 40], [60, 70], [100, 62], [138, 80]]),
     line('track', [[10, 300], [80, 310], [160, 330]]),
@@ -193,6 +200,7 @@ export const features = {
     point('castle', [440, 884], 'Castle', { rank: 30 }),
     point('monument', [60, 762], 'Column', { rank: 9 }),
     point('harbor', [190, 906], 'Harbour', { rank: 10 }),
+    point('stadium', [214, 1090], 'Test Arena', { rank: 11, ...Object.fromEntries(['de', 'es', 'fr', 'ga', 'it', 'ja', 'pl', 'pt'].map((code) => [`name:${code}`, 'Arena'])) }),
   ],
   peaks: [point('peak', [100, 205], 'Test Peak', { ele: 812 }), point('volcano', [430, 760], 'Smoke Hill', { ele: 1204 })],
 };

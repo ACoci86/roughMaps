@@ -28,7 +28,7 @@ function roundabout(points: Point[], radius: number): boolean {
   return Math.abs(turned) > ROUNDABOUT_TURN && lineLength(points) / Math.abs(turned) < radius;
 }
 
-function beside(points: Point[], distance: number): Point[] {
+export function beside(points: Point[], distance: number): Point[] {
   return points.map(([x, y], index): Point => {
     const [fromX, fromY] = points[Math.max(0, index - 1)];
     const [toX, toY] = points[Math.min(points.length - 1, index + 1)];

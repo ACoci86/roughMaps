@@ -1,5 +1,6 @@
 import type { Label, Peak, Point, Scene } from './sketch';
-import type { Shape } from './sketch/scene';
+import { ICON_RADIUS } from './doodles';
+import type { Poi, Shape } from './sketch/scene';
 import { accentHidesLetter, borrowedLetters, canDrawAccents, drawAccent, hasAccent, withoutAccents } from './accents';
 import { HERSHEY_FONTS } from './hershey';
 import { boundsOf, finder, insideRing, insideShape, lineDistance, lineLength } from './shapes';
@@ -101,8 +102,13 @@ function measured(text: string, family: string): string {
   return family === LATIN_FONT ? withoutAccents(text) : text;
 }
 
+function landmarksOf(scene: Scene): Poi[] {
+  if (scene.zoom < LANDMARK_ZOOM) return [];
+  return scene.pois.filter(({ name, fame = 0 }) => fame >= LEAST_FAME && name.length <= LONGEST_LANDMARK).sort((first, second) => (second.fame ?? 0) - (first.fame ?? 0));
+}
+
 function allLabels(scene: Scene): string[] {
-  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? []), ...(scene.airports ?? []), ...(scene.ridgeNames ?? [])].map((label) => label.name);
+  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? []), ...(scene.airports ?? []), ...(scene.ridgeNames ?? []), ...landmarksOf(scene)].map((label) => label.name);
 }
 
 export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void> {
@@ -127,13 +133,15 @@ export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void
 type Box = [number, number, number, number];
 type Glyph = { text: string; centerX: number; centerY: number; angle: number; width: number };
 
+type MarkKind = Peak['kind'] | 'station' | 'stop' | 'plane' | 'landmark';
+
 export type PlacedLabel = {
   glyphs: Glyph[];
   size: number;
   bold: boolean;
   role: 'place' | 'street' | 'water' | 'peak' | 'terrain' | 'station' | 'park';
   family: string;
-  mark?: { kind: Peak['kind'] | 'station' | 'stop' | 'plane'; point: Point };
+  mark?: { kind: MarkKind; point: Point };
 };
 
 const PLACE_SIZES: Record<string, number> = {
@@ -182,6 +190,11 @@ const RIDGE_SHIFTS = [20, -20, 30, -30];
 const SMALLEST_NAMED_ISLE = 0.22;
 const SMALL_ISLANDS = ['isle', 'islet'];
 const MAXIMUM_AIRPORTS = 6;
+const LANDMARK_ZOOM = 13;
+const LEAST_FAME = 8;
+const LONGEST_LANDMARK = 30;
+const MAXIMUM_LANDMARKS = 10;
+const LANDMARK_GAP = 60;
 
 export function formatHeight(metres: number): string {
   return `${metres.toLocaleString('en-US')} m`;
@@ -338,6 +351,7 @@ export function layoutLabels(
   scale: number,
   chosen: string,
   contours: Label[] = [],
+  icons = true,
 ): PlacedLabel[] {
   const placed: PlacedLabel[] = [];
 
@@ -405,7 +419,7 @@ export function layoutLabels(
     .slice(0, MAXIMUM_PEAKS)
     .forEach(placePeak);
 
-  const placeMarked = (label: Label, base: number, bold: boolean, reach: number, kind: 'station' | 'stop' | 'plane'): boolean => {
+  const placeMarked = (label: Label, base: number, bold: boolean, reach: number, kind: MarkKind): boolean => {
     const [x, y] = label.points[0];
     const size = Math.round(base * scale * 10) / 10;
     const family = labelFamily(label.name, scene.center, chosen);
@@ -415,7 +429,7 @@ export function layoutLabels(
     for (const spot of spots) {
       const glyphs = straight(context, label.name, spot, family);
       if (!placer.tryAdd([[x - reach, y - reach, x + reach, y + reach], ...glyphBoxes(glyphs, size)])) continue;
-      placed.push({ glyphs, size, bold, role: 'station', family, mark: { kind, point: [x, y] } });
+      placed.push({ glyphs, size, bold, role: 'station', family, mark: { kind, point: label.points[0] } });
       return true;
     }
     return false;
@@ -433,6 +447,18 @@ export function layoutLabels(
     if (!(small ? placeMarked(station, 12, false, 4.5, 'stop') : placeMarked(station, 15, true, 8, 'station'))) continue;
     stationCount++;
     if (small) stops.push([x, y]);
+  }
+
+  const known = new Set([...scene.places, ...(scene.airports ?? []), ...(scene.stations ?? [])].map((label) => label.name));
+  const landmarks = new Map<string, Point>();
+  for (const { name, point } of landmarksOf(scene)) {
+    if (landmarks.size >= MAXIMUM_LANDMARKS) break;
+    if (known.has(name) || landmarks.has(name) || [...landmarks.values()].some((other) => Math.hypot(other[0] - point[0], other[1] - point[1]) < LANDMARK_GAP)) continue;
+    const before = placed.length;
+    const label = { name, kind: 'landmark', points: [point] };
+    if (icons) placeMarked(label, 14, true, ICON_RADIUS + 1, 'landmark');
+    else placePoint(label, 14, true, 'station');
+    if (placed.length > before) landmarks.set(name, point);
   }
 
   const nameWidth = (label: Label, base: number, bold: boolean) => {
@@ -546,7 +572,7 @@ export function layoutLabels(
   const streetRank = (kind: string) => STREET_SIZES[kind] ?? 0;
   placeLines(
     scene.streetNames
-      .filter((label) => streetRank(label.kind) > 0)
+      .filter((label) => streetRank(label.kind) > 0 && !landmarks.has(label.name))
       .sort((first, second) => streetRank(second.kind) - streetRank(first.kind) || lineLength(second.points) - lineLength(first.points)),
     (label) => streetRank(label.kind),
     'street',

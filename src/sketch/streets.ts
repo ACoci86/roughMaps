@@ -2,7 +2,7 @@ import { hash } from '../ink';
 import { spaced } from '../shapes';
 import type { Areas } from './areas';
 import { blockLift } from './blocks';
-import { drawDecks, drawRails, planBridges } from './bridges';
+import { beside, drawDecks, drawRails, planBridges } from './bridges';
 import type { Drawing } from './context';
 import type { Shape } from './scene';
 import { drawHighlights } from './highlights';
@@ -25,6 +25,7 @@ const ROAD_WIDTHS: Record<string, number> = {
 const FAR_WIDTHS: Record<string, number> = { motorway: 2.6, trunk: 2.2, primary: 1.7, secondary: 1.2, tertiary: 0.8 };
 const FAR_EDGE = 0.75;
 const NEAR_ZOOM = 15;
+const WIDE_TUNNEL = 3;
 
 function drawStairs(drawing: Drawing, inner: number): void {
   const { scene, style, context, roughness, steps } = drawing;
@@ -125,6 +126,22 @@ function drawUnfinished(drawing: Drawing, inner: number): void {
   }
 }
 
+function drawRoadTunnels(drawing: Drawing, inner: number): void {
+  const { scene, style } = drawing;
+  const roadWidth = roadWidths(drawing, inner);
+  const { colors, edge, fill } = style.road;
+  const byKind = new Map<string, Shape[]>();
+  for (const { shape, kind } of scene.roadTunnels ?? []) byKind.set(kind, [...(byKind.get(kind) ?? []), shape]);
+  for (const [kind, shapes] of byKind) {
+    const width = roadWidth(kind);
+    const stroke = [edge, colors?.[kind], fill].find((color) => color && colorGap(color, style.paper) > UNFINISHED_GAP) ?? lineInk(style);
+    const wide = width >= WIDE_TUNNEL;
+    const half = width / 2 + 0.4;
+    const lines = wide ? shapes.map((shape) => shape.flatMap((line) => [half, -half].map((distance) => ({ ...line, points: beside(line.points, distance) })))) : shapes;
+    drawDashes(drawing, lines, stroke, wide ? 1 : Math.max(0.9, width * 0.5), wide ? [5, 4] : [4, 3]);
+  }
+}
+
 function drawPaperGrid(drawing: Drawing, grid: string): void {
   const { context, width, height } = drawing;
   drawing.steps.push(() => {
@@ -170,6 +187,7 @@ export function drawStreets(drawing: Drawing, areas: Areas): void {
     const bridges = planBridges(drawing, (kind) => roadWidth(kind) * (1 + 2 * Math.max(0, style.road.edgeRatio)));
     drawDecks(drawing, bridges.under);
     drawTracks(drawing, inner);
+    drawRoadTunnels(drawing, inner);
     drawRoads(drawing, inner);
     drawUnfinished(drawing, inner);
     drawDecks(drawing, bridges.over);

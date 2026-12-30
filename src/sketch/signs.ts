@@ -10,6 +10,9 @@ const MOST_SIGNS = 22;
 const SAME_ROAD_GAP = 300;
 const SIGN_GAP = 80;
 const EDGE = 30;
+const MOST_EXITS = 30;
+const EXIT_GAP = 52;
+const SAME_EXIT_GAP = 130;
 const PLACES = [0.5, 0.3, 0.7, 0.15, 0.85];
 
 export function drawRoadSigns(drawing: Drawing, placer: Placer): void {
@@ -62,6 +65,50 @@ export function drawRoadSigns(drawing: Drawing, placer: Placer): void {
       context.textBaseline = 'middle';
       write(text);
       if (big) write(style.paper);
+      context.restore();
+    });
+  }
+  context.restore();
+}
+
+export function drawExits(drawing: Drawing, placer: Placer): void {
+  const { scene, style, settings, context, text, steps } = drawing;
+  const exits = scene.exits ?? [];
+  if (!exits.length) return;
+  const size = 10.5 * settings.labelScale;
+  const font = textFont(size, true, settings.labelFont);
+  const kept: { name: string; at: Point }[] = [];
+  const high = size * 0.74;
+  context.save();
+  context.font = font;
+  for (const { name, points: [at] } of exits) {
+    if (kept.length >= MOST_EXITS) break;
+    const half = Math.max(high, context.measureText(name).width / 2 + size * 0.36);
+    const apart = kept.every((other) => Math.hypot(other.at[0] - at[0], other.at[1] - at[1]) >= (other.name === name ? SAME_EXIT_GAP : EXIT_GAP));
+    if (!apart || !placer.tryAdd([[at[0] - half - 1, at[1] - high - 1, at[0] + half + 1, at[1] + high + 1]])) continue;
+    kept.push({ name, at });
+    steps.push(() => {
+      const loose = (seed: number) => 1 + (hash(at[0] + seed) - 0.5) * 0.16;
+      const [left, right, top, bottom] = [half * loose(1), half * loose(2), high * loose(3), high * loose(4)];
+      const [x, y] = at;
+      context.save();
+      context.beginPath();
+      context.moveTo(x - left, y);
+      context.bezierCurveTo(x - left, y - top * 0.55, x - left * 0.55, y - top, x, y - top);
+      context.bezierCurveTo(x + right * 0.55, y - top, x + right, y - top * 0.55, x + right, y);
+      context.bezierCurveTo(x + right, y + bottom * 0.55, x + right * 0.55, y + bottom, x, y + bottom);
+      context.bezierCurveTo(x - left * 0.55, y + bottom, x - left, y + bottom * 0.55, x - left, y);
+      context.closePath();
+      context.fillStyle = style.paper;
+      context.fill();
+      context.strokeStyle = text;
+      context.lineWidth = 1.1;
+      context.stroke();
+      context.font = font;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillStyle = text;
+      context.fillText(name, x, y + size * 0.04);
       context.restore();
     });
   }

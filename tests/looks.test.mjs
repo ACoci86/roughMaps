@@ -147,6 +147,17 @@ test('towns are shaded only from far, and helicopter pads show only near', async
   assert.equal(near.roads.filter((road) => road.unfinished).length, 1);
 });
 
+test('road tunnels, motorway exits and famous places are read from the map', async () => {
+  const { prepareScene } = await import(`${bundle}drawing.mjs?sights`);
+  const near = prepareScene(map, features, 'Testford');
+  const far = prepareScene({ ...map, getZoom: () => 10 }, features, 'Testford');
+  assert.equal(near.roadTunnels.length, 1);
+  assert.equal(near.roads.length, features.roads.length - 1);
+  assert.deepEqual(near.exits.map((exit) => exit.name), ['9', '9', '12A']);
+  assert.equal(far.exits.length, 0);
+  assert.deepEqual(near.pois.filter((poi) => poi.fame >= 8).map((poi) => poi.name), ['Test Arena']);
+});
+
 test('water stored twice in the map is drawn once', async () => {
   const { prepareScene } = await import(`${bundle}drawing.mjs?water`);
   assert.equal(prepareScene(map, features, 'Testford').waterParts.length, features.water.length - 1);

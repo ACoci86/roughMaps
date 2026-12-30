@@ -5,7 +5,7 @@ import { gridNumber } from '../kmgrid';
 import type { Rect } from '../poster';
 import type { Drawing } from './context';
 import { drawSwings } from './gardens';
-import { drawRoadSigns } from './signs';
+import { drawExits, drawRoadSigns } from './signs';
 import { drawHelipads } from './sites';
 import { doodleDrawer } from './doodling';
 import { sceneBoats, sceneContours } from './layers';
@@ -54,14 +54,20 @@ export function drawGridNumbers(drawing: Drawing, placer: Placer, area: Rect): v
   context.restore();
 }
 
-function drawIcons(drawing: Drawing, placer: Placer): void {
+function drawIcons(drawing: Drawing, placer: Placer, named: Point[]): void {
   const { scene, roughness, wobble, text, steps } = drawing;
   const drawDoodle = doodleDrawer(drawing);
   const radius = ICON_RADIUS + 1;
   const kept: Point[] = [];
   const shown = scene.pois
     .map((poi, index) => ({ poi, index }))
-    .filter(({ poi: { point: [iconX, iconY] } }) => {
+    .sort((first, second) => Number(named.includes(second.poi.point)) - Number(named.includes(first.poi.point)))
+    .filter(({ poi: { point } }) => {
+      const [iconX, iconY] = point;
+      if (named.includes(point)) {
+        kept.push(point);
+        return true;
+      }
       if (kept.length >= MAXIMUM_ICONS) return false;
       if (kept.some(([keptX, keptY]) => Math.hypot(keptX - iconX, keptY - iconY) < ICON_SPACING * 2)) return false;
       if (!placer.tryAdd([[iconX - radius, iconY - radius, iconX + radius, iconY + radius]])) return false;
@@ -120,13 +126,16 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
           .filter((contour) => contour.major)
           .map((contour): Label => ({ name: String(contour.height), kind: 'contour', points: contour.points }))
       : [];
-  const labels = settings.labels ? layoutLabels(context, scene, placer, settings.labelScale, settings.labelFont, contourLabels) : [];
+  const labels = settings.labels ? layoutLabels(context, scene, placer, settings.labelScale, settings.labelFont, contourLabels, settings.doodles) : [];
 
   drawing.names.push(...labels.flatMap(labelBoxes));
-  if (settings.labels) drawRoadSigns(drawing, placer);
+  if (settings.labels) {
+    drawRoadSigns(drawing, placer);
+    drawExits(drawing, placer);
+  }
   if (settings.doodles) {
     drawBoats(drawing, placer);
-    drawIcons(drawing, placer);
+    drawIcons(drawing, placer, labels.flatMap(({ mark }) => (mark?.kind === 'landmark' ? [mark.point] : [])));
     drawSwings(drawing, placer);
     drawHelipads(drawing, placer);
   }
@@ -135,7 +144,7 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
   const waterInk = (wave && [0.35, 0.55, 0.75].map((share) => mix(wave, text, share)).find((ink) => colorGap(ink, style.paper) >= CLEAR_NAME)) || text;
   labels.forEach((label, index) => {
     const mark = label.mark;
-    if (!mark) return;
+    if (!mark || mark.kind === 'landmark') return;
     steps.push(() => {
       const [markX, markY] = mark.point;
       const pen = { ...decor, seed: index + 501, stroke: text, strokeWidth: 1.2 };

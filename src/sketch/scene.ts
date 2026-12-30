@@ -22,7 +22,7 @@ type Road = { shape: Shape; kind: string; bridge?: boolean; unfinished?: boolean
 type Pitch = { shape: Shape; sport: string };
 type Stream = { shape: Shape; kind: string; dry: boolean };
 export type Label = { name: string; kind: string; points: Point[]; spots?: Point[] };
-export type Poi = { name: string; icon: string; rank: number; point: Point };
+export type Poi = { name: string; icon: string; rank: number; point: Point; fame?: number };
 export type Peak = { name: string; ele: number | null; kind: 'peak' | 'saddle' | 'volcano'; point: Point };
 
 export type Scene = {
@@ -88,7 +88,9 @@ export type Scene = {
   ferries?: Shape[];
   borders?: { shape: Shape; disputed: boolean }[];
   quarries?: Shape[];
+  roadTunnels?: { shape: Shape; kind: string }[];
   roadNumbers?: Label[];
+  exits?: Label[];
   stations?: Label[];
   parkNames?: Label[];
   reserves?: Shape[];
@@ -118,6 +120,11 @@ const ISLAND_ZOOMS = [0, 8.5, 12, 14.5, 15.5];
 const ISLAND_KINDS = ['island', 'island', 'island', 'island', 'isle'];
 const ISLAND_SHIFT = 24;
 const ROAD_NUMBER = /^[A-Z]{0,3}[ -]?\d{1,4}[A-Z]?$/i;
+const EXIT_NUMBER = /^\d{1,3}[ -]?[A-Z]?$/i;
+const EXIT_ZOOM = 10.5;
+const LANDMARK_ICONS = ['star', 'museum', 'castle', 'monument', 'worship', 'school'];
+const NOT_LANDMARKS = ['artwork', 'viewpoint', 'school', 'cinema'];
+const FOREIGN_NAME = /^name:(?!latin$|nonlatin$)/;
 const STATION_ORDER = ['station', 'halt', 'subway', 'tram_stop'];
 const PEAK_KINDS = ['peak', 'saddle', 'volcano'] as const;
 const FLOWER_ZOOM = 14;
@@ -323,6 +330,16 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     .filter((polygon) => polygon.coordinates.length > 0);
   const besideWater = cutter(water, STREAM_OVERLAP);
 
+  const [roadTunnels, roads] = [true, false].map((tunnel) =>
+    features.roads
+      .filter(({ properties }) => (properties.brunnel === 'tunnel') === tunnel)
+      .map(({ geometry, properties }) => {
+        const shape = toShape(map, geometry);
+        return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()), bridge: isBridge(properties), unfinished: String(properties.class).endsWith('_construction') };
+      })
+      .filter((road) => onScreen(road.shape)),
+  );
+
   const scene: Scene = {
     width,
     height,
@@ -357,12 +374,8 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     buildings: blocks.map((block) => block.shape),
     buildingHeights: blocks.map((block) => block.height),
     bridges: shapes(geometries(features.bridges)),
-    roads: features.roads
-      .map(({ geometry, properties }) => {
-        const shape = toShape(map, geometry);
-        return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()), bridge: isBridge(properties), unfinished: String(properties.class).endsWith('_construction') };
-      })
-      .filter((road) => onScreen(road.shape)),
+    roads,
+    roadTunnels,
     railways: features.railways
       .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: trackKind(properties) }))
       .filter((track) => onScreen(track.shape)),
@@ -466,7 +479,8 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
       seenPoi.add(key);
       const subclass = String(feature.properties.subclass);
       const icon = (subclass === 'alpine_hut' || subclass === 'wilderness_hut' ? POI_ICONS[subclass] : POI_ICONS[String(feature.properties.class)]) ?? 'star';
-      return [{ name: name(feature), icon, rank: icon === 'castle' ? 0 : Number(feature.properties.rank ?? 99), point }];
+      const fame = LANDMARK_ICONS.includes(icon) && !NOT_LANDMARKS.includes(subclass) ? Object.keys(feature.properties).filter((key) => FOREIGN_NAME.test(key)).length : 0;
+      return [{ name: name(feature), icon, rank: icon === 'castle' ? 0 : Number(feature.properties.rank ?? 99), point, fame }];
     })
     .sort((first, second) => first.rank - second.rank);
 
@@ -488,6 +502,16 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     if (!ROAD_NUMBER.test(number)) return [];
     return lines([feature]).map((label) => ({ ...label, name: number }));
   });
+
+  const exits =
+    map.getZoom() < EXIT_ZOOM
+      ? []
+      : features.exits.flatMap(({ geometry, properties }): Label[] => {
+          const number = String(properties.ref).split(';')[0].trim();
+          if (geometry.type !== 'Point' || !EXIT_NUMBER.test(number)) return [];
+          const at = project(geometry.coordinates);
+          return visible(at) ? [{ name: number, kind: String(properties.class), points: [at] }] : [];
+        });
 
   const ranked = (list: GeoJSONFeature[], order: string[]): Label[] => {
     const kindOf = ({ properties }: GeoJSONFeature) => String(properties.subclass ?? properties.class);
@@ -515,6 +539,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     pois,
     peaks,
     roadNumbers,
+    exits,
     stations: ranked(features.stations.filter(({ properties }) => STATION_ORDER.includes(String(properties.subclass))), STATION_ORDER),
     parkNames: ranked([...features.reserveNames, ...features.parkNames], PARK_ORDER),
     airports: ranked(features.airports.filter(({ properties }) => !HELIPORT.test(String(properties.name)) && map.getZoom() >= (AIRPORT_ZOOMS[String(properties.class)] ?? SMALL_AIRPORT_ZOOM)), Object.keys(AIRPORT_ZOOMS)),
