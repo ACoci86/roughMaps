@@ -4,7 +4,7 @@ import { chosenFamily } from './labels';
 import { HERSHEY_FONTS, HERSHEY_NOTES } from './hershey';
 
 export type PosterColors = { paper: string; ink: string };
-export type TitleLayout = 'bottom' | 'top' | 'corner';
+export type TitleLayout = 'bottom' | 'top' | 'corner' | 'corner_right';
 export type Rect = { left: number; top: number; right: number; bottom: number };
 type Box = [number, number, number, number];
 
@@ -31,6 +31,7 @@ export const TITLE_FONT_NOTES: Record<string, string> = {
 export const TITLE_LAYOUTS: { id: TitleLayout; label: string; note: string }[] = [
   { id: 'bottom', label: 'Bottom strip', note: 'A band under the map' },
   { id: 'top', label: 'Top strip', note: 'A band above the map' },
+  { id: 'corner_right', label: 'Right corner label', note: 'A small box in the bottom-right corner' },
   { id: 'corner', label: 'Corner label', note: 'A small box in the top-left corner' },
 ];
 
@@ -49,6 +50,7 @@ export function layoutIcon(layout: TitleLayout): SVGSVGElement {
   rectangle(0.75, 0.75, 26.5, 18.5, 'sheet');
   if (layout === 'bottom') rectangle(2.5, 13.5, 23, 4, 'band');
   else if (layout === 'top') rectangle(2.5, 2.5, 23, 4, 'band');
+  else if (layout === 'corner_right') rectangle(12, 13.5, 23, 4, 'band');
   else rectangle(2.5, 2.5, 11, 4.5, 'band');
   return svg;
 }
@@ -113,6 +115,12 @@ export function posterLayout(width: number, height: number, border: boolean, tit
     const boxHeight = band * 0.85;
     const left = inner.left + inset * 1.5;
     const top = inner.top + inset * 1.5;
+    box = { left, top, right: left + boxWidth, bottom: top + boxHeight };
+  } else if (title.layout === 'corner_right') {
+    const boxWidth = Math.min(innerWidth * 0.55, Math.max(220, innerWidth * 0.36));
+    const boxHeight = band * 0.85;
+    const left = inner.right - boxWidth - inset * 1.5;
+    const top = inner.bottom - boxHeight - inset * 1.5;
     box = { left, top, right: left + boxWidth, bottom: top + boxHeight };
   } else {
     box = { left: inner.left + inset, top: inner.bottom - band, right: inner.right - inset, bottom: inner.bottom - inset };
