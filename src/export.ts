@@ -35,6 +35,7 @@ export const SIZES: OutputSize[] = [
   { id: 'frame-50x70', label: 'Frame 50 × 70 cm', width: 500, height: 700, unit: 'mm', group: 'Frames' },
   { id: 'frame-18x24', label: 'Frame 18 × 24 in', width: 18, height: 24, unit: 'in', group: 'Frames' },
   { id: 'frame-24x36', label: 'Frame 24 × 36 in', width: 24, height: 36, unit: 'in', group: 'Frames' },
+  { id: 'frame-200x300', label: 'Frame 200 × 300 mm', width: 200, height: 300, unit: 'mm', group: 'Frames' },  
   { id: CUSTOM_SIZE, label: 'Custom size', width: 200, height: 280, unit: 'mm', group: 'Custom' },
   { id: 'insta-post', label: 'Instagram post', width: 1080, height: 1350, unit: 'px', group: 'Social' },
   { id: 'insta-story', label: 'Instagram story', width: 1080, height: 1920, unit: 'px', group: 'Social' },
