@@ -23,6 +23,7 @@ export type Drawing = {
   wobble: Options;
   decor: Options;
   text: string;
+  names: [number, number, number, number][];
   outlineWidth: number;
   hasOutline: boolean;
   inked: boolean;

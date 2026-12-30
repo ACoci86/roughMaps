@@ -41,6 +41,16 @@ export type MapFeatures = {
   roadNumbers: GeoJSONFeature[];
   stations: GeoJSONFeature[];
   parkNames: GeoJSONFeature[];
+  reserves: GeoJSONFeature[];
+  reserveNames: GeoJSONFeature[];
+  airports: GeoJSONFeature[];
+  ridgeNames: GeoJSONFeature[];
+  railTunnels: GeoJSONFeature[];
+  counties: GeoJSONFeature[];
+  allotments: GeoJSONFeature[];
+  flowers: GeoJSONFeature[];
+  tracks: GeoJSONFeature[];
+  playgrounds: GeoJSONFeature[];
 };
 
 const SOURCE = 'openmaptiles';
@@ -59,8 +69,10 @@ export const POI_ICONS: Record<string, string> = {
   place_of_worship: 'worship',
   museum: 'museum',
   art_gallery: 'museum',
-  castle: 'museum',
-  monument: 'museum',
+  castle: 'castle',
+  monument: 'monument',
+  harbor: 'anchor',
+  ferry_terminal: 'anchor',
   hospital: 'hospital',
   school: 'school',
   college: 'school',
@@ -83,6 +95,7 @@ const isRail: ExpressionSpecification = ['match', ['get', 'class'], RAIL, true, 
 const notRail: ExpressionSpecification = ['match', ['get', 'class'], NOT_ROADS, false, true];
 const isTunnel: ExpressionSpecification = ['==', ['get', 'brunnel'], 'tunnel'];
 const isPath: ExpressionSpecification = ['==', ['get', 'class'], 'path'];
+const isNationalPark: ExpressionSpecification = ['==', ['get', 'class'], 'national_park'];
 const isLift: ExpressionSpecification = ['==', ['get', 'class'], 'aerialway'];
 
 function planted(kinds: string[]): ExpressionSpecification {
@@ -142,6 +155,16 @@ export function readFeatures(map: Map): MapFeatures {
     quarries: read(map, 'landuse', ['==', ['get', 'class'], 'quarry']),
     roadNumbers: read(map, 'transportation_name', ['all', isLine, ['has', 'ref'], ['match', ['get', 'class'], NUMBERED, true, false]]),
     stations: read(map, 'poi', ['all', ['has', 'name'], ['==', ['get', 'class'], 'railway']]),
+    reserves: read(map, 'park', ['all', isArea, isNationalPark]),
+    reserveNames: read(map, 'park', ['all', ['has', 'name'], isNationalPark]).filter((feature) => feature.geometry.type === 'Point'),
+    airports: read(map, 'aerodrome_label', ['has', 'name']),
+    ridgeNames: read(map, 'mountain_peak', ['all', isLine, ['has', 'name']]),
+    railTunnels: read(map, 'transportation', ['all', isLine, ['==', ['get', 'class'], 'rail'], isTunnel]),
+    counties: read(map, 'boundary', ['all', ['>', ['get', 'admin_level'], 2], ['<=', ['get', 'admin_level'], 6], ['!=', ['get', 'maritime'], 1]]),
+    allotments: read(map, 'landcover', planted(['allotments'])),
+    flowers: read(map, 'landcover', planted(['flowerbed'])),
+    tracks: read(map, 'landuse', ['==', ['get', 'class'], 'track']),
+    playgrounds: read(map, 'landuse', ['==', ['get', 'class'], 'playground']),
     parkNames: read(map, 'poi', ['all', ['has', 'name'], planted(NAMED_PARKS)]),
   };
 }

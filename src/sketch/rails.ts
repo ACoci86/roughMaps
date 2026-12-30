@@ -2,7 +2,8 @@ import { hash } from '../ink';
 import { spaced } from '../shapes';
 import type { Drawing } from './context';
 import type { Point, Track } from './scene';
-import { colorGap, lineInk } from './settings';
+import { colorGap, lineInk, mix } from './settings';
+import { drawDashes } from './wild';
 
 const CELL = 4;
 const CLEAR_GAP = 40;
@@ -36,11 +37,12 @@ function crowd(size: number): (x: number, y: number, track: number) => boolean {
 
 export function drawTracks(drawing: Drawing, inner: number): void {
   const { scene, style, context, roughness, steps, sketched, paint, line } = drawing;
-  if (!scene.railways.length) return;
   const size = Math.min(1.7, Math.max(0.75, 2 ** ((scene.zoom - 15) * 0.5))) * inner;
   const ink = colorGap(style.rail, style.paper) < CLEAR_GAP ? lineInk(style) : style.rail;
   const loose = Math.min(1.3, 0.4 + roughness * 0.6);
 
+  if (scene.railTunnels?.length) drawDashes(drawing, scene.railTunnels, mix(ink, style.paper, 0.35), 1.4 * size, [3, 5]);
+  if (!scene.railways.length) return;
   scene.railways.forEach(({ shape, kind }, index) => {
     sketched(() => paint(line('rail', shape, index), { stroke: ink, strokeWidth: RAIL_PENS[kind] * size }));
   });

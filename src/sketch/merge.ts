@@ -11,6 +11,8 @@ export type MergeView = { box: Box; squeeze: number; tolerance: number; pixel: n
 
 const merges = new Map<string, Merge>();
 const KEEP_MERGES = 3;
+const LAST_TILE_ZOOM = 14;
+const TILE_OVERHANG = 0.08;
 let mergeRound = 0;
 
 export function clipRing(ring: Position[], [west, south, east, north]: Box): Position[] {
@@ -38,6 +40,32 @@ export function clipRing(ring: Position[], [west, south, east, north]: Box): Pos
     points.push(points[0]);
   }
   return points;
+}
+
+function tileNorth(row: number, tiles: number): number {
+  return (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / tiles))) * 180) / Math.PI;
+}
+
+export function withoutOverhang(rings: Position[][], zoom: number): Position[][] {
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [longitude, latitude] of rings[0] ?? []) {
+    west = Math.min(west, longitude);
+    east = Math.max(east, longitude);
+    south = Math.min(south, latitude);
+    north = Math.max(north, latitude);
+  }
+  if (west > east) return rings;
+  const tiles = 2 ** Math.min(LAST_TILE_ZOOM, Math.floor(zoom));
+  const middle = (((south + north) / 2) * Math.PI) / 180;
+  const column = Math.floor(((west + east) / 720 + 0.5) * tiles);
+  const row = Math.floor(((1 - Math.asinh(Math.tan(middle)) / Math.PI) / 2) * tiles);
+  const tile: Box = [(column / tiles) * 360 - 180, tileNorth(row + 1, tiles), ((column + 1) / tiles) * 360 - 180, tileNorth(row, tiles)];
+  const [slackX, slackY] = [(tile[2] - tile[0]) * TILE_OVERHANG, (tile[3] - tile[1]) * TILE_OVERHANG];
+  const over = [tile[0] - west, tile[1] - south, east - tile[2], north - tile[3]];
+  const cuts = over.map((distance, side) => distance > 0 && distance < (side % 2 ? slackY : slackX));
+  if (!cuts.some(Boolean)) return rings;
+  const box = tile.map((edge, side) => (cuts[side] ? edge : side < 2 ? -Infinity : Infinity)) as Box;
+  return rings.map((ring) => clipRing(ring, box)).filter((ring) => ring.length > 3);
 }
 
 function mergeDetail(zoom: number): number {

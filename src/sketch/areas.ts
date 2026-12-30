@@ -1,6 +1,6 @@
 import type { AreaPaint } from '../styles';
 import { fillOffset, onlyFill, onlyLines } from '../ink';
-import { hatchAngle, mainAngle, ringArea, simplifyShape, splitPieces } from '../shapes';
+import { boundsOf, finder, hatchAngle, insideShape, mainAngle, ringArea, simplifyShape, splitPieces } from '../shapes';
 import { drawSmallBlock, lowestY, turning, wallShapes, type Raise } from './blocks';
 import type { Drawing } from './context';
 import type { Point, Scene, Shape } from './scene';
@@ -17,6 +17,9 @@ const SMALL_BUILDING_AREA = 45;
 const SMALL_BATCH = 1500;
 const TINY_BUILDING_AREA = 22;
 const MINIMUM_HOLE_AREA = 80;
+const OPEN_WATER_REACH = 32;
+const OPEN_WATER_STEP = 24;
+const OPEN_WATER_COVER = 0.12;
 
 function prepared(scene: Scene, inked: boolean, layer: string, list: Shape[]): Prepared[] {
   const buildings = layer === 'buildings';
@@ -60,6 +63,46 @@ function flowAngle(flows: Point[][], part: Shape, width: number, height: number)
     }
   }
   return best < Math.max(width, height) * 0.35 ? angle : undefined;
+}
+
+function openSpots(shape: Shape, width: number, height: number): Point[] {
+  const inside = finder([shape], height);
+  const [left, top, right, bottom] = boundsOf(shape[0].points);
+  const [from, to] = [[Math.max(0, left), Math.max(0, top)], [Math.min(width, right), Math.min(height, bottom)]];
+  if (to[0] - from[0] < OPEN_WATER_REACH || to[1] - from[1] < OPEN_WATER_REACH) return [];
+  const around = Array.from({ length: 8 }, (_, step): Point => [Math.cos((step * Math.PI) / 4) * OPEN_WATER_REACH, Math.sin((step * Math.PI) / 4) * OPEN_WATER_REACH]);
+  const spots: Point[] = [];
+  let wet = 0;
+  for (let y = from[1] + OPEN_WATER_STEP / 2; y < to[1]; y += OPEN_WATER_STEP) {
+    for (let x = from[0] + OPEN_WATER_STEP / 2; x < to[0]; x += OPEN_WATER_STEP) {
+      if (!inside([x, y])) continue;
+      wet++;
+      const clear = ([shiftX, shiftY]: Point) => {
+        const at: Point = [x + shiftX, y + shiftY];
+        return at[0] < 0 || at[1] < 0 || at[0] > width || at[1] > height || inside(at);
+      };
+      if (around.every(clear)) spots.push([x, y]);
+    }
+  }
+  const cover = (wet * OPEN_WATER_STEP ** 2) / ((to[0] - from[0]) ** 2 + (to[1] - from[1]) ** 2);
+  return cover >= OPEN_WATER_COVER ? spots : [];
+}
+
+function touches(part: Shape, inOpen: (point: Point) => boolean, spots: Point[], width: number, height: number): boolean {
+  if (spots.some((spot) => insideShape(spot, part))) return true;
+  const { points } = part[0];
+  let tried = 0;
+  for (let index = 1; index < points.length && tried < 5; index++) {
+    const [[fromX, fromY], [toX, toY]] = [points[index - 1], points[index]];
+    const span = Math.hypot(toX - fromX, toY - fromY);
+    const [middleX, middleY] = [(fromX + toX) / 2, (fromY + toY) / 2];
+    if (span < 3 || middleX < 0 || middleY < 0 || middleX > width || middleY > height) continue;
+    const probe = [1.5, -1.5].map((side): Point => [middleX - ((toY - fromY) / span) * side, middleY + ((toX - fromX) / span) * side]).find((point) => insideShape(point, part));
+    if (!probe) continue;
+    tried++;
+    if (inOpen(probe)) return true;
+  }
+  return false;
 }
 
 function smallTone({ settings, style }: Drawing, paint: AreaPaint): string {
@@ -173,6 +216,8 @@ export function areaPainter(drawing: Drawing): Areas {
     const mode = inked ? 'inked' : 'plain';
     const baseKey = `${layer}|base|${hasOutline}|${roughness}|${mode}`;
     const shapes = prepared(scene, inked, layer, list);
+    const spots = split ? shapes.map(({ shape }) => (shape.length ? openSpots(shape, width, height) : [])) : [];
+    const open = spots.map((list) => list.length > 0);
     const order = shapes.map((_, index) => index);
     if (raise) order.sort((first, second) => lowestY(shapes[first].shape) - lowestY(shapes[second].shape));
     order.forEach((index) => {
@@ -221,7 +266,7 @@ export function areaPainter(drawing: Drawing): Areas {
         } else {
           paint(onlyFill(base), { stroke: 'none', fill: areaPaint.color });
         }
-        const patterned = !split && forced !== 'solid' && settings.fillWeight > 0 && (forced || (areaPaint.pattern && areaPaint.patternColor));
+        const patterned = (!split || open[index]) && forced !== 'solid' && settings.fillWeight > 0 && (forced || (areaPaint.pattern && areaPaint.patternColor));
         if (patterned) {
           const fill = patternFill(areaPaint, forced, settings.fillWeight, layerDensity(settings, layer));
           if (tilt !== undefined && fill.fillStyle !== 'dots') fill.hachureAngle = hatchAngle(tilt);
@@ -251,7 +296,11 @@ export function areaPainter(drawing: Drawing): Areas {
     const areaPaint = look(0);
     if (forced === 'solid' || settings.fillWeight <= 0 || (!forced && (!areaPaint.pattern || !areaPaint.patternColor))) return;
     const [offsetX, offsetY] = fillOffset(layer.length * 101, roughness);
+    const openShapes = shapes.filter((_, index) => open[index]).map(({ shape }) => shape);
+    const openCentres = spots.filter((_, index) => open[index]).flat();
+    const inOpen = finder(openShapes, height);
     parts.forEach((part, partIndex) => {
+      if (openShapes.length && touches(part, inOpen, openCentres, width, height)) return;
       sketched(() => {
         const fill = patternFill(areaPaint, forced, settings.fillWeight, layerDensity(settings, layer));
         if (fill.fillStyle !== 'dots') fill.hachureAngle = hatchAngle((flowAngle(flows, part, width, height) ?? mainAngle(part)) + ((partIndex * 37) % 11) - 5);

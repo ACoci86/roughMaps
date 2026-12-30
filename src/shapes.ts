@@ -28,6 +28,17 @@ export function outerHull(points: Point[]): Point[] {
   return [...half(sorted), ...half(sorted.reverse())];
 }
 
+export function lineDistance([pointX, pointY]: Point, points: Point[]): number {
+  let least = Infinity;
+  for (let index = 1; index < points.length; index++) {
+    const [fromX, fromY] = points[index - 1];
+    const [alongX, alongY] = [points[index][0] - fromX, points[index][1] - fromY];
+    const place = Math.min(1, Math.max(0, ((pointX - fromX) * alongX + (pointY - fromY) * alongY) / (alongX ** 2 + alongY ** 2 || 1)));
+    least = Math.min(least, Math.hypot(pointX - fromX - alongX * place, pointY - fromY - alongY * place));
+  }
+  return least;
+}
+
 export function lineLength(points: Point[]): number {
   let total = 0;
   for (let index = 1; index < points.length; index++) total += Math.hypot(points[index][0] - points[index - 1][0], points[index][1] - points[index - 1][1]);

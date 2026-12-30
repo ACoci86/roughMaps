@@ -7,6 +7,7 @@ import { sceneFlags, sceneWild, siteSize } from './layers';
 import type { Point, Shape } from './scene';
 import { colorGap, fade, focusColor, lineInk, mix, vividness } from './settings';
 
+type Box = [number, number, number, number];
 type Pen = { stroke: string; width: number; fill?: string; halo?: string };
 
 const TRACK_METRES = 13;
@@ -16,18 +17,37 @@ const BORDER_DASH = [13, 6, 2, 6];
 const DISPUTED_DASH = [5, 6];
 const BORDER_WASH = [15, 10, 5];
 const CLEAR_GAP = 100;
+const NAME_ROW = 40;
+const NAME_GAP = 5;
+const RESERVE_WASH = [9, 5];
+const RESERVE_DASH = [7, 4];
+const REGION_DASH = [8, 5, 1.5, 5];
+const COUNTY_DASH = [1.6, 5];
 
-function scatter({ scene, context, steps }: Drawing, plants: Plant[], pen: Pen, draw: (plant: Plant, size: number) => void): void {
+function nameCover(names: Box[]): (plant: Plant) => boolean {
+  const rows = new Map<number, Box[]>();
+  for (const box of names) {
+    for (let row = Math.floor((box[1] - NAME_GAP) / NAME_ROW); row <= Math.floor((box[3] + NAME_GAP) / NAME_ROW); row++) {
+      const list = rows.get(row);
+      if (list) list.push(box);
+      else rows.set(row, [box]);
+    }
+  }
+  return ({ x, y }) => (rows.get(Math.floor(y / NAME_ROW)) ?? []).some(([left, top, right, bottom]) => x > left - NAME_GAP && x < right + NAME_GAP && y > top - NAME_GAP / 2 && y < bottom + NAME_GAP);
+}
+
+function scatter({ scene, context, steps, names }: Drawing, plants: Plant[], pen: Pen, draw: (plant: Plant, size: number) => void): void {
   if (!plants.length) return;
   const size = siteSize(scene);
   steps.push(() => {
+    const covered = nameCover(names);
     context.save();
     context.lineCap = 'round';
     context.lineJoin = 'round';
     context.strokeStyle = pen.stroke;
     context.lineWidth = pen.width * size;
     context.beginPath();
-    for (const plant of plants) draw(plant, size);
+    for (const plant of plants) if (!covered(plant)) draw(plant, size);
     if (pen.fill) {
       context.fillStyle = pen.fill;
       context.fill();
@@ -171,7 +191,7 @@ export function drawCliffs({ scene, style, context, steps }: Drawing): void {
   });
 }
 
-function drawDashes({ context, roughness, steps }: Drawing, shapes: Shape[], stroke: string, width: number, dash: number[]): void {
+export function drawDashes({ context, roughness, steps }: Drawing, shapes: Shape[], stroke: string, width: number, dash: number[]): void {
   const loose = Math.min(1.4, roughness);
   steps.push(() => {
     context.save();
@@ -230,6 +250,39 @@ export function drawFerries(drawing: Drawing): void {
 function borderColor(style: StyleSpec): string {
   const lively = [style.road.colors?.primary, style.road.path, ...style.buildings].find((color) => color && vividness(color) >= 60 && colorGap(color, style.paper) > CLEAR_GAP);
   return lively ?? (vividness(style.water.color) >= 40 ? focusColor(style) : style.ink);
+}
+
+export function drawReserves(drawing: Drawing): void {
+  const { scene, style, context, steps } = drawing;
+  const reserves = scene.reserves ?? [];
+  if (!reserves.length) return;
+  const green = mix(style.wood.patternColor ?? style.wood.color, style.ink, 0.15);
+  const leaf = colorGap(green, style.paper) >= CLEAR_GAP ? green : mix(lineInk(style), style.paper, 0.35);
+  steps.push(() => {
+    context.save();
+    context.lineJoin = 'round';
+    context.beginPath();
+    for (const { points } of reserves.flat()) {
+      points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+      context.closePath();
+    }
+    context.strokeStyle = fade(leaf, 0.12);
+    for (const width of RESERVE_WASH) {
+      context.lineWidth = width;
+      context.stroke();
+    }
+    context.restore();
+  });
+  drawDashes(drawing, reserves, leaf, 1.3, RESERVE_DASH);
+}
+
+export function drawCounties(drawing: Drawing): void {
+  const counties = drawing.scene.counties ?? [];
+  const ink = mix(lineInk(drawing.style), drawing.style.paper, 0.25);
+  for (const wide of [true, false]) {
+    const shapes = counties.filter(({ level }) => level <= 4 === wide).map(({ shape }) => shape);
+    if (shapes.length) drawDashes(drawing, shapes, ink, wide ? 1.4 : 1.1, wide ? REGION_DASH : COUNTY_DASH);
+  }
 }
 
 export function drawBorders(drawing: Drawing): void {

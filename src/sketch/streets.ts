@@ -7,7 +7,7 @@ import type { Drawing } from './context';
 import { drawHighlights } from './highlights';
 import { drawTracks } from './rails';
 import { fade, lineInk, mix } from './settings';
-import { drawBorders } from './wild';
+import { drawBorders, drawCounties } from './wild';
 
 const ROAD_WIDTHS: Record<string, number> = {
   motorway: 8,
@@ -170,6 +170,7 @@ export function drawStreets(drawing: Drawing, areas: Areas): void {
     });
   }
 
+  drawCounties(drawing);
   drawBorders(drawing);
 
   const liftInk = style.lift ?? style.ink;

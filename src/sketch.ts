@@ -215,6 +215,7 @@ export async function drawSketch(
       ? { roughness: 0, bowing: 0, disableMultiStroke: true, disableMultiStrokeFill: true }
       : { roughness: 1, bowing: 1 },
     text: style.text ?? style.ink,
+    names: [],
     outlineWidth,
     hasOutline: outlineWidth > 0,
     inked: settings.inked,

@@ -146,6 +146,24 @@ const ICONS: Record<string, Draw> = {
     generator.line(centerX + 3.5, centerY - 1, centerX + 3.5, centerY + 4, options),
     generator.line(centerX - 5.5, centerY + 5, centerX + 5.5, centerY + 5, options),
   ],
+  castle: (centerX, centerY, options) => [
+    generator.path(
+      `M${centerX - 5.5} ${centerY + 5}L${centerX - 5.5} ${centerY - 5}L${centerX - 3.6} ${centerY - 5}L${centerX - 3.6} ${centerY - 3}L${centerX - 1.4} ${centerY - 3}L${centerX - 1.4} ${centerY - 5}` +
+        `L${centerX + 1.4} ${centerY - 5}L${centerX + 1.4} ${centerY - 3}L${centerX + 3.6} ${centerY - 3}L${centerX + 3.6} ${centerY - 5}L${centerX + 5.5} ${centerY - 5}L${centerX + 5.5} ${centerY + 5}Z`,
+      options,
+    ),
+    generator.path(`M${centerX - 1.6} ${centerY + 5}L${centerX - 1.6} ${centerY + 1.4}L${centerX} ${centerY}L${centerX + 1.6} ${centerY + 1.4}L${centerX + 1.6} ${centerY + 5}`, options),
+  ],
+  monument: (centerX, centerY, options) => [
+    generator.path(`M${centerX - 1.8} ${centerY + 3}L${centerX - 1.1} ${centerY - 4.4}L${centerX} ${centerY - 6.4}L${centerX + 1.1} ${centerY - 4.4}L${centerX + 1.8} ${centerY + 3}Z`, options),
+    generator.path(`M${centerX - 4.2} ${centerY + 5.2}L${centerX - 4.2} ${centerY + 3}L${centerX + 4.2} ${centerY + 3}L${centerX + 4.2} ${centerY + 5.2}Z`, options),
+  ],
+  anchor: (centerX, centerY, options) => [
+    generator.circle(centerX, centerY - 4.8, 2.6, options),
+    generator.line(centerX, centerY - 3.4, centerX, centerY + 5.4, options),
+    generator.line(centerX - 2.8, centerY - 1.6, centerX + 2.8, centerY - 1.6, options),
+    generator.path(`M${centerX - 5.2} ${centerY + 1}L${centerX - 4.4} ${centerY + 3.6}L${centerX} ${centerY + 5.6}L${centerX + 4.4} ${centerY + 3.6}L${centerX + 5.2} ${centerY + 1}`, options),
+  ],
   hospital: (centerX, centerY, options) => [
     generator.path(
       `M${centerX - 1.6} ${centerY - 5}L${centerX + 1.6} ${centerY - 5}L${centerX + 1.6} ${centerY - 1.6}L${centerX + 5} ${centerY - 1.6}L${centerX + 5} ${centerY + 1.6}` +

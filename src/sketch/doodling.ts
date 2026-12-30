@@ -1,4 +1,5 @@
 import type { AreaPaint } from '../styles';
+import { finder } from '../shapes';
 import { treeSpots, tree, type Doodle } from '../doodles';
 import type { Drawing } from './context';
 import type { Point, Scene, Shape } from './scene';
@@ -41,9 +42,15 @@ export function spotsFor(scene: Scene): { green: Point[]; forest: Point[] } {
         ...(scene.meadow ?? []),
         ...(scene.moor ?? []),
         ...(scene.golf ?? []),
+        ...(scene.allotments ?? []),
+        ...(scene.playgrounds ?? []),
+        ...(scene.flowers ?? []),
+        ...(scene.tracks ?? []),
       ]),
     );
-    treeCache.set(scene, (spots = { green, forest }));
+    const built = finder(scene.buildings, scene.height);
+    const outside = (list: Point[]) => list.filter((spot) => !built(spot));
+    treeCache.set(scene, (spots = { green: outside(green), forest: outside(forest) }));
   }
   return spots;
 }

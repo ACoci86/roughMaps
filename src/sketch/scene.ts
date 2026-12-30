@@ -11,7 +11,7 @@ import type { PlacedRoute } from '../routes';
 import type { Profile } from '../profile';
 import type { Terrain } from '../terrain';
 import { buildingHeight } from './blocks';
-import { clipRing, forgetOldMerges, mergeAreas, mergeView, nextMergeRound } from './merge';
+import { clipRing, forgetOldMerges, mergeAreas, mergeView, nextMergeRound, withoutOverhang } from './merge';
 import { DEVELOPMENT, milliseconds } from './timing';
 
 export type Point = [number, number];
@@ -23,7 +23,7 @@ type Pitch = { shape: Shape; sport: string };
 type Stream = { shape: Shape; kind: string; dry: boolean };
 export type Label = { name: string; kind: string; points: Point[]; spots?: Point[] };
 export type Poi = { name: string; icon: string; rank: number; point: Point };
-export type Peak = { name: string; ele: number | null; kind: 'peak' | 'saddle'; point: Point };
+export type Peak = { name: string; ele: number | null; kind: 'peak' | 'saddle' | 'volcano'; point: Point };
 
 export type Scene = {
   width: number;
@@ -91,6 +91,15 @@ export type Scene = {
   roadNumbers?: Label[];
   stations?: Label[];
   parkNames?: Label[];
+  reserves?: Shape[];
+  airports?: Label[];
+  ridgeNames?: Label[];
+  railTunnels?: Shape[];
+  counties?: { shape: Shape; level: number }[];
+  allotments?: Shape[];
+  flowers?: Shape[];
+  tracks?: Shape[];
+  playgrounds?: Shape[];
 };
 
 type Box = [number, number, number, number];
@@ -107,7 +116,14 @@ const ISLAND_KINDS = ['island', 'island', 'island', 'island', 'isle'];
 const ISLAND_SHIFT = 24;
 const ROAD_NUMBER = /^[A-Z]{0,3}[ -]?\d{1,4}[A-Z]?$/i;
 const STATION_ORDER = ['station', 'halt', 'subway', 'tram_stop'];
-const PARK_ORDER = ['park', 'nature_reserve', 'golf_course', 'cemetery', 'garden'];
+const PEAK_KINDS = ['peak', 'saddle', 'volcano'] as const;
+const FLOWER_ZOOM = 14;
+const RESERVE_ZOOM = 7;
+const RAIL_TUNNEL_ZOOM = 13.5;
+const COUNTY_ZOOM = 12.5;
+const AIRPORT_ZOOMS: Record<string, number> = { international: 7.5, regional: 9.5, public: 10.5 };
+const SMALL_AIRPORT_ZOOM = 11.5;
+const PARK_ORDER = ['national_park', 'park', 'nature_reserve', 'golf_course', 'cemetery', 'garden'];
 
 function positionKey(position: Position | undefined): number {
   if (!position) return 0;
@@ -262,6 +278,9 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
   const plots = (list: GeoJSONFeature[]) => shapes(splitPolygons(merged(list).map((geometry) => ({ geometry }))), MINIMUM_GREEN_AREA);
 
   const water = shapes(merged(features.water));
+  const waterPieces = splitPolygons(features.water)
+    .map((polygon): Polygon => ({ ...polygon, coordinates: withoutOverhang(polygon.coordinates, map.getZoom()) }))
+    .filter((polygon) => polygon.coordinates.length > 0);
   const besideWater = cutter(water, STREAM_OVERLAP);
 
   const scene: Scene = {
@@ -278,8 +297,8 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     highlights: [],
     water,
     waterParts: tilted
-      ? shapes(clipPolygons(splitPolygons(features.water), view.box)).map((shape) => clipShape(shape, width, height)).filter((shape) => shape.length > 0)
-      : shapes(splitPolygons(features.water)),
+      ? shapes(clipPolygons(waterPieces, view.box)).map((shape) => clipShape(shape, width, height)).filter((shape) => shape.length > 0)
+      : shapes(waterPieces),
     green: shapes(merged(features.green), MINIMUM_GREEN_AREA),
     forest: shapes(merged(features.forest), MINIMUM_GREEN_AREA),
     fields: plots(features.fields),
@@ -329,6 +348,16 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
       .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), disputed: Number(properties.disputed) === 1 }))
       .filter((border) => onScreen(border.shape)),
     quarries: plots(features.quarries),
+    allotments: plots(features.allotments),
+    flowers: map.getZoom() >= FLOWER_ZOOM ? shapes(splitPolygons(merged(features.flowers).map((geometry) => ({ geometry })))) : [],
+    tracks: plots(features.tracks),
+    playgrounds: plots(features.playgrounds),
+    reserves: map.getZoom() >= RESERVE_ZOOM ? plots(features.reserves) : [],
+    railTunnels: map.getZoom() < RAIL_TUNNEL_ZOOM ? shapes(geometries(features.railTunnels)) : [],
+    counties:
+      map.getZoom() < COUNTY_ZOOM
+        ? features.counties.map(({ geometry, properties }) => ({ shape: toShape(map, geometry), level: Number(properties.admin_level) })).filter((county) => onScreen(county.shape))
+        : [],
     ...prepareNames(map, features, width, height, language),
     language,
     kmGrid: prepareGrid(map, width, height),
@@ -389,7 +418,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
       seenPoi.add(key);
       const subclass = String(feature.properties.subclass);
       const icon = (subclass === 'alpine_hut' || subclass === 'wilderness_hut' ? POI_ICONS[subclass] : POI_ICONS[String(feature.properties.class)]) ?? 'star';
-      return [{ name: name(feature), icon, rank: Number(feature.properties.rank ?? 99), point }];
+      return [{ name: name(feature), icon, rank: icon === 'castle' ? 0 : Number(feature.properties.rank ?? 99), point }];
     })
     .sort((first, second) => first.rank - second.rank);
 
@@ -403,7 +432,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     const key = `${Math.round(point[0] / 4)}|${Math.round(point[1] / 4)}`;
     if (!visible(point) || seenPeak.has(key)) return [];
     seenPeak.add(key);
-    return [{ name: name(feature), ele: known ? Math.round(elevation) : null, kind: feature.properties.class === 'saddle' ? 'saddle' : 'peak', point }];
+    return [{ name: name(feature), ele: known ? Math.round(elevation) : null, kind: PEAK_KINDS.find((kind) => kind === feature.properties.class) ?? 'peak', point }];
   });
 
   const roadNumbers = features.roadNumbers.flatMap((feature): Label[] => {
@@ -413,12 +442,13 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
   });
 
   const ranked = (list: GeoJSONFeature[], order: string[]): Label[] => {
-    const place = ({ properties }: GeoJSONFeature) => order.indexOf(String(properties.subclass));
+    const kindOf = ({ properties }: GeoJSONFeature) => String(properties.subclass ?? properties.class);
+    const place = (feature: GeoJSONFeature) => order.indexOf(kindOf(feature));
     const seen = new Set<string>();
     return [...list]
       .sort((first, second) => place(first) - place(second) || Number(first.properties.rank ?? 99) - Number(second.properties.rank ?? 99))
       .flatMap((feature): Label[] => {
-        const kind = String(feature.properties.subclass);
+        const kind = kindOf(feature);
         if (feature.geometry.type !== 'Point' || seen.has(name(feature))) return [];
         const point = project(feature.geometry.coordinates);
         if (!visible(point)) return [];
@@ -438,6 +468,8 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     peaks,
     roadNumbers,
     stations: ranked(features.stations.filter(({ properties }) => STATION_ORDER.includes(String(properties.subclass))), STATION_ORDER),
-    parkNames: ranked(features.parkNames, PARK_ORDER),
+    parkNames: ranked([...features.reserveNames, ...features.parkNames], PARK_ORDER),
+    airports: ranked(features.airports.filter(({ properties }) => map.getZoom() >= (AIRPORT_ZOOMS[String(properties.class)] ?? SMALL_AIRPORT_ZOOM)), Object.keys(AIRPORT_ZOOMS)),
+    ridgeNames: lines(features.ridgeNames).filter((label) => label.name),
   };
 }

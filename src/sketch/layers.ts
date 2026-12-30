@@ -128,6 +128,8 @@ export const sceneWild = remembered((scene: Scene) => ({
   crags: growing(scene, scene.crags, 15, 19, 0.75),
 }));
 
+export const sceneSpeckles = remembered((scene: Scene): Plant[] => growing(scene, scene.sand, 5.2, 6.4, 0.55));
+
 export const sceneFlags = remembered((scene: Scene): Plant[] => {
   const flags = growing(scene, scene.golf, 50, 64, 0.9);
   if (!flags.length) return [];

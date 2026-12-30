@@ -127,6 +127,22 @@ for (const id of ids) {
   });
 }
 
+test('tunnels, county borders and far airports follow the zoom', async () => {
+  const { prepareScene } = await import(`${bundle}drawing.mjs?zoom`);
+  const near = prepareScene(map, features, 'Testford');
+  const far = prepareScene({ ...map, getZoom: () => 11 }, features, 'Testford');
+  assert.deepEqual([near.railTunnels.length, near.counties.length, near.flowers.length], [0, 0, 2]);
+  assert.deepEqual([far.railTunnels.length, far.counties.length, far.flowers.length], [1, 1, 0]);
+  assert.equal(prepareScene({ ...map, getZoom: () => 7 }, features, 'Testford').airports.length, 0);
+});
+
+test('letters with accents keep the map font', async () => {
+  const { canDrawAccents, withoutAccents } = await import(`${bundle}drawing.mjs?accents`);
+  assert.ok(canDrawAccents('Bóthar na Trá, Vík, Zürich, Straße'));
+  assert.equal(withoutAccents('Bóthar na Trá'), 'Bothar na Tra');
+  assert.ok(!canDrawAccents('Hạ Long'));
+});
+
 test('every saved picture still has a look', () => {
   const pictures = readdirSync(saved).map((name) => name.slice(0, -5));
   assert.deepEqual(pictures.filter((id) => !ids.includes(id)), []);

@@ -1,5 +1,5 @@
 export const WIDTH = 480;
-export const HEIGHT = 920;
+export const HEIGHT = 1240;
 
 const ZOOM = 15.2;
 const CENTER = [10, 45];
@@ -66,7 +66,17 @@ const meadow = area([[306, 510], [388, 506], [390, 566], [308, 570]]);
 const moor = area([[306, 440], [385, 436], [388, 500], [308, 504]]);
 const golf = area([[142, 440], [292, 436], [296, 566], [146, 570]]);
 const park = area(blob(238, 628, 78, 34));
+const allotment = area([[150, 940], [262, 934], [266, 1022], [154, 1028]]);
 const raceTrack = [[20, 455], [100, 446], [125, 470], [90, 500], [40, 505], [15, 480], [20, 455]];
+
+const lakeShore = blob(120, 860, 104, 62);
+const lakeCut = (left, right) => lakeShore.map(([x, y]) => [Math.min(right, Math.max(left, x)), y]);
+const reserve = area([[248, 792], [330, 786], [372, 800], [368, 884], [300, 892], [252, 880]]);
+const trackRing = (reach) =>
+  Array.from({ length: 24 }, (_, step) => {
+    const turn = (step / 24) * Math.PI * 2;
+    return [70 + Math.sign(Math.cos(turn)) * 26 + Math.cos(turn) * reach, 985 + Math.sin(turn) * reach];
+  });
 
 const houses = [];
 for (let row = 0; row < 4; row++) {
@@ -81,8 +91,8 @@ for (let row = 0; row < 4; row++) {
 houses.push(area([[392, 60], [450, 64], [446, 112], [388, 108]], [[408, 76], [432, 78], [430, 96], [406, 94]]));
 
 export const features = {
-  water: [area([...river, ...below]), area(blob(60, 150, 34, 24)), area(blob(400, 630, 4, 4))],
-  green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22)), park, meadow, moor, golf],
+  water: [area([...river, ...below]), area(blob(60, 150, 34, 24)), area(blob(400, 630, 4, 4)), area(lakeCut(0, 124)), area(lakeCut(118, 300))],
+  green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22)), park, meadow, moor, golf, allotment],
   forest: [area(blob(420, 24, 70, 28)), area([[300, 262], [480, 246], [500, 330], [310, 330]])],
   fields: [area([[-10, 285], [90, 272], [130, 290], [120, 345], [-10, 345]])],
   vines: [area([[165, 300], [248, 296], [250, 340], [172, 342]])],
@@ -115,7 +125,17 @@ export const features = {
   stations: [point('railway', [150, 712], 'Test Central', { subclass: 'station' }), point('railway', [360, 742], 'Tram Stop', { subclass: 'tram_stop' })],
   parkNames: [point('park', [238, 628], 'Town Park', { subclass: 'park' }), point('garden', [246, 634], 'Tiny Garden', { subclass: 'garden' })],
   borders: [border([[470, -20], [464, 120], [474, 250], [468, 400]]), border([[468, 400], [476, 520], [466, 680]], 1)],
-  sand: [area([[150, 276], [225, 258], [285, 266], [280, 282], [160, 292]])],
+  sand: [area([[150, 276], [225, 258], [285, 266], [280, 282], [160, 292]]), area([[380, 944], [470, 940], [474, 1010], [384, 1016]])],
+  allotments: [allotment],
+  flowers: [area([[284, 950], [318, 946], [320, 966], [286, 970]]), area([[330, 956], [334, 955], [335, 959], [331, 960]])],
+  tracks: [area(trackRing(38), trackRing(26))],
+  playgrounds: [area([[290, 984], [350, 980], [352, 1020], [292, 1024]])],
+  reserves: [reserve],
+  reserveNames: [point('national_park', [306, 846], 'Test National Park', { rank: 1 })],
+  airports: [point('international', [420, 828], 'Airport')],
+  ridgeNames: [{ ...line('cliff', [[250, 912], [310, 918], [372, 908], [420, 914]], 'High Cliffs') }],
+  railTunnels: [track([[0, 60], [480, 90]], { brunnel: 'tunnel' })],
+  counties: [feature('LineString', [[0, 500], [480, 520]].map(at), { admin_level: 6, maritime: 0 })],
   ice: [area(blob(20, 200, 24, 16))],
   rock: [area(blob(110, 205, 22, 14))],
   lifts: [line('aerialway', [[10, 110], [130, 10]])],
@@ -156,7 +176,7 @@ export const features = {
     line('raceway', [[20, 455], [100, 446]], 'Straight'),
   ],
   places: [point('town', [230, 125], 'Testford'), point('suburb', [400, 140], 'Eastside'), point('hamlet', [400, 600], 'Littleham'), point('island', [420, 236], 'Gull Isle', { rank: 6 }), point('island', [230, 310], 'Mainland', { rank: 1 })],
-  waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), point('lake', [60, 150], 'Round Pond'), point('lake', [400, 630], 'Little Old Fountain')],
+  waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), line('lake', [[40, 880], [80, 840], [120, 872], [160, 846], [200, 860]], 'Lough Test'), point('lake', [60, 150], 'Round Pond'), point('lake', [400, 630], 'Little Old Fountain')],
   pois: [
     point('cafe', [165, 90], 'Cafe', { rank: 1 }),
     point('restaurant', [215, 160], 'Restaurant', { rank: 2 }),
@@ -166,8 +186,11 @@ export const features = {
     point('school', [290, 50], 'School', { rank: 6 }),
     point('attraction', [60, 64], 'Garden', { rank: 7 }),
     point('campsite', [190, 270], 'Camp', { rank: 8 }),
+    point('castle', [440, 884], 'Castle', { rank: 30 }),
+    point('monument', [60, 762], 'Column', { rank: 9 }),
+    point('harbor', [190, 906], 'Harbour', { rank: 10 }),
   ],
-  peaks: [point('peak', [100, 205], 'Test Peak', { ele: 812 })],
+  peaks: [point('peak', [100, 205], 'Test Peak', { ele: 812 }), point('volcano', [430, 760], 'Smoke Hill', { ele: 1204 })],
 };
 
 export function terrain() {

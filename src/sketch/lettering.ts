@@ -1,19 +1,22 @@
-import { layoutLabels, drawLabel, type Placer } from '../labels';
+import { labelBoxes, layoutLabels, drawLabel, type Placer } from '../labels';
 import { icon, ICON_RADIUS } from '../doodles';
 import { hash } from '../ink';
 import { gridNumber } from '../kmgrid';
 import type { Rect } from '../poster';
 import type { Drawing } from './context';
+import { drawSwings } from './gardens';
 import { drawRoadSigns } from './signs';
 import { doodleDrawer } from './doodling';
 import { sceneBoats, sceneContours } from './layers';
 import type { Label, Point } from './scene';
-import { mix } from './settings';
+import { colorGap, mix } from './settings';
 
 const MAXIMUM_ICONS = 40;
 const ICON_SPACING = 34;
 const MAXIMUM_BOATS = 6;
 const BOAT_SPACING = 170;
+const CLEAR_NAME = 170;
+const PLANE: Point[] = [[0, -8], [1.5, -5.6], [1.6, -2.4], [8, 1.8], [8, 3.6], [1.6, 1.7], [1.2, 5], [3.4, 6.7], [3.4, 8], [0, 7], [-3.4, 8], [-3.4, 6.7], [-1.2, 5], [-1.6, 1.7], [-8, 3.6], [-8, 1.8], [-1.6, -2.4], [-1.5, -5.6]];
 
 export function drawGridNumbers(drawing: Drawing, placer: Placer, area: Rect): void {
   const { style, settings, context, kmGrid, steps } = drawing;
@@ -118,13 +121,16 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
       : [];
   const labels = settings.labels ? layoutLabels(context, scene, placer, settings.labelScale, settings.labelFont, contourLabels) : [];
 
+  drawing.names.push(...labels.flatMap(labelBoxes));
   if (settings.labels) drawRoadSigns(drawing, placer);
   if (settings.doodles) {
     drawBoats(drawing, placer);
     drawIcons(drawing, placer);
+    drawSwings(drawing, placer);
   }
 
-  const waterInk = style.water.patternColor ? mix(style.water.patternColor, text, 0.35) : text;
+  const wave = style.water.patternColor;
+  const waterInk = (wave && [0.35, 0.55, 0.75].map((share) => mix(wave, text, share)).find((ink) => colorGap(ink, style.paper) >= CLEAR_NAME)) || text;
   labels.forEach((label, index) => {
     const mark = label.mark;
     if (!mark) return;
@@ -137,6 +143,16 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
         roughCanvas.rectangle(markX - 3.7, markY - 4.6, 7.4, 4, { ...plain, stroke: 'none', fill: style.paper, fillStyle: 'solid' });
         roughCanvas.line(markX - 3.2, markY + 4, markX - 5.4, markY + 7.4, plain);
         roughCanvas.line(markX + 3.2, markY + 4, markX + 5.4, markY + 7.4, plain);
+      } else if (mark.kind === 'plane') {
+        const turn = 0.7;
+        const plane = PLANE.map(([x, y]): Point => [markX + (x * Math.cos(turn) - y * Math.sin(turn)) * 1.2, markY + (x * Math.sin(turn) + y * Math.cos(turn)) * 1.2]);
+        const plain = { ...pen, roughness: 0.3, bowing: 0.3, disableMultiStroke: true, fillStyle: 'solid' };
+        roughCanvas.polygon(plane, { ...plain, stroke: style.paper, strokeWidth: 5, fill: style.paper });
+        roughCanvas.polygon(plane, { ...plain, stroke: 'none', fill: text });
+      } else if (mark.kind === 'volcano') {
+        const plain = { ...pen, roughness: 0.5, disableMultiStroke: true };
+        roughCanvas.polygon([[markX - 2.2, markY - 3.6], [markX - 0.6, markY - 2.4], [markX + 0.8, markY - 3], [markX + 2.3, markY - 3.8], [markX + 8, markY + 4.5], [markX - 8, markY + 4.5]], { ...plain, fill: text, fillStyle: 'solid' });
+        roughCanvas.curve([[markX, markY - 5], [markX - 2, markY - 7], [markX + 1.4, markY - 8.8], [markX - 0.4, markY - 11.4]], plain);
       } else if (mark.kind === 'stop') {
         roughCanvas.circle(markX, markY, 6.5, { ...pen, roughness: 0.6, fill: style.paper, fillStyle: 'solid' });
       } else if (mark.kind === 'saddle') {
