@@ -1,5 +1,5 @@
 export const WIDTH = 480;
-export const HEIGHT = 660;
+export const HEIGHT = 920;
 
 const ZOOM = 15.2;
 const CENTER = [10, 45];
@@ -49,6 +49,9 @@ const sport = (id, p, subclass) => ({ ...point('pitch', p, '', { subclass }), id
 const border = (points, disputed = 0) => feature('LineString', points.map(at), { admin_level: 2, maritime: 0, disputed });
 const bridge = (cls, points) => feature('LineString', points.map(at), { class: cls, brunnel: 'bridge' });
 
+const numbered = (cls, points, ref) => ({ ...line(cls, points), properties: { class: cls, ref } });
+const track = (points, more = {}) => feature('LineString', points.map(at), { class: 'rail', subclass: 'rail', ...more });
+
 const blob = (x, y, rx, ry) =>
   Array.from({ length: 16 }, (_, i) => {
     const a = (i / 16) * Math.PI * 2;
@@ -62,6 +65,7 @@ const below = river.map(([x, y]) => [x, y + 26]).reverse();
 const meadow = area([[306, 510], [388, 506], [390, 566], [308, 570]]);
 const moor = area([[306, 440], [385, 436], [388, 500], [308, 504]]);
 const golf = area([[142, 440], [292, 436], [296, 566], [146, 570]]);
+const park = area(blob(238, 628, 78, 34));
 const raceTrack = [[20, 455], [100, 446], [125, 470], [90, 500], [40, 505], [15, 480], [20, 455]];
 
 const houses = [];
@@ -77,8 +81,8 @@ for (let row = 0; row < 4; row++) {
 houses.push(area([[392, 60], [450, 64], [446, 112], [388, 108]], [[408, 76], [432, 78], [430, 96], [406, 94]]));
 
 export const features = {
-  water: [area([...river, ...below]), area(blob(60, 150, 34, 24))],
-  green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22)), meadow, moor, golf],
+  water: [area([...river, ...below]), area(blob(60, 150, 34, 24)), area(blob(400, 630, 4, 4))],
+  green: [area(blob(62, 64, 52, 40)), area(blob(395, 160, 34, 22)), park, meadow, moor, golf],
   forest: [area(blob(420, 24, 70, 28)), area([[300, 262], [480, 246], [500, 330], [310, 330]])],
   fields: [area([[-10, 285], [90, 272], [130, 290], [120, 345], [-10, 345]])],
   vines: [area([[165, 300], [248, 296], [250, 340], [172, 342]])],
@@ -102,6 +106,14 @@ export const features = {
   cliffs: [feature('LineString', [[400, 450], [404, 490], [399, 530], [402, 570]].map(at), { class: 'cliff' })],
   races: [line('raceway', raceTrack), line('raceway', [[100, 446], [92, 474], [40, 505]])],
   ferries: [line('ferry', river.map(([x, y]) => [x, y + 13]))],
+  quarries: [area([[18, 592], [70, 586], [128, 596], [134, 660], [90, 676], [24, 668]])],
+  roadNumbers: [
+    numbered('motorway', [[-20, 225], [120, 226], [250, 206], [500, 190]], 'M1'),
+    numbered('primary', [[140, 678], [500, 672]], 'N7;N9'),
+    numbered('primary', [[140, 678], [500, 672]], 'not a number'),
+  ],
+  stations: [point('railway', [150, 712], 'Test Central', { subclass: 'station' }), point('railway', [360, 742], 'Tram Stop', { subclass: 'tram_stop' })],
+  parkNames: [point('park', [238, 628], 'Town Park', { subclass: 'park' }), point('garden', [246, 634], 'Tiny Garden', { subclass: 'garden' })],
   borders: [border([[470, -20], [464, 120], [474, 250], [468, 400]]), border([[468, 400], [476, 520], [466, 680]], 1)],
   sand: [area([[150, 276], [225, 258], [285, 266], [280, 282], [160, 292]])],
   ice: [area(blob(20, 200, 24, 16))],
@@ -119,6 +131,7 @@ export const features = {
     line('secondary', [[140, -10], [142, 100], [150, 220]], 'Castle Lane'),
     line('tertiary', [[140, 70], [380, 72], [500, 120]], 'Baker Street'),
     line('minor', [[142, 104], [384, 106]], 'Orchard Way'),
+    line('primary', [[140, 678], [500, 672]]),
     line('minor', [[144, 138], [380, 140]], 'Chapel Row'),
     line('service', [[380, 40], [376, 190]]),
     line('path', [[20, 40], [60, 70], [100, 62], [138, 80]]),
@@ -129,15 +142,21 @@ export const features = {
     line('stream', [[475, 440], [445, 345], [402, 304], [374, 266], [352, 242]]),
     feature('LineString', [[-10, 322], [48, 304], [96, 282], [118, 258]].map(at), { class: 'ditch', intermittent: 1 }),
   ],
-  railways: [line('rail', [[-20, 20], [120, 24], [260, 14], [500, 6]])],
+  railways: [
+    line('rail', [[-20, 20], [120, 24], [260, 14], [500, 6]]),
+    track([[-20, 708], [200, 712], [500, 700]]),
+    track([[-20, 714], [200, 718], [500, 706]]),
+    track([[60, 716], [150, 730], [260, 732]], { service: 'yard' }),
+    track([[300, 770], [360, 742], [500, 734]], { class: 'transit', subclass: 'tram' }),
+  ],
   streetNames: [
     line('primary', [[256, 10], [258, 120], [256, 215]], 'Mill Street'),
     line('tertiary', [[140, 70], [380, 72]], 'Baker Street'),
     line('motorway', [[-20, 225], [120, 226], [250, 206], [500, 190]], 'North Road'),
     line('raceway', [[20, 455], [100, 446]], 'Straight'),
   ],
-  places: [point('town', [230, 125], 'Testford'), point('suburb', [400, 140], 'Eastside'), point('island', [420, 236], 'Gull Isle', { rank: 6 }), point('island', [230, 310], 'Mainland', { rank: 1 })],
-  waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), point('lake', [60, 150], 'Round Pond')],
+  places: [point('town', [230, 125], 'Testford'), point('suburb', [400, 140], 'Eastside'), point('hamlet', [400, 600], 'Littleham'), point('island', [420, 236], 'Gull Isle', { rank: 6 }), point('island', [230, 310], 'Mainland', { rank: 1 })],
+  waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), point('lake', [60, 150], 'Round Pond'), point('lake', [400, 630], 'Little Old Fountain')],
   pois: [
     point('cafe', [165, 90], 'Cafe', { rank: 1 }),
     point('restaurant', [215, 160], 'Restaurant', { rank: 2 }),

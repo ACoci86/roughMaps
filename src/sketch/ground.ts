@@ -7,6 +7,7 @@ import type { Drawing } from './context';
 import type { Shape } from './scene';
 import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sceneRipples } from './layers';
 import { drawCliffs, drawFerries, drawRaces, drawWild } from './wild';
+import { drawQuarries } from './quarries';
 import { drawGraves, drawMarsh, drawPitches, drawRunways } from './sites';
 import { colorGap, fade, mix } from './settings';
 
@@ -227,6 +228,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   areas('green', scene.green, () => style.park);
   areas('forest', scene.forest, () => style.wood);
   areas('ice', scene.ice, () => icePaint);
+  drawQuarries(drawing);
   drawWild(drawing);
   drawGraves(drawing, areas);
   drawPitches(drawing);

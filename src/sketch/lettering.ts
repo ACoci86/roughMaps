@@ -4,6 +4,7 @@ import { hash } from '../ink';
 import { gridNumber } from '../kmgrid';
 import type { Rect } from '../poster';
 import type { Drawing } from './context';
+import { drawRoadSigns } from './signs';
 import { doodleDrawer } from './doodling';
 import { sceneBoats, sceneContours } from './layers';
 import type { Label, Point } from './scene';
@@ -117,6 +118,7 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
       : [];
   const labels = settings.labels ? layoutLabels(context, scene, placer, settings.labelScale, settings.labelFont, contourLabels) : [];
 
+  if (settings.labels) drawRoadSigns(drawing, placer);
   if (settings.doodles) {
     drawBoats(drawing, placer);
     drawIcons(drawing, placer);
@@ -129,7 +131,15 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
     steps.push(() => {
       const [markX, markY] = mark.point;
       const pen = { ...decor, seed: index + 501, stroke: text, strokeWidth: 1.2 };
-      if (mark.kind === 'saddle') {
+      if (mark.kind === 'station') {
+        const plain = { ...pen, roughness: 0.5, bowing: 0.4, disableMultiStroke: true };
+        roughCanvas.rectangle(markX - 5.6, markY - 6.6, 11.2, 10.4, { ...plain, fill: text, fillStyle: 'solid' });
+        roughCanvas.rectangle(markX - 3.7, markY - 4.6, 7.4, 4, { ...plain, stroke: 'none', fill: style.paper, fillStyle: 'solid' });
+        roughCanvas.line(markX - 3.2, markY + 4, markX - 5.4, markY + 7.4, plain);
+        roughCanvas.line(markX + 3.2, markY + 4, markX + 5.4, markY + 7.4, plain);
+      } else if (mark.kind === 'stop') {
+        roughCanvas.circle(markX, markY, 6.5, { ...pen, roughness: 0.6, fill: style.paper, fillStyle: 'solid' });
+      } else if (mark.kind === 'saddle') {
         roughCanvas.arc(markX - 4.5, markY, 7, 13, -Math.PI / 2, Math.PI / 2, false, pen);
         roughCanvas.arc(markX + 4.5, markY, 7, 13, Math.PI / 2, (Math.PI * 3) / 2, false, pen);
       } else {
@@ -137,7 +147,8 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
       }
     });
   });
-  const labelInk = (role: string) => (role === 'water' ? waterInk : role === 'terrain' ? reliefInk : text);
+  const parkInk = mix(style.wood.patternColor ?? style.wood.color, text, 0.7);
+  const labelInk = (role: string) => (role === 'water' ? waterInk : role === 'park' ? parkInk : role === 'terrain' ? reliefInk : text);
   for (const label of labels) {
     steps.push(() =>
       drawLabel(context, label, labelInk(label.role), style.paper, settings.wobblyLabels ? Math.min(1.8, 0.7 + roughness * 0.4) : 0),

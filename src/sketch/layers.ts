@@ -44,7 +44,7 @@ export const sceneRipples = remembered((scene: Scene): Ripple[] => {
 });
 
 export const sceneFields = remembered((scene: Scene): Shape[] => {
-  const cuts = [...scene.roads.flatMap((road) => road.shape.map((line) => line.points)), ...scene.railways.flatMap((railway) => railway.map((line) => line.points))];
+  const cuts = [...scene.roads.flatMap((road) => road.shape.map((line) => line.points)), ...scene.railways.flatMap(({ shape }) => shape.map((line) => line.points))];
   return splitFields(scene.fields, cuts, scene);
 });
 

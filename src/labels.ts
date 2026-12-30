@@ -1,6 +1,7 @@
 import type { Label, Peak, Point, Scene } from './sketch';
+import type { Shape } from './sketch/scene';
 import { HERSHEY_FONTS } from './hershey';
-import { lineLength } from './shapes';
+import { boundsOf, insideShape, lineLength } from './shapes';
 
 export const LABEL_LANGUAGES = [
   { id: 'local', label: 'Local', note: 'Names as the map gives them' },
@@ -90,7 +91,7 @@ export async function loadMapFont(family: string): Promise<void> {
 }
 
 function allLabels(scene: Scene): string[] {
-  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks].map((label) => label.name);
+  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? [])].map((label) => label.name);
 }
 
 export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void> {
@@ -116,9 +117,9 @@ export type PlacedLabel = {
   glyphs: Glyph[];
   size: number;
   bold: boolean;
-  role: 'place' | 'street' | 'water' | 'peak' | 'terrain';
+  role: 'place' | 'street' | 'water' | 'peak' | 'terrain' | 'station' | 'park';
   family: string;
-  mark?: { kind: Peak['kind']; point: Point };
+  mark?: { kind: Peak['kind'] | 'station' | 'stop'; point: Point };
 };
 
 const PLACE_SIZES: Record<string, number> = {
@@ -135,6 +136,7 @@ const PLACE_SIZES: Record<string, number> = {
   island: 24,
   isle: 20,
   islet: 16,
+  hamlet: 16,
 };
 
 const STREET_SIZES: Record<string, number> = {
@@ -152,6 +154,12 @@ const SAME_NAME_GAP = 260;
 const MAXIMUM_PEAKS = 40;
 const PEAK_NAME_SIZE = 15;
 const PEAK_HEIGHT_SIZE = 12;
+const MAXIMUM_STATIONS = 24;
+const MAXIMUM_STOPS = 8;
+const STOP_ZOOM = 14.5;
+const STOP_GAP = 150;
+const PARK_NAME_GAP = 260;
+const SMALLEST_NAMED_WATER = 0.3;
 
 export function formatHeight(metres: number): string {
   return `${metres.toLocaleString('en-US')} m`;
@@ -328,8 +336,59 @@ export function layoutLabels(
     .slice(0, MAXIMUM_PEAKS)
     .forEach(placePeak);
 
+  const stops: Point[] = [];
+  let stationCount = 0;
+  for (const station of scene.stations ?? []) {
+    const [x, y] = station.points[0];
+    const small = station.kind === 'tram_stop';
+    if (small && (scene.zoom < STOP_ZOOM || stops.length >= MAXIMUM_STOPS || stops.some((stop) => Math.hypot(stop[0] - x, stop[1] - y) < STOP_GAP))) continue;
+    if (stationCount >= MAXIMUM_STATIONS) continue;
+    const size = Math.round((small ? 12 : 15) * scale * 10) / 10;
+    const family = chosenFamily(station.name, scene.center, chosen);
+    context.font = textFont(size, !small, family);
+    const wide = context.measureText(station.name).width / 2;
+    const reach = small ? 4.5 : 8;
+    const spots: Point[] = [[x, y + reach + size * 0.6], [x + reach + 3 + wide, y], [x - reach - 3 - wide, y], [x, y - reach - size * 0.6]];
+    for (const spot of spots) {
+      const glyphs = straight(context, station.name, spot);
+      if (!placer.tryAdd([[x - reach, y - reach, x + reach, y + reach], ...glyphBoxes(glyphs, size)])) continue;
+      placed.push({ glyphs, size, bold: !small, role: 'station', family, mark: { kind: small ? 'stop' : 'station', point: [x, y] } });
+      stationCount++;
+      if (small) stops.push([x, y]);
+      break;
+    }
+  }
+
+  const nameWidth = (label: Label, base: number, bold: boolean) => {
+    context.font = textFont(base * scale, bold, chosenFamily(label.name, scene.center, chosen));
+    return context.measureText(label.name).width;
+  };
+  const roomAt = ([x, y]: Point, shapes: Shape[], slack = 0) =>
+    shapes.reduce((most, shape) => {
+      if (!shape.length) return most;
+      const [left, top, right, bottom] = boundsOf(shape[0].points);
+      if (x < left - slack || x > right + slack || y < top - slack || y > bottom + slack || (!slack && !insideShape([x, y], shape))) return most;
+      return Math.max(most, Math.min(scene.width, right) - Math.max(0, left));
+    }, 0);
+
+  const parks = [...scene.green, ...scene.forest, ...(scene.graves ?? []), ...(scene.golf ?? [])];
+  const parkSpots: Point[] = [];
+  for (const label of scene.parkNames ?? []) {
+    const [x, y] = label.points[0];
+    if (parkSpots.some((spot) => Math.hypot(spot[0] - x, spot[1] - y) < PARK_NAME_GAP)) continue;
+    const wide = nameWidth(label, 16, true);
+    const room = roomAt([x, y], parks);
+    if (room < wide * 0.8) continue;
+    const size = room > wide * 3.5 ? 21 : room > wide * 2 ? 18 : 16;
+    const known = placed.length;
+    placePoint({ ...label, spots: [20, -20, 42, -42, 66, -66].map((shift): Point => [x, y + shift]) }, size, true, 'park');
+    if (placed.length > known) parkSpots.push([x, y]);
+  }
+
+  const famous = new Set(scene.pois.filter((poi) => poi.icon === 'star').map((poi) => poi.name));
   scene.waterNames
     .filter((label) => label.points.length === 1)
+    .filter((label) => label.kind !== 'lake' || famous.has(label.name) || roomAt(label.points[0], scene.water, 2) >= nameWidth(label, 15, false) * SMALLEST_NAMED_WATER)
     .forEach((label) => placePoint(label, 15, false, 'water'));
   placeLines(
     scene.waterNames.filter((label) => label.points.length > 1).sort((first, second) => lineLength(second.points) - lineLength(first.points)),

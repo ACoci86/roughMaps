@@ -5,6 +5,7 @@ import { blockLift } from './blocks';
 import { drawDecks, drawRails, planBridges } from './bridges';
 import type { Drawing } from './context';
 import { drawHighlights } from './highlights';
+import { drawTracks } from './rails';
 import { fade, lineInk, mix } from './settings';
 import { drawBorders } from './wild';
 
@@ -143,11 +144,7 @@ export function drawStreets(drawing: Drawing, areas: Areas): void {
     const roadWidth = roadWidths(drawing, inner);
     const bridges = planBridges(drawing, (kind) => roadWidth(kind) * (1 + 2 * Math.max(0, style.road.edgeRatio)));
     drawDecks(drawing, bridges.under);
-    scene.railways.forEach((shape, index) => {
-      sketched(() =>
-        paint(line('rail', shape, index), { stroke: style.rail, strokeWidth: 1.5 * inner, strokeLineDash: [8, 4] }),
-      );
-    });
+    drawTracks(drawing, inner);
     drawRoads(drawing, inner);
     drawDecks(drawing, bridges.over);
     drawStairs(drawing, inner);

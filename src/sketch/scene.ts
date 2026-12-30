@@ -17,6 +17,7 @@ import { DEVELOPMENT, milliseconds } from './timing';
 export type Point = [number, number];
 export type Line = { points: Point[]; closed: boolean; key?: number };
 export type Shape = Line[];
+export type Track = { shape: Shape; kind: 'rail' | 'tram' | 'yard' };
 type Road = { shape: Shape; kind: string; bridge?: boolean };
 type Pitch = { shape: Shape; sport: string };
 type Stream = { shape: Shape; kind: string; dry: boolean };
@@ -51,7 +52,7 @@ export type Scene = {
   buildingHeights?: number[];
   bridges: Shape[];
   roads: Road[];
-  railways: Shape[];
+  railways: Track[];
   streetNames: Label[];
   places: Label[];
   waterNames: Label[];
@@ -86,6 +87,10 @@ export type Scene = {
   races?: Shape[];
   ferries?: Shape[];
   borders?: { shape: Shape; disputed: boolean }[];
+  quarries?: Shape[];
+  roadNumbers?: Label[];
+  stations?: Label[];
+  parkNames?: Label[];
 };
 
 type Box = [number, number, number, number];
@@ -100,6 +105,9 @@ const PATH_KINDS = ['path', 'track'];
 const ISLAND_ZOOMS = [0, 8.5, 12, 14.5, 15.5];
 const ISLAND_KINDS = ['island', 'island', 'island', 'island', 'isle'];
 const ISLAND_SHIFT = 24;
+const ROAD_NUMBER = /^[A-Z]{0,3}[ -]?\d{1,4}[A-Z]?$/i;
+const STATION_ORDER = ['station', 'halt', 'subway', 'tram_stop'];
+const PARK_ORDER = ['park', 'nature_reserve', 'golf_course', 'cemetery', 'garden'];
 
 function positionKey(position: Position | undefined): number {
   if (!position) return 0;
@@ -182,6 +190,11 @@ function pitchPieces(pitches: GeoJSONFeature[], sports: GeoJSONFeature[]): { pie
     else byId.set(id, [pitch]);
   });
   return [...byId.values()].map((pieces) => ({ pieces, sport: sportOf.get(pieces[0].id) ?? '' }));
+}
+
+function trackKind({ subclass, service }: GeoJSONFeature['properties']): Track['kind'] {
+  if (subclass === 'tram') return 'tram';
+  return service ? 'yard' : 'rail';
 }
 
 function roadKind(roadClass: string, subclass: string, shape: Shape, zoom: number): string {
@@ -283,7 +296,9 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
         return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()), bridge: isBridge(properties) };
       })
       .filter((road) => onScreen(road.shape)),
-    railways: shapes(geometries(features.railways)),
+    railways: features.railways
+      .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: trackKind(properties) }))
+      .filter((track) => onScreen(track.shape)),
     streams: features.streams
       .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), kind: String(properties.class), dry: Number(properties.intermittent) === 1 }))
       .filter((stream) => onScreen(stream.shape))
@@ -313,6 +328,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     borders: features.borders
       .map(({ geometry, properties }) => ({ shape: toShape(map, geometry), disputed: Number(properties.disputed) === 1 }))
       .filter((border) => onScreen(border.shape)),
+    quarries: plots(features.quarries),
     ...prepareNames(map, features, width, height, language),
     language,
     kmGrid: prepareGrid(map, width, height),
@@ -390,6 +406,27 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     return [{ name: name(feature), ele: known ? Math.round(elevation) : null, kind: feature.properties.class === 'saddle' ? 'saddle' : 'peak', point }];
   });
 
+  const roadNumbers = features.roadNumbers.flatMap((feature): Label[] => {
+    const number = String(feature.properties.ref).split(';')[0].trim();
+    if (!ROAD_NUMBER.test(number)) return [];
+    return lines([feature]).map((label) => ({ ...label, name: number }));
+  });
+
+  const ranked = (list: GeoJSONFeature[], order: string[]): Label[] => {
+    const place = ({ properties }: GeoJSONFeature) => order.indexOf(String(properties.subclass));
+    const seen = new Set<string>();
+    return [...list]
+      .sort((first, second) => place(first) - place(second) || Number(first.properties.rank ?? 99) - Number(second.properties.rank ?? 99))
+      .flatMap((feature): Label[] => {
+        const kind = String(feature.properties.subclass);
+        if (feature.geometry.type !== 'Point' || seen.has(name(feature))) return [];
+        const point = project(feature.geometry.coordinates);
+        if (!visible(point)) return [];
+        seen.add(name(feature));
+        return [{ name: name(feature), kind, points: [point] }];
+      });
+  };
+
   return {
     streetNames: lines(features.streetNames).filter((label) => label.name),
     places: points([...features.places.filter((feature) => !isIsland(feature)), ...features.places.filter((feature) => isIsland(feature) && islandFits(feature))]),
@@ -399,5 +436,8 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     ],
     pois,
     peaks,
+    roadNumbers,
+    stations: ranked(features.stations.filter(({ properties }) => STATION_ORDER.includes(String(properties.subclass))), STATION_ORDER),
+    parkNames: ranked(features.parkNames, PARK_ORDER),
   };
 }

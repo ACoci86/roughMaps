@@ -37,6 +37,10 @@ export type MapFeatures = {
   races: GeoJSONFeature[];
   ferries: GeoJSONFeature[];
   borders: GeoJSONFeature[];
+  quarries: GeoJSONFeature[];
+  roadNumbers: GeoJSONFeature[];
+  stations: GeoJSONFeature[];
+  parkNames: GeoJSONFeature[];
 };
 
 const SOURCE = 'openmaptiles';
@@ -69,6 +73,8 @@ export const POI_ICONS: Record<string, string> = {
   wilderness_hut: 'hut',
 };
 
+const NUMBERED = ['motorway', 'trunk', 'primary', 'secondary'];
+const NAMED_PARKS = ['park', 'garden', 'golf_course', 'cemetery', 'nature_reserve'];
 const HUTS = ['alpine_hut', 'wilderness_hut'];
 
 const isLine: ExpressionSpecification = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false];
@@ -107,7 +113,7 @@ export function readFeatures(map: Map): MapFeatures {
     roads: read(map, 'transportation', ['all', isLine, notRail, ['!', ['all', isPath, isTunnel]]]),
     railways: read(map, 'transportation', ['all', isLine, isRail, ['!', isTunnel]]),
     streetNames: read(map, 'transportation_name', ['has', 'name']),
-    places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'island'], true, false]),
+    places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'island', 'hamlet'], true, false]),
     waterNames: [...read(map, 'water_name', ['has', 'name']), ...streams.filter((stream) => 'name' in stream.properties)],
     pois: read(map, 'poi', [
       'all',
@@ -133,5 +139,9 @@ export function readFeatures(map: Map): MapFeatures {
     races: read(map, 'transportation', ['all', isLine, ['==', ['get', 'class'], 'raceway'], ['!', isTunnel]]),
     ferries: read(map, 'transportation', ['all', isLine, ['==', ['get', 'class'], 'ferry']]),
     borders: read(map, 'boundary', ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]]),
+    quarries: read(map, 'landuse', ['==', ['get', 'class'], 'quarry']),
+    roadNumbers: read(map, 'transportation_name', ['all', isLine, ['has', 'ref'], ['match', ['get', 'class'], NUMBERED, true, false]]),
+    stations: read(map, 'poi', ['all', ['has', 'name'], ['==', ['get', 'class'], 'railway']]),
+    parkNames: read(map, 'poi', ['all', ['has', 'name'], planted(NAMED_PARKS)]),
   };
 }
