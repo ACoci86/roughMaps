@@ -159,6 +159,11 @@ export function drawScaleBar(
   ] as const) {
     context.textAlign = align;
     context.strokeText(text, at, top - 3);
+    const wide = context.measureText(text).width;
+    context.save();
+    context.fillStyle = colors.paper;
+    context.fillRect(at - wide / 2, top - 18, wide, 10);
+    context.restore();
     context.fillText(text, at, top - 3);
   }
   context.restore();
