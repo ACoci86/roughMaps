@@ -637,6 +637,13 @@ test('tracks go under roofs but bridges stay on top, a dam has strokes, and no t
   assert.equal(beside(spotsFor({ ...lawn, pitches: [{ shape: box(200, 500, 300, 600), sport: 'soccer' }] }).green), 0);
 });
 
+test('glaciers that touch are drawn as one sheet of ice', async () => {
+  const { prepareScene } = await import(`${bundle}drawing.mjs?ice`);
+  const sheet = (left, right) => ({ type: 'Feature', properties: { class: 'ice' }, geometry: { type: 'Polygon', coordinates: [[[left, 100], [right, 104], [right, 300], [left, 296], [left, 100]].map((point) => map.unproject(point).toArray())] } });
+  const { ice } = prepareScene(map, { ...features, ice: [sheet(60, 200), sheet(200, 340), sheet(400, 460)] }, 'Testford');
+  assert.equal(ice.flat().length, 2);
+});
+
 test('thin piers get a thin pen', async () => {
   const { pierPen } = await import(`${bundle}drawing.mjs?piers`);
   const pier = (wide) => [{ points: [[0, 0], [200, 0], [200, wide], [0, wide]], closed: true }];

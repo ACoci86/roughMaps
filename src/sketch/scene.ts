@@ -397,7 +397,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     forest: shapes(merged(features.forest, undefined, () => true), MINIMUM_GREEN_AREA),
     fields: plots(features.fields),
     sand: shapes(merged(features.sand)),
-    ice: shapes(merged(features.ice)),
+    ice: shapes(merged(features.ice, undefined, () => true)),
     rock: shapes(merged(features.rock)),
     lifts: shapes(geometries(features.lifts)),
     buildings: blocks.map((block) => block.shape),
