@@ -11,8 +11,9 @@ import type { PlacedRoute } from '../routes';
 import type { Profile } from '../profile';
 import type { Terrain } from '../terrain';
 import { buildingHeight } from './blocks';
-import { clipRing, forgetOldMerges, mergeAreas, mergeView, nextMergeRound, withoutOverhang } from './merge';
+import { clipRing, forgetOldMerges, LAST_TILE_ZOOM, mergeAreas, mergeView, nextMergeRound, withoutOverhang } from './merge';
 import { DEVELOPMENT, milliseconds } from './timing';
+import { wholeHouses } from './whole';
 
 export type Point = [number, number];
 export type Line = { points: Point[]; closed: boolean; key?: number };
@@ -111,6 +112,10 @@ export type Scene = {
   helipads?: Point[];
   grounds?: Shape[];
   military?: Shape[];
+  liftNames?: Label[];
+  ferryNames?: Label[];
+  viewpoints?: Label[];
+  houseNumbers?: Label[];
 };
 
 type Box = [number, number, number, number];
@@ -130,7 +135,12 @@ const ROAD_NUMBER = /^[A-Z]{0,3}[ -]?\d{1,4}[A-Z]?$/i;
 const EXIT_NUMBER = /^\d{1,3}[ -]?[A-Z]?$/i;
 const EXIT_ZOOM = 10.5;
 const LANDMARK_ICONS = ['star', 'museum', 'castle', 'monument', 'worship', 'school'];
-const NOT_LANDMARKS = ['artwork', 'viewpoint', 'school', 'cinema'];
+const NOT_LANDMARKS = ['artwork', 'school', 'cinema'];
+const FOOTWAYS = ['path', 'track'];
+const INDOORS = ['corridor', 'platform'];
+const CODED = ['trail', 'service'];
+const REAL_NAME = /\p{L}{3}|[\u0e00-\u0fff\u3040-\u9fff\uac00-\ud7af]{2}/u;
+const HOUSE_NUMBER = /^[\p{L}\d][\p{L}\d /-]{0,5}$/u;
 const LEAST_STATE_FAME = 20;
 const SMALLEST_BASE = 2500;
 const FOREIGN_NAME = /^name:(?!latin$|nonlatin$)/;
@@ -327,11 +337,9 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     return result;
   };
 
-  const blocks = features.buildings
-    .flatMap((feature) => {
-      const height = buildingHeight(feature.properties);
-      return splitPolygons([feature]).map((polygon) => ({ shape: toShape(map, polygon), height }));
-    })
+  const houses = features.buildings.flatMap((feature) => splitPolygons([feature]).map((polygon) => ({ polygon, height: buildingHeight(feature.properties) })));
+  const blocks = wholeHouses(houses, features.housesZoom ?? Math.min(LAST_TILE_ZOOM, Math.floor(map.getZoom())))
+    .map(({ polygon, height }) => ({ shape: toShape(map, polygon), height }))
     .filter((block) => block.shape.length > 0 && onScreen(block.shape));
 
   const plots = (list: GeoJSONFeature[]) => shapes(splitPolygons(merged(list).map((geometry) => ({ geometry }))), MINIMUM_GREEN_AREA);
@@ -468,11 +476,11 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     const projected = map.project([position[0], position[1]]);
     return [projected.x, projected.y];
   };
-  const lines = (list: GeoJSONFeature[]): Label[] =>
+  const lines = (list: GeoJSONFeature[], kindOf = ({ properties }: GeoJSONFeature) => String(properties.class)): Label[] =>
     list.flatMap((feature) =>
       toShape(map, feature.geometry)
         .filter((line) => line.points.length > 1 && line.points.some(visible))
-        .map((line) => ({ name: name(feature), kind: String(feature.properties.class), points: line.points })),
+        .map((line) => ({ name: name(feature), kind: kindOf(feature), points: line.points })),
     );
   const points = (list: GeoJSONFeature[]): Label[] => {
     const seen = new Set<string>();
@@ -560,8 +568,39 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
       });
   };
 
+  const wayKind = ({ properties }: GeoJSONFeature) =>
+    properties.subclass === 'pedestrian' ? 'pedestrian' : FOOTWAYS.includes(String(properties.class)) ? 'trail' : String(properties.class);
+  const wayNames = lines(features.streetNames.filter(({ properties }) => !INDOORS.includes(String(properties.subclass))), wayKind).filter((label) => (CODED.includes(label.kind) ? REAL_NAME.test(label.name) : label.name));
+  const onRoads = new Set(wayNames.filter(({ kind }) => kind !== 'trail').map((label) => label.name));
+
+  const numbersAt = new Set<string>();
+  const houseNumbers = features.houseNumbers.flatMap(({ geometry, properties }): Label[] => {
+    const number = String(properties.housenumber ?? '').trim();
+    if (!HOUSE_NUMBER.test(number)) return [];
+    const spots = geometry.type === 'Point' ? [geometry.coordinates] : geometry.type === 'MultiPoint' ? geometry.coordinates : [];
+    return spots.flatMap((spot): Label[] => {
+      const point = project(spot);
+      const key = `${number}|${Math.round(point[0] / 30)}|${Math.round(point[1] / 30)}`;
+      if (!visible(point) || numbersAt.has(key)) return [];
+      numbersAt.add(key);
+      return [{ name: number, kind: 'number', points: [point] }];
+    });
+  });
+
+  const viewpoints = features.viewpoints
+    .flatMap((feature): Label[] => {
+      if (feature.geometry.type !== 'Point') return [];
+      const point = project(feature.geometry.coordinates);
+      return visible(point) ? [{ name: name(feature), kind: 'viewpoint', points: [point] }] : [];
+    })
+    .sort((first, second) => Number(!first.name) - Number(!second.name));
+
   return {
-    streetNames: lines(features.streetNames).filter((label) => label.name && !(label.kind === 'service' && inCarPark(label))),
+    streetNames: wayNames.filter((label) => !(label.kind === 'service' && inCarPark(label)) && !(label.kind === 'trail' && onRoads.has(label.name))),
+    liftNames: wayNames.filter((label) => label.kind === 'aerialway'),
+    ferryNames: wayNames.filter((label) => label.kind === 'ferry'),
+    viewpoints,
+    houseNumbers,
     places: points([...features.places.filter((feature) => !isIsland(feature)).sort((first, second) => Number(first.properties.rank ?? 99) - Number(second.properties.rank ?? 99)), ...features.places.filter((feature) => isIsland(feature) && islandFits(feature))]),
     waterNames: [
       ...points(features.waterNames.filter((feature) => feature.geometry.type === 'Point')),

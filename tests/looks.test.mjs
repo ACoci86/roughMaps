@@ -508,6 +508,46 @@ test('a name is written once for a bay, and a river has no name in a lake', asyn
   assert.deepEqual([inLake([]), inLake([box(0, 370, 480, 430)])], [true, false]);
 });
 
+test('walking streets, trails, lifts, ferries, farms and viewpoints are named, and houses have numbers', async () => {
+  const { prepareScene, layoutLabels, layoutNumbers, Placer } = await import(`${bundle}drawing.mjs?walks`);
+  const scene = prepareScene(map, features, 'Testford');
+  const pen = createCanvas(10, 10).getContext('2d');
+  const read = (list) => list.map(({ glyphs }) => glyphs.map((glyph) => glyph.text).join(''));
+  const labels = layoutLabels(pen, scene, new Placer(scene.width, scene.height), 1, 'Gaegu');
+  const names = read(labels);
+  for (const name of ['Chapel Row', 'Old Mill Way', 'Test Chair', 'Testford – Isle', 'Low Farm', 'Far View']) assert.ok(names.includes(name), `${name} is missing`);
+  assert.equal(labels.filter(({ mark }) => mark?.kind === 'view').length, 2);
+  assert.ok(!scene.streetNames.some(({ name, kind }) => (name === 'Mill Street' && kind === 'trail') || name === 'B7'));
+  const numbers = read(layoutNumbers(pen, scene, new Placer(scene.width, scene.height), 1, 'Gaegu'));
+  assert.deepEqual(numbers.sort(), ['12A', '7', '7', '7']);
+});
+
+test('a house cut by the edge of a map piece is one house', async () => {
+  const { wholeHouses } = await import(`${bundle}drawing.mjs?houses`);
+  const [tiles, edge] = [2 ** 14, 8647];
+  const place = ([x, y]) => [((edge + x / 4096) / tiles) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * (5894 + y / 4096)) / tiles))) * 180) / Math.PI];
+  const house = (left, top, right, bottom, height = 8) => ({ polygon: { type: 'Polygon', coordinates: [[[left, top], [right, top], [right, bottom], [left, bottom], [left, top]].map(place)] }, height });
+  const wide = ({ polygon }) => Math.round(((Math.max(...polygon.coordinates[0].map(([x]) => x)) - Math.min(...polygon.coordinates[0].map(([x]) => x))) / 360) * tiles * 4096);
+  const join = (...list) => wholeHouses(list, 14).map(wide);
+  assert.deepEqual(join(house(-200, 900, 64, 1100), house(-64, 900, 300, 1100)), [500]);
+  assert.deepEqual(join(house(-30, 900, 40, 960), house(-30, 900, 40, 960)), [70]);
+  assert.deepEqual(join(house(-90, 900, 40, 960), house(-64, 900, 40, 960)), [130]);
+  assert.deepEqual(join(house(-200, 900, 20, 1000), house(20, 900, 300, 1000), house(-200, 1000, 20, 1100)), [220, 280, 220]);
+  assert.deepEqual(join(house(-200, 900, 64, 1100), house(-64, 900, 300, 1100, 30)), [264, 364]);
+});
+
+test('no gravestone stands on a church', async () => {
+  const { prepareScene, sceneGraves } = await import(`${bundle}drawing.mjs?church`);
+  const scene = prepareScene(map, features, 'Testford');
+  const church = [{ points: [[328, 357], [356, 355], [357, 381], [329, 383]], closed: true }];
+  const inside = (list) => list.filter(({ x, y }) => x > 328 && x < 357 && y > 356 && y < 382).length;
+  const before = sceneGraves(scene);
+  const after = sceneGraves({ ...scene, buildings: [...scene.buildings, church] });
+  assert.ok(inside(before) > 2);
+  assert.equal(inside(after), 0);
+  assert.ok(after.length > 5);
+});
+
 test('lost downloads are tried again', async (t) => {
   const { fetchAgain } = await import(`${bundle}drawing.mjs?downloads`);
   t.mock.timers.enable({ apis: ['setTimeout'] });

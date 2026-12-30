@@ -1,7 +1,7 @@
 import type { LngLat } from 'maplibre-gl';
 import type { Feature } from 'geojson';
 import { readFeatures } from '../features';
-import { loadHouses } from '../houses';
+import { DETAIL_ZOOM, loadHouses } from '../houses';
 import { prepareScene, drawSketch, cancelSketch, type Scene } from '../sketch';
 import { loadDetails, prepareCountryScene } from '../countries';
 import { findLocator } from '../locator';
@@ -85,7 +85,7 @@ function follow(): void {
 
 export function makeScene(houses: Feature[] | null = null, terrain?: Terrain | null): Scene {
   const features = readFeatures(map);
-  if (houses) features.buildings = houses;
+  if (houses) Object.assign(features, { buildings: houses, housesZoom: DETAIL_ZOOM });
   const scene = state.countryMode
     ? prepareCountryScene(map, state.focusCountry, titleInput.value)
     : prepareScene(map, features, titleInput.value, settings.labelLanguage);

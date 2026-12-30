@@ -62,6 +62,9 @@ export type MapFeatures = {
   helipads: GeoJSONFeature[];
   grounds: GeoJSONFeature[];
   military: GeoJSONFeature[];
+  viewpoints: GeoJSONFeature[];
+  houseNumbers: GeoJSONFeature[];
+  housesZoom?: number;
 };
 
 const SOURCE = 'openmaptiles';
@@ -109,6 +112,7 @@ const GROUNDS = ['stadium', 'zoo', 'theme_park', 'water_park'];
 export const STATE_CLASSES = ['office', 'town_hall'];
 const STATE_KINDS = ['government', 'townhall', 'courthouse'];
 const HUTS = ['alpine_hut', 'wilderness_hut'];
+const HOUSE_NUMBER_ZOOM = 16.8;
 
 const isLine: ExpressionSpecification = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false];
 const isArea: ExpressionSpecification = ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false];
@@ -149,11 +153,12 @@ export function readFeatures(map: Map): MapFeatures {
     roads: read(map, 'transportation', ['all', isLine, notRail, ['!', ['all', isSmallWay, isTunnel]]]),
     railways: read(map, 'transportation', ['all', isLine, isRail, ['!', isTunnel]]),
     streetNames: read(map, 'transportation_name', ['has', 'name']),
-    places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'island', 'hamlet'], true, false]),
+    places: read(map, 'place', ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'island', 'hamlet', 'isolated_dwelling'], true, false]),
     waterNames: [...read(map, 'water_name', ['has', 'name']), ...streams.filter((stream) => 'name' in stream.properties)],
     pois: read(map, 'poi', [
       'all',
       ['has', 'name'],
+      ['!', planted(['viewpoint'])],
       ['any', ['match', ['get', 'class'], STATE_CLASSES, false, true], planted(STATE_KINDS)],
       ['any', ['match', ['get', 'class'], Object.keys(POI_ICONS), true, false], ['match', ['get', 'subclass'], HUTS, true, false]],
     ]),
@@ -199,5 +204,7 @@ export function readFeatures(map: Map): MapFeatures {
     grounds: read(map, 'landuse', ['match', ['get', 'class'], GROUNDS, true, false]),
     military: read(map, 'landuse', ['==', ['get', 'class'], 'military']),
     parkNames: read(map, 'poi', ['all', ['has', 'name'], planted(NAMED_PARKS)]),
+    viewpoints: read(map, 'poi', planted(['viewpoint'])),
+    houseNumbers: map.getZoom() >= HOUSE_NUMBER_ZOOM ? read(map, 'housenumber') : [],
   };
 }

@@ -11,7 +11,7 @@ export type MergeView = { box: Box; squeeze: number; tolerance: number; pixel: n
 
 const merges = new Map<string, Merge>();
 const KEEP_MERGES = 3;
-const LAST_TILE_ZOOM = 14;
+export const LAST_TILE_ZOOM = 14;
 const TILE_OVERHANG = 0.08;
 const SEAM_LENGTH = 12;
 const SEAM_REACH = 0.4;

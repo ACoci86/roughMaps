@@ -4,7 +4,7 @@ import type { Poi, Shape } from './sketch/scene';
 import { accentHidesLetter, borrowedLetters, canDrawAccents, drawAccent, hasAccent, withoutAccents } from './accents';
 import { HERSHEY_FONTS } from './hershey';
 import { inLatin, inLocal, withoutUpright } from './latin';
-import { boundsOf, finder, insideRing, insideShape, lineDistance, lineLength } from './shapes';
+import { boundsOf, finder, insideRing, insideShape, lineDistance, lineLength, spaced } from './shapes';
 
 export const LABEL_LANGUAGES = [
   { id: 'local', label: 'Local', note: 'Names as the map gives them' },
@@ -110,7 +110,7 @@ function landmarksOf(scene: Scene): Poi[] {
 }
 
 function allLabels(scene: Scene): string[] {
-  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? []), ...(scene.airports ?? []), ...(scene.ridgeNames ?? []), ...landmarksOf(scene)].map((label) => label.name);
+  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? []), ...(scene.airports ?? []), ...(scene.ridgeNames ?? []), ...(scene.liftNames ?? []), ...(scene.ferryNames ?? []), ...(scene.viewpoints ?? []), ...(scene.houseNumbers ?? []), ...landmarksOf(scene)].map((label) => label.name);
 }
 
 export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void> {
@@ -135,7 +135,7 @@ export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void
 type Box = [number, number, number, number];
 type Glyph = { text: string; centerX: number; centerY: number; angle: number; width: number };
 
-type MarkKind = Peak['kind'] | 'station' | 'stop' | 'plane' | 'landmark';
+type MarkKind = Peak['kind'] | 'station' | 'stop' | 'plane' | 'landmark' | 'view';
 
 export type PlacedLabel = {
   glyphs: Glyph[];
@@ -161,6 +161,7 @@ const PLACE_SIZES: Record<string, number> = {
   isle: 20,
   islet: 16,
   hamlet: 16,
+  isolated_dwelling: 14,
 };
 
 const STREET_SIZES: Record<string, number> = {
@@ -168,6 +169,7 @@ const STREET_SIZES: Record<string, number> = {
   trunk: 15,
   primary: 15,
   secondary: 15,
+  pedestrian: 14,
   tertiary: 14,
   minor: 13,
   service: 12,
@@ -215,6 +217,21 @@ const MAXIMUM_LANDMARKS = 10;
 const LANDMARK_GAP = 60;
 const OPEN_SEA = 90;
 const OPEN_LAKE = 9;
+const FARM_GAP = 80;
+const BESIDE_SIZE = 12;
+const BESIDE_SHIFT = 10;
+const STRETCH_STEP = 8;
+const STRETCH_ROOM = 1.45;
+const STRAIGHTEST = 0.92;
+const MOST_STRETCHES = 10;
+const MOST_BESIDE = 16;
+const LONGEST_ROUTE = 42;
+const FERRY_GAP = 140;
+const MOST_VIEWS = 12;
+const VIEW_GAP = 90;
+const VIEW_REACH = 7;
+const NUMBER_SIZE = 10.5;
+const MOST_NUMBERS = 500;
 
 export function formatHeight(metres: number): string {
   return `${metres.toLocaleString('en-US')} m`;
@@ -321,6 +338,24 @@ function shifted(points: Point[], distance: number): Point[] {
     const span = Math.hypot(after[0] - before[0], after[1] - before[1]) || 1;
     return [x - ((after[1] - before[1]) / span) * distance, y + ((after[0] - before[0]) / span) * distance];
   });
+}
+
+function calmStretches(points: Point[], wide: number, { width, height }: Scene): Point[][] {
+  const outside = ([x, y]: Point) => x < 0 || y < 0 || x > width || y > height;
+  const steps = spaced(points, STRETCH_STEP).map(({ x, y }): Point => [x, y]);
+  const count = Math.ceil((wide * STRETCH_ROOM) / STRETCH_STEP);
+  const found: { stretch: Point[]; calm: number; off: number }[] = [];
+  for (let start = 0; start + count < steps.length; start += 2) {
+    const stretch = steps.slice(start, start + count + 1);
+    const [first, last] = [stretch[0], stretch[count]];
+    if (outside(first) || outside(last)) continue;
+    const calm = Math.hypot(last[0] - first[0], last[1] - first[1]) / (count * STRETCH_STEP);
+    if (calm >= STRAIGHTEST) found.push({ stretch, calm: Math.round(calm * 50), off: Math.abs(start + count / 2 - steps.length / 2) });
+  }
+  return found
+    .sort((one, other) => other.calm - one.calm || one.off - other.off)
+    .slice(0, MOST_STRETCHES)
+    .map(({ stretch }) => stretch);
 }
 
 function straight(context: CanvasRenderingContext2D, text: string, [centerX, centerY]: Point, family: string): Glyph[] {
@@ -478,15 +513,19 @@ export function layoutLabels(
   const isPart = (label: Label) => TOWN_PARTS.includes(label.kind);
   const partGap = Math.min(WIDEST_PART_GAP, Math.max(0, scene.places.filter(isPart).length - CALM_PARTS) * PART_GAP_GROWTH);
   const parts: Point[] = [];
+  const farms: Point[] = [];
   scene.places
     .filter((label) => !isSmallIsland(label))
     .sort((first, second) => (PLACE_SIZES[second.kind] ?? 18) - (PLACE_SIZES[first.kind] ?? 18))
     .forEach((label) => {
       const [x, y] = label.points[0];
       if (isPart(label) && parts.some((part) => Math.hypot(part[0] - x, part[1] - y) < partGap)) return;
+      const isFarm = label.kind === 'isolated_dwelling';
+      if (isFarm && farms.some((farm) => Math.hypot(farm[0] - x, farm[1] - y) < FARM_GAP)) return;
       const before = placed.length;
       placePoint(label, PLACE_SIZES[label.kind] ?? 18, true, 'place');
       if (isPart(label) && placed.length > before) parts.push([x, y]);
+      if (isFarm && placed.length > before) farms.push([x, y]);
     });
 
   const placePeak = (peak: Peak) => {
@@ -572,6 +611,14 @@ export function layoutLabels(
     if (icons) placeMarked(label, 14, true, ICON_RADIUS + 1, 'landmark');
     else placePoint(label, 14, true, 'station');
     if (placed.length > before) landmarks.set(name, point);
+  }
+
+  const views: Point[] = [];
+  for (const { name, points: [point] } of scene.viewpoints ?? []) {
+    if (views.length >= MOST_VIEWS) break;
+    if (views.some((view) => Math.hypot(view[0] - point[0], view[1] - point[1]) < VIEW_GAP)) continue;
+    const bare = !name || name.length > LONGEST_LANDMARK || known.has(name) || landmarks.has(name) || shownNear(name, point);
+    if (bare ? placeMark(point, VIEW_REACH, 'view') : placeMarked({ name, kind: 'viewpoint', points: [point] }, BESIDE_SIZE, false, VIEW_REACH, 'view')) views.push(point);
   }
 
   const nameWidth = (label: Label, base: number, bold: boolean) => {
@@ -692,6 +739,35 @@ export function layoutLabels(
     'water',
   );
 
+  const placeBeside = (labels: Label[], role: PlacedLabel['role'], room = 0) => {
+    const centres = new Map<string, Point[]>();
+    const spots: Point[] = [];
+    const size = Math.round(BESIDE_SIZE * scale * 10) / 10;
+    const shift = BESIDE_SHIFT + (size - BESIDE_SIZE) / 2;
+    let count = 0;
+    for (const label of [...labels].sort((first, second) => lineLength(second.points) - lineLength(first.points))) {
+      if (count >= MOST_BESIDE) return;
+      const same = centres.get(label.name) ?? [];
+      const family = labelFamily(label.name, scene.center, chosen);
+      const wide = nameWidth(label, BESIDE_SIZE, false);
+      const placeOn = (points: Point[]) => {
+        const glyphs = along(context, label.name, points, size, family);
+        if (!glyphs) return false;
+        const [x, y] = middleOf(glyphs);
+        if (spots.some((spot) => Math.hypot(spot[0] - x, spot[1] - y) < room)) return false;
+        if (same.some(([sameX, sameY]) => Math.hypot(sameX - x, sameY - y) < SAME_NAME_GAP) || !placer.tryAdd(glyphBoxes(glyphs, size))) return false;
+        centres.set(label.name, [...same, [x, y]]);
+        spots.push([x, y]);
+        placed.push({ glyphs, size, bold: false, role, family });
+        return true;
+      };
+      const arcs = calmStretches(label.points, wide, scene).map(gentle);
+      if (arcs.some((arc) => placeOn(shifted(arc, -shift)) || placeOn(shifted(arc, shift)))) count++;
+    }
+  };
+
+  placeBeside(scene.liftNames ?? [], 'street');
+
   const streetRank = (kind: string) => STREET_SIZES[kind] ?? 0;
   placeLines(
     scene.streetNames
@@ -700,9 +776,24 @@ export function layoutLabels(
     (label) => streetRank(label.kind),
     'street',
   );
+  placeBeside(scene.streetNames.filter((label) => label.kind === 'trail' && !landmarks.has(label.name)), 'street');
+  placeBeside((scene.ferryNames ?? []).filter((label) => label.name.length <= LONGEST_ROUTE), 'water', FERRY_GAP);
 
   placeLines(contours, () => 11, 'terrain');
 
+  return placed;
+}
+
+export function layoutNumbers(context: CanvasRenderingContext2D, scene: Scene, placer: Placer, scale: number, chosen: string): PlacedLabel[] {
+  const placed: PlacedLabel[] = [];
+  const size = Math.round(NUMBER_SIZE * scale * 10) / 10;
+  for (const { name, points } of scene.houseNumbers ?? []) {
+    if (placed.length >= MOST_NUMBERS) break;
+    const family = labelFamily(name, scene.center, chosen);
+    context.font = textFont(size, false, family);
+    const glyphs = straight(context, name, points[0], family);
+    if (placer.tryAdd(glyphBoxes(glyphs, size))) placed.push({ glyphs, size, bold: false, role: 'street', family });
+  }
   return placed;
 }
 

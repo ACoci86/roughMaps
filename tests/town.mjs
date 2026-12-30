@@ -42,6 +42,7 @@ const at = (p) => unproject(p).toArray();
 const feature = (type, coordinates, properties = {}) => ({ type: 'Feature', geometry: { type, coordinates }, properties });
 const area = (points, ...holes) => feature('Polygon', [points, ...holes].map((ring) => [...ring, ring[0]].map(at)));
 const line = (cls, points, name) => feature('LineString', points.map(at), { class: cls, ...(name ? { name } : {}) });
+const way = (cls, points, name, subclass) => feature('LineString', points.map(at), { class: cls, subclass, name });
 const point = (cls, p, name, more = {}) => feature('Point', at(p), { class: cls, name, ...more });
 
 const pitch = (id, points) => ({ ...area(points), id });
@@ -195,8 +196,16 @@ export const features = {
     line('raceway', [[20, 455], [100, 446]], 'Straight'),
     line('service', [[300, 1000], [380, 1002]], 'Row B5'),
     line('service', [[380, 40], [376, 190]], 'Back Lane'),
+    way('path', [[144, 172], [370, 174]], 'Chapel Row', 'pedestrian'),
+    way('path', [[10, 300], [80, 310], [160, 330]], 'Old Mill Way', 'footway'),
+    way('path', [[256, 10], [258, 120], [256, 215]], 'Mill Street', 'footway'),
+    way('path', [[20, 40], [60, 70], [100, 62], [138, 80]], 'B7', 'footway'),
+    line('aerialway', [[10, 110], [130, 10]], 'Test Chair'),
+    line('ferry', [[-20, 1190], [500, 1196]], 'Testford – Isle'),
   ],
-  places: [point('town', [230, 125], 'Testford'), point('city', [462, 985], 'Edgeville'), point('suburb', [400, 140], 'Eastside'), point('hamlet', [400, 600], 'Littleham'), point('island', [420, 236], 'Gull Isle', { rank: 6 }), point('island', [230, 310], 'Mainland', { rank: 1 })],
+  viewpoints: [point('attraction', [40, 575], '', { subclass: 'viewpoint' }), point('attraction', [436, 916], 'Far View', { subclass: 'viewpoint' })],
+  houseNumbers: [{ ...feature('MultiPoint', [[157, 82], [205, 82], [420, 104]].map(at)), properties: { housenumber: '7' } }, { ...feature('Point', at([229, 48])), properties: { housenumber: '12A' } }],
+  places: [point('town', [230, 125], 'Testford'), point('city', [462, 985], 'Edgeville'), point('suburb', [400, 140], 'Eastside'), point('hamlet', [400, 600], 'Littleham'), point('isolated_dwelling', [70, 540], 'Low Farm'), point('island', [420, 236], 'Gull Isle', { rank: 6 }), point('island', [230, 310], 'Mainland', { rank: 1 })],
   waterNames: [line('river', river.map(([x, y]) => [x, y + 13]), 'River Plume'), line('lake', [[40, 880], [80, 840], [120, 872], [160, 846], [200, 860]], 'Lough Test'), point('lake', [60, 150], 'Round Pond'), point('lake', [400, 630], 'Little Old Fountain'), point('lake', [440, 262], 'Dry Fountain')],
   pois: [
     point('cafe', [165, 90], 'Cafe', { rank: 1 }),

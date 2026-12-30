@@ -1,4 +1,4 @@
-import { labelBoxes, layoutLabels, drawLabel, type Placer } from '../labels';
+import { labelBoxes, layoutLabels, layoutNumbers, drawLabel, type Placer } from '../labels';
 import { icon, ICON_RADIUS } from '../doodles';
 import { hash } from '../ink';
 import { gridNumber } from '../kmgrid';
@@ -18,6 +18,7 @@ const ICON_SPACING = 34;
 const MAXIMUM_BOATS = 6;
 const BOAT_SPACING = 170;
 const CLEAR_NAME = 170;
+const VIEW_RAYS = [-3.02, -2.44, -1.86, -1.28, -0.7, -0.12];
 const PLANE: Point[] = [[0, -8], [1.5, -5.6], [1.6, -2.4], [8, 1.8], [8, 3.6], [1.6, 1.7], [1.2, 5], [3.4, 6.7], [3.4, 8], [0, 7], [-3.4, 8], [-3.4, 6.7], [-1.2, 5], [-1.6, 1.7], [-8, 3.6], [-8, 1.8], [-1.6, -2.4], [-1.5, -5.6]];
 
 export function drawGridNumbers(drawing: Drawing, placer: Placer, area: Rect): void {
@@ -146,6 +147,11 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
     drawSwings(drawing, placer);
     drawHelipads(drawing, placer);
   }
+  if (settings.labels) {
+    const numbers = layoutNumbers(context, scene, placer, settings.labelScale, settings.labelFont);
+    drawing.names.push(...numbers.flatMap(labelBoxes));
+    labels.push(...numbers);
+  }
 
   const wave = style.water.patternColor;
   const waterInk = (wave && [0.35, 0.55, 0.75].map((share) => mix(wave, text, share)).find((ink) => colorGap(ink, style.paper) >= CLEAR_NAME)) || text;
@@ -171,6 +177,13 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
         const plain = { ...pen, roughness: 0.5, disableMultiStroke: true };
         roughCanvas.polygon([[markX - 2.2, markY - 3.6], [markX - 0.6, markY - 2.4], [markX + 0.8, markY - 3], [markX + 2.3, markY - 3.8], [markX + 8, markY + 4.5], [markX - 8, markY + 4.5]], { ...plain, fill: text, fillStyle: 'solid' });
         roughCanvas.curve([[markX, markY - 5], [markX - 2, markY - 7], [markX + 1.4, markY - 8.8], [markX - 0.4, markY - 11.4]], plain);
+      } else if (mark.kind === 'view') {
+        const rays = VIEW_RAYS.map((turn): [Point, Point] => [[markX + Math.cos(turn) * 3.6, markY + 2 + Math.sin(turn) * 3.6], [markX + Math.cos(turn) * 8, markY + 2 + Math.sin(turn) * 8]]);
+        const plain = { ...pen, roughness: 0.4, bowing: 0.3, disableMultiStroke: true };
+        for (const [stroke, strokeWidth, across] of [[style.paper, 4, 6], [text, 1.3, 3.4]] as const) {
+          rays.forEach(([from, to]) => roughCanvas.line(...from, ...to, { ...plain, stroke, strokeWidth }));
+          roughCanvas.circle(markX, markY + 2, across, { ...plain, stroke: 'none', fill: stroke, fillStyle: 'solid' });
+        }
       } else if (mark.kind === 'stop') {
         roughCanvas.circle(markX, markY, 6.5, { ...pen, roughness: 0.6, fill: style.paper, fillStyle: 'solid' });
       } else if (mark.kind === 'saddle') {

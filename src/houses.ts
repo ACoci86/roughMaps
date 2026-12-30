@@ -6,7 +6,7 @@ import { besideView } from './dateline';
 import { fetchAgain } from './retry';
 
 const SOURCE = 'openmaptiles';
-const DETAIL_ZOOM = 14;
+export const DETAIL_ZOOM = 14;
 const FROM_ZOOM = 13;
 const MAXIMUM_TILES = 48;
 const MAXIMUM_CACHED = 240;

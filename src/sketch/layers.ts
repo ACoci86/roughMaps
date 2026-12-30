@@ -138,19 +138,20 @@ export const sceneGraves = remembered((scene: Scene): Plant[] => {
   const inGraves = finder(graves, scene.height);
   const nearPath = cellsNear(scene.roads.flatMap((road) => road.shape.filter(closeBy).map((line) => line.points)), 6.5 * size, scene);
   const nearTree = cellsNear(spotsFor(scene).green.filter(inGraves).map((spot) => [spot]), 9, scene);
-  const inWood = finder(scene.forest, scene.height);
+  const nearWall = cellsNear(scene.buildings.flatMap((shape) => shape.filter(closeBy).map((line) => line.points)), 4 * size, scene);
+  const taken = finder([...scene.forest, ...scene.buildings], scene.height);
   return graves
     .flatMap((shape) => plantRows(shape, rowAngle(shape), 12.5 * size, 10.5 * size, scene.width, scene.height))
-    .filter(({ x, y, seed }) => hash(seed + 0.1) > 0.15 && !nearPath(x, y) && !nearTree(x, y) && !inWood([x, y]));
+    .filter(({ x, y, seed }) => hash(seed + 0.1) > 0.15 && !nearPath(x, y) && !nearTree(x, y) && !nearWall(x, y) && !taken([x, y]));
 });
 
 export const sceneReeds = remembered((scene: Scene): Plant[] => {
   const size = siteSize(scene);
-  const dry = finder([...scene.water, ...(scene.dryLakes ?? []), ...scene.forest], scene.height);
+  const taken = finder([...scene.water, ...(scene.dryLakes ?? []), ...scene.forest, ...scene.buildings], scene.height);
   return (scene.marsh ?? [])
     .flatMap((shape) => plantRows(shape, 0, 11.5 * size, 18 * size, scene.width, scene.height))
     .map(({ x, y, seed }) => ({ x: x + (hash(seed + 0.9) - 0.5) * 14 * size, y: y + (hash(seed + 0.7) - 0.5) * 6 * size, seed }))
-    .filter(({ x, y, seed }) => hash(seed + 0.3) > 0.3 && !dry([x, y]));
+    .filter(({ x, y, seed }) => hash(seed + 0.3) > 0.3 && !taken([x, y]));
 });
 
 const solidGround = remembered((scene: Scene) =>
