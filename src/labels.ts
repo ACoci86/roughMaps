@@ -202,6 +202,14 @@ const SAME_STATION_GAP = 110;
 const STATION_SIGHT_GAP = 36;
 const OTHER_SIDE = /\b(north|south|east|west|nord|sud|est|ovest|ouest|ost)\b/;
 const STATION_WORD = /station|terminal|terminus|\bgare\b|stazione|bahnhof|estaci|central/i;
+const SAME_PLACE_GAP = 170;
+const NAME_GAP = 0.3;
+const BIG_PLACES = ['city', 'town', 'village'];
+const NUDGE_STEP = 6;
+const TOWN_PARTS = ['suburb', 'quarter', 'neighbourhood'];
+const CALM_PARTS = 24;
+const WIDEST_PART_GAP = 125;
+const PART_GAP_GROWTH = 4;
 const MAXIMUM_LANDMARKS = 10;
 const LANDMARK_GAP = 60;
 
@@ -214,6 +222,12 @@ export class Placer {
   private boxes: Box[] = [];
 
   constructor(private width: number, private height: number) {}
+
+  copy(): Placer {
+    const twin = new Placer(this.width, this.height);
+    twin.add(this.boxes);
+    return twin;
+  }
 
   fits(boxes: Box[]): boolean {
     return boxes.every(
@@ -254,6 +268,11 @@ function glyphBoxes(glyphs: Glyph[], size: number): Box[] {
       return [middleX - half, middleY - half, middleX + half, middleY + half];
     });
   });
+}
+
+function nameBoxes(glyphs: Glyph[], size: number): Box[] {
+  const half = size * 0.45;
+  return [...glyphBoxes(glyphs, size), ...glyphs.map(({ centerX, centerY, width }): Box => [centerX - width / 2 - size * NAME_GAP, centerY - half, centerX + width / 2 + size * NAME_GAP, centerY + half])];
 }
 
 export function labelBoxes(label: PlacedLabel): Box[] {
@@ -318,7 +337,17 @@ function stacked(context: CanvasRenderingContext2D, lines: string[], [centerX, c
   return lines.flatMap((line, index) => straight(context, line, [centerX, centerY + (index - (lines.length - 1) / 2) * size * LINE_HEIGHT], family));
 }
 
-const wordsOf = (name: string) => ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+const wordsOf = (name: string) => ` ${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+
+function nudges([x, y]: Point, wide: number, size: number): Point[] {
+  const spots: Point[] = [];
+  for (let shiftX = 0; shiftX <= wide / 2 + size * 0.8; shiftX += NUDGE_STEP) {
+    for (let shiftY = 0; shiftY <= size * 1.4; shiftY += NUDGE_STEP) {
+      for (const [sideX, sideY] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) spots.push([x + shiftX * sideX, y + shiftY * sideY]);
+    }
+  }
+  return spots.sort((first, second) => Math.hypot(first[0] - x, (first[1] - y) * 2) - Math.hypot(second[0] - x, (second[1] - y) * 2));
+}
 
 function sameStation(first: string, second: string): boolean {
   const [long, short] = [wordsOf(first), wordsOf(second)].sort((one, other) => other.length - one.length);
@@ -383,15 +412,22 @@ export function layoutLabels(
   icons = true,
 ): PlacedLabel[] {
   const placed: PlacedLabel[] = [];
+  const furniture = placer.copy();
+  const shown: { name: string; at: Point }[] = [];
+  const shownNear = (name: string, [x, y]: Point) => shown.some((other) => Math.hypot(other.at[0] - x, other.at[1] - y) < SAME_PLACE_GAP && wordsOf(other.name) === wordsOf(name));
 
   const placePoint = (label: Label, base: number, bold: boolean, role: PlacedLabel['role']) => {
     const size = Math.round(base * scale * 10) / 10;
     const family = labelFamily(label.name, scene.center, chosen);
     context.font = textFont(size, bold, family);
-    for (const spot of [label.points[0], ...(label.spots ?? [])]) {
-      const glyphs = stacked(context, twoLines(label.name), spot, size, family);
-      if (placer.tryAdd(glyphBoxes(glyphs, size))) {
+    const lines = twoLines(label.name);
+    const pushed = role === 'place' && BIG_PLACES.includes(label.kind) && !furniture.fits(nameBoxes(stacked(context, lines, label.points[0], size, family), size));
+    const wide = Math.max(...lines.map((line) => context.measureText(measured(line, family)).width));
+    for (const spot of [label.points[0], ...(label.spots ?? []), ...(pushed ? nudges(label.points[0], wide, size) : [])]) {
+      const glyphs = stacked(context, lines, spot, size, family);
+      if (placer.tryAdd(nameBoxes(glyphs, size))) {
         placed.push({ glyphs, size, bold, role, family });
+        if (role === 'place') shown.push({ name: label.name, at: label.points[0] });
         return;
       }
     }
@@ -415,10 +451,19 @@ export function layoutLabels(
   };
 
   const isSmallIsland = (label: Label) => SMALL_ISLANDS.includes(label.kind);
+  const isPart = (label: Label) => TOWN_PARTS.includes(label.kind);
+  const partGap = Math.min(WIDEST_PART_GAP, Math.max(0, scene.places.filter(isPart).length - CALM_PARTS) * PART_GAP_GROWTH);
+  const parts: Point[] = [];
   scene.places
     .filter((label) => !isSmallIsland(label))
     .sort((first, second) => (PLACE_SIZES[second.kind] ?? 18) - (PLACE_SIZES[first.kind] ?? 18))
-    .forEach((label) => placePoint(label, PLACE_SIZES[label.kind] ?? 18, true, 'place'));
+    .forEach((label) => {
+      const [x, y] = label.points[0];
+      if (isPart(label) && parts.some((part) => Math.hypot(part[0] - x, part[1] - y) < partGap)) return;
+      const before = placed.length;
+      placePoint(label, PLACE_SIZES[label.kind] ?? 18, true, 'place');
+      if (isPart(label) && placed.length > before) parts.push([x, y]);
+    });
 
   const placePeak = (peak: Peak) => {
     const [peakX, peakY] = peak.point;
@@ -438,7 +483,8 @@ export function layoutLabels(
         cursor += line.size * 1.1;
         return { glyphs, size: line.size, bold: line.bold, role: 'peak' as const, family: line.family };
       });
-      if (!placer.tryAdd([markBox, ...made.flatMap((label) => glyphBoxes(label.glyphs, label.size))])) continue;
+      if (!placer.tryAdd([markBox, ...made.flatMap((label) => nameBoxes(label.glyphs, label.size))])) continue;
+      if (peak.name) shown.push({ name: peak.name, at: peak.point });
       placed.push(...made.map((label, index) => (index === 0 ? { ...label, mark: { kind: peak.kind, point: peak.point } } : label)));
       return;
     }
@@ -459,11 +505,18 @@ export function layoutLabels(
     const spots: Point[] = [[x, y + rise], [x + reach + 3 + wide, y], [x - reach - 3 - wide, y], [x, y - rise]];
     for (const spot of spots) {
       const glyphs = stacked(context, lines, spot, size, family);
-      if (!placer.tryAdd([[x - reach, y - reach, x + reach, y + reach], ...glyphBoxes(glyphs, size)])) continue;
+      if (!placer.tryAdd([[x - reach, y - reach, x + reach, y + reach], ...nameBoxes(glyphs, size)])) continue;
       placed.push({ glyphs, size, bold, role: 'station', family, mark: { kind, point: label.points[0] } });
       return true;
     }
     return false;
+  };
+
+  const placeMark = (point: Point, reach: number, kind: MarkKind): boolean => {
+    const [x, y] = point;
+    if (!placer.tryAdd([[x - reach, y - reach, x + reach, y + reach]])) return false;
+    placed.push({ glyphs: [], size: 0, bold: false, role: 'station', family: chosen, mark: { kind, point } });
+    return true;
   };
 
   (scene.airports ?? []).slice(0, MAXIMUM_AIRPORTS).forEach((airport) => placeMarked(airport, 16, true, 10, 'plane'));
@@ -477,7 +530,8 @@ export function layoutLabels(
     if (small && (scene.zoom < STOP_ZOOM || stops.length >= MAXIMUM_STOPS || stops.some((stop) => Math.hypot(stop[0] - x, stop[1] - y) < STOP_GAP))) continue;
     if (stationCount >= MAXIMUM_STATIONS) break;
     if (stationsShown.some(({ name, at }) => Math.hypot(at[0] - x, at[1] - y) < SAME_STATION_GAP && sameStation(name, station.name))) continue;
-    if (!(small ? placeMarked(station, 12, false, 4.5, 'stop') : placeMarked(station, 15, true, 8, 'station'))) continue;
+    const [reach, mark]: [number, MarkKind] = small ? [4.5, 'stop'] : [8, 'station'];
+    if (!(shownNear(station.name, [x, y]) ? placeMark([x, y], reach, mark) : placeMarked(station, small ? 12 : 15, !small, reach, mark))) continue;
     stationCount++;
     stationsShown.push({ name: station.name, at: [x, y] });
     if (small) stops.push([x, y]);
@@ -512,8 +566,8 @@ export function layoutLabels(
   const parks = [...scene.green, ...scene.forest, ...(scene.graves ?? []), ...(scene.golf ?? [])];
   const parkSpots: Point[] = [];
   for (const label of scene.parkNames ?? []) {
-    if (landmarks.has(label.name)) continue;
     const [x, y] = label.points[0];
+    if (landmarks.has(label.name) || shownNear(label.name, [x, y])) continue;
     if (parkSpots.some((spot) => Math.hypot(spot[0] - x, spot[1] - y) < PARK_NAME_GAP)) continue;
     const wide = nameWidth(label, 16, true);
     const national = label.kind === 'national_park';
@@ -575,6 +629,7 @@ export function layoutLabels(
       return size < least && x >= left && x <= right && y >= top && y <= bottom && insideRing([x, y], points) ? size : least;
     }, Infinity);
   scene.places.filter(isSmallIsland).forEach((label) => {
+    if (shown.some(({ name, at }) => Math.hypot(at[0] - label.points[0][0], at[1] - label.points[0][1]) < SAME_STATION_GAP && sameStation(name, label.name))) return;
     const room = islandRoom(label.points[0]);
     const base = PLACE_SIZES[label.kind];
     if (room === Infinity ? label.kind === 'isle' : room >= nameWidth(label, base, true) * SMALLEST_NAMED_ISLE) placePoint(label, base, true, 'place');

@@ -183,6 +183,55 @@ test('a station is named once, long names take two lines, small offices stay out
   assert.deepEqual([scene.grounds.length, scene.military.length], [1, 1]);
 });
 
+test('a city name near the edge moves inwards, and a station named like its town shows only the train', async () => {
+  const { prepareScene, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?edge`);
+  const scene = prepareScene(map, features, 'Testford');
+  const pen = createCanvas(10, 10).getContext('2d');
+  const labels = layoutLabels(pen, scene, new Placer(scene.width, scene.height), 1, 'Gaegu');
+  const named = (name) => labels.filter(({ glyphs }) => glyphs.map((glyph) => glyph.text).join('') === name);
+  const [{ centerX, width }] = named('Edgeville')[0].glyphs;
+  assert.ok(centerX + width / 2 < scene.width && centerX < 462);
+  assert.equal(named('Littleham').length, 1);
+  assert.equal(named('Littleham')[0].mark, undefined);
+  assert.equal(labels.filter(({ glyphs, mark }) => !glyphs.length && mark?.kind === 'station').length, 1);
+});
+
+test('names keep a gap, and a crowd of neighbourhoods is thinned out', async () => {
+  const { prepareScene, layoutLabels, Placer } = await import(`${bundle}drawing.mjs?crowd`);
+  const scene = { ...prepareScene(map, features, 'Testford'), peaks: [], stations: [] };
+  const pen = createCanvas(10, 10).getContext('2d');
+  const spots = Array.from({ length: 144 }, (_, index) => [40 + (index % 6) * 80, 20 + Math.floor(index / 6) * 54]);
+  const placed = (count) => {
+    const places = spots.slice(0, count).map((spot, index) => ({ name: `Part ${index}`, kind: 'neighbourhood', points: [spot] }));
+    return layoutLabels(pen, { ...scene, places }, new Placer(scene.width, scene.height), 1, 'Gaegu').filter(({ role }) => role === 'place').length;
+  };
+  assert.equal(placed(24), 24);
+  assert.ok(placed(144) < 40);
+  const beside = (gap) => {
+    pen.font = '700 22px "Gaegu", "Gaegu", "Patrick Hand", "LXGW WenKai TC", sans-serif';
+    const wide = pen.measureText('Longtown').width;
+    const places = [0, wide + gap].map((shift, index) => ({ name: 'Longtown'.slice(0, 8 - index), kind: 'village', points: [[120 + shift, 660]] }));
+    return layoutLabels(pen, { ...scene, places }, new Placer(scene.width, scene.height), 1, 'Gaegu').filter(({ role }) => role === 'place').length;
+  };
+  assert.equal(beside(0), 1);
+  assert.equal(beside(30), 2);
+});
+
+test('army fences stay on land, and a cliff across water becomes a waterfall', async () => {
+  const { prepareScene, sceneFalls, sceneFences } = await import(`${bundle}drawing.mjs?falls`);
+  const box = (left, top, right, bottom) => [{ points: [[left, top], [right, top], [right, bottom], [left, bottom]], closed: true }];
+  const base = { width: 400, height: 400, zoom: 15, military: [box(100, 100, 300, 300)] };
+  const [whole] = sceneFences({ ...base, water: [] });
+  assert.equal(whole[0].points.length, 5);
+  const cut = sceneFences({ ...base, water: [box(200, 0, 400, 400)] });
+  assert.equal(cut.length, 1);
+  assert.ok(cut[0][0].points.every(([x]) => x < 200));
+  assert.ok(cut[0][0].points.length > 80);
+  const scene = prepareScene(map, features, 'Testford');
+  assert.equal(scene.cliffs.length, 2);
+  assert.equal(sceneFalls(scene).length, 1);
+});
+
 test('ferry lines side by side become one', async () => {
   const { prepareScene, sceneFerries } = await import(`${bundle}drawing.mjs?ferries`);
   const scene = prepareScene(map, features, 'Testford');

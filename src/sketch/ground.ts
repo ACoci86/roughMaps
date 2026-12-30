@@ -6,7 +6,7 @@ import type { Areas } from './areas';
 import type { Drawing } from './context';
 import type { Shape } from './scene';
 import { sceneBands, sceneContours, sceneFields, sceneHachures, sceneRidges, sceneRipples } from './layers';
-import { drawCliffs, drawDryLakes, drawFerries, drawMilitary, drawRaces, drawReserves, drawWild } from './wild';
+import { drawCliffs, drawDryLakes, drawFalls, drawFerries, drawMilitary, drawRaces, drawReserves, drawWild } from './wild';
 import { drawAllotments, drawFlowers, drawPlaygrounds, drawRunningTracks, drawSpeckles } from './gardens';
 import { drawQuarries } from './quarries';
 import { drawGraves, drawMarsh, drawPitches, drawRunways } from './sites';
@@ -294,6 +294,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   drawReserves(drawing);
   drawMilitary(drawing);
   drawCliffs(drawing);
+  drawFalls(drawing);
   drawFerries(drawing);
   drawReliefLines(drawing);
 }

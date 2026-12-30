@@ -247,3 +247,47 @@ export const sceneTracks = remembered((scene: Scene): Track[] => {
 });
 
 export const sceneFerries = remembered((scene: Scene): Shape[] => withoutTwins((scene.ferries ?? []).flat().sort(longestFirst), FERRY_ROOM).filter((shape) => shape.length > 0));
+
+const SHORE_ROOM = 7;
+const FENCE_STEP = 4;
+const SHORTEST_FENCE = 8;
+
+export const sceneFences = remembered((scene: Scene): Shape[] => {
+  const bases = scene.military ?? [];
+  if (!bases.length) return [];
+  const wet = finder(scene.water, scene.height);
+  const onLand = ({ x, y }: Spots[number]) => [[0, 0], [SHORE_ROOM, 0], [-SHORE_ROOM, 0], [0, SHORE_ROOM], [0, -SHORE_ROOM]].every(([shiftX, shiftY]) => !wet([x + shiftX, y + shiftY]));
+  return bases.flat().flatMap((line): Shape[] => {
+    const points = [...line.points, line.points[0]];
+    const spots = spaced(points, FENCE_STEP);
+    const first = spots.findIndex((spot) => !onLand(spot));
+    if (first < 0) return [[{ ...line, points }]];
+    const runs: Point[][] = [[]];
+    for (const spot of [...spots.slice(first), ...spots.slice(0, first)]) {
+      if (onLand(spot)) runs[runs.length - 1].push([spot.x, spot.y]);
+      else if (runs[runs.length - 1].length) runs.push([]);
+    }
+    return runs.filter((run) => run.length >= SHORTEST_FENCE).map((run) => [{ ...line, points: run, closed: false }]);
+  });
+});
+
+const TOOTH_GAP = 3.4;
+const FALL_REACH = 7;
+const SHORTEST_FALL = 4;
+
+export type Fall = { spots: Spots; key: number };
+
+export const sceneFalls = remembered((scene: Scene): Fall[] => {
+  const cliffs = (scene.cliffs ?? []).flat();
+  if (!cliffs.length) return [];
+  const wet = finder(scene.water, scene.height);
+  return cliffs.flatMap(({ points, key = 0 }) => {
+    const runs: Spots[] = [[]];
+    for (const spot of spaced(points, TOOTH_GAP * siteSize(scene))) {
+      const { x, y, alongX, alongY } = spot;
+      if ([-FALL_REACH, 0, FALL_REACH].every((reach) => wet([x - alongY * reach, y + alongX * reach]))) runs[runs.length - 1].push(spot);
+      else if (runs[runs.length - 1].length) runs.push([]);
+    }
+    return runs.filter((run) => run.length >= SHORTEST_FALL).map((spots) => ({ spots, key }));
+  });
+});

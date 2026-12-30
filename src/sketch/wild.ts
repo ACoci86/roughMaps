@@ -3,7 +3,7 @@ import { plantRows, type Plant } from '../planting';
 import { lineLength, spaced } from '../shapes';
 import type { StyleSpec } from '../styles';
 import type { Drawing } from './context';
-import { sceneFerries, sceneFlags, sceneWild, siteSize } from './layers';
+import { sceneFalls, sceneFences, sceneFerries, sceneFlags, sceneWild, siteSize } from './layers';
 import type { Point, Shape } from './scene';
 import { colorGap, fade, focusColor, lineInk, mix, vividness } from './settings';
 
@@ -17,6 +17,9 @@ const BORDER_DASH = [13, 6, 2, 6];
 const DISPUTED_DASH = [5, 6];
 const BORDER_WASH = [15, 10, 5];
 const CLEAR_GAP = 100;
+const CLEAR_SPRAY = 70;
+const FALL_DEPTH = 12;
+const LIGHT_PAPER = 130;
 const NAME_ROW = 40;
 const NAME_GAP = 5;
 const RESERVE_WASH = [9, 5];
@@ -169,6 +172,7 @@ export function drawCliffs({ scene, style, context, steps }: Drawing): void {
   const edges = (scene.cliffs ?? []).flat().filter(({ points }) => lineLength(points) >= SHORTEST_CLIFF);
   if (!edges.length) return;
   const size = siteSize(scene);
+  const falling = new Set(sceneFalls(scene).flatMap(({ spots }) => spots.map(({ x, y }) => `${x}|${y}`)));
   steps.push(() => {
     context.save();
     context.lineCap = 'round';
@@ -182,12 +186,79 @@ export function drawCliffs({ scene, style, context, steps }: Drawing): void {
       context.lineWidth = 0.85 * size;
       context.beginPath();
       spaced(points, 3.4 * size).forEach(({ x, y, alongX, alongY }, index) => {
+        if (falling.has(`${x}|${y}`)) return;
         const seed = (key % 1000) + index * 2.3;
         const long = (index % 2 ? 4.4 : 7.6) * size * (0.8 + 0.45 * hash(seed));
         const lean = (hash(seed + 0.4) - 0.5) * 1.6 * size;
         context.moveTo(x, y);
         context.lineTo(x - alongY * long + alongX * lean, y + alongX * long + alongY * lean);
       });
+      context.stroke();
+    }
+    context.restore();
+  });
+}
+
+export function drawFalls({ scene, style, context, steps }: Drawing): void {
+  const falls = sceneFalls(scene);
+  if (!falls.length) return;
+  const size = siteSize(scene);
+  const { color, patternColor } = style.water;
+  const lightPaper = colorGap(style.paper, '#ffffff') < LIGHT_PAPER;
+  const foamColor = lightPaper ? mix(style.paper, '#ffffff', 0.75) : colorGap(style.paper, color) >= CLEAR_GAP ? mix(color, '#ffffff', 0.8) : style.paper;
+  const spray = [patternColor, color, mix(color, style.ink, 0.4)].find((tone) => tone && colorGap(tone, foamColor) >= CLEAR_SPRAY) ?? lineInk(style);
+  steps.push(() => {
+    context.save();
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    for (const { spots, key } of falls) {
+      const seed = key % 1000;
+      const down = (index: number, share: number): Point => {
+        const { x, y, alongX, alongY } = spots[index];
+        const reach = FALL_DEPTH * size * share;
+        return [x - alongY * reach, y + alongX * reach];
+      };
+      const feet: number[] = [];
+      for (let index = 0; index < spots.length - 1; index += 2 + Math.floor(hash(seed + index * 0.7) * 2)) feet.push(index);
+      feet.push(spots.length - 1);
+      const foam = (from: 'start' | 'end') => {
+        feet.forEach((foot, index) => {
+          const [x, y] = down(foot, 0.85 + 0.25 * hash(seed + foot));
+          if (!index) {
+            if (from === 'start') context.moveTo(x, y);
+            else context.lineTo(x, y);
+            return;
+          }
+          const [firstX, firstY] = down(feet[index - 1], 1.35 + 0.35 * hash(seed + foot + 0.3));
+          const [secondX, secondY] = down(foot, 1.35 + 0.35 * hash(seed + foot + 0.6));
+          context.bezierCurveTo(firstX, firstY, secondX, secondY, x, y);
+        });
+      };
+      context.fillStyle = foamColor;
+      context.beginPath();
+      spots
+        .map(({ x, y }): Point => [x, y])
+        .reverse()
+        .forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+      foam('end');
+      context.closePath();
+      context.fill();
+      context.strokeStyle = spray;
+      context.lineWidth = 0.9 * size;
+      context.beginPath();
+      foam('start');
+      spots.forEach((_, index) => {
+        const lean = (hash(seed + index * 1.7) - 0.5) * 0.9 * size;
+        const [topX, topY] = down(index, 0.12 + 0.14 * hash(seed + index * 2.3));
+        const [footX, footY] = down(index, 0.5 + 0.4 * hash(seed + index * 3.1));
+        context.moveTo(topX, topY);
+        context.bezierCurveTo(topX + lean, topY + lean, footX - lean, footY - lean, footX, footY);
+      });
+      context.stroke();
+      context.strokeStyle = lineInk(style);
+      context.lineWidth = 1.3 * size;
+      context.beginPath();
+      spots.forEach(({ x, y }, index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
       context.stroke();
     }
     context.restore();
@@ -316,7 +387,7 @@ export function drawReserves(drawing: Drawing): void {
 
 export function drawMilitary(drawing: Drawing): void {
   const { scene, style, context, steps } = drawing;
-  const fences = (scene.military ?? []).map((shape) => shape.map((line) => ({ ...line, points: [...line.points, line.points[0]] })));
+  const fences = sceneFences(scene);
   if (!fences.length) return;
   const ink = mix(lineInk(style), style.paper, 0.2);
   drawDashes(drawing, fences, ink, 1.1, MILITARY_DASH);

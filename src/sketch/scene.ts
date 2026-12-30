@@ -538,7 +538,7 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
 
   return {
     streetNames: lines(features.streetNames).filter((label) => label.name),
-    places: points([...features.places.filter((feature) => !isIsland(feature)), ...features.places.filter((feature) => isIsland(feature) && islandFits(feature))]),
+    places: points([...features.places.filter((feature) => !isIsland(feature)).sort((first, second) => Number(first.properties.rank ?? 99) - Number(second.properties.rank ?? 99)), ...features.places.filter((feature) => isIsland(feature) && islandFits(feature))]),
     waterNames: [
       ...points(features.waterNames.filter((feature) => feature.geometry.type === 'Point')),
       ...lines(features.waterNames.filter((feature) => feature.geometry.type !== 'Point')),
