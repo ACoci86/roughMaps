@@ -27,6 +27,7 @@ export type Drawing = {
   furniture: [number, number, number, number][];
   shownNames: Set<string> | null;
   coveredTowns: Set<string>;
+  shows: (name: string, at: Point, box: [number, number, number, number]) => boolean;
   outlineWidth: number;
   hasOutline: boolean;
   inked: boolean;

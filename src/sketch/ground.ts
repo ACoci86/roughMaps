@@ -281,16 +281,21 @@ function drawReliefLines(drawing: Drawing): void {
   }
 }
 
+export function icePaint(style: StyleSpec): AreaPaint {
+  return (
+    style.ice ?? {
+      color: mix(style.paper, '#ffffff', 0.5),
+      pattern: 'lines',
+      patternColor: mix(style.water.patternColor ?? style.water.color, style.paper, 0.35),
+      gap: 7,
+      weight: 0.6,
+    }
+  );
+}
+
 export function drawGround(drawing: Drawing, areas: Areas): void {
   const { scene, style, settings } = drawing;
   drawBands(drawing);
-  const icePaint: AreaPaint = style.ice ?? {
-    color: mix(style.paper, '#ffffff', 0.5),
-    pattern: 'lines',
-    patternColor: mix(style.water.patternColor ?? style.water.color, style.paper, 0.35),
-    gap: 7,
-    weight: 0.6,
-  };
   const rockPaint = style.rock;
   if (rockPaint) areas('rock', scene.rock, () => rockPaint);
   drawSettled(drawing);
@@ -303,7 +308,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   areas('green', scene.green, () => style.park);
   drawGrounds(drawing);
   areas('forest', scene.forest, () => style.wood);
-  areas('ice', scene.ice, () => icePaint);
+  if (!scene.land.length) areas('ice', scene.ice, () => icePaint(style));
   drawQuarries(drawing);
   drawWild(drawing);
   drawGraves(drawing, areas);

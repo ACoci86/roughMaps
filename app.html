@@ -20,39 +20,26 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@300;400;700&family=Yomogi&family=ZCOOL+KuaiLe&family=LXGW+WenKai+TC:wght@400;700&family=Itim&family=Kalam:wght@400;700&family=Patrick+Hand&family=Pangolin&family=Arima:wght@400;700&family=Aref+Ruqaa:wght@400;700&family=Gveret+Levin&family=Galada&family=Arimo:wght@400;700&family=Tinos:wght@400;700&family=Montserrat:wght@400;700&family=Roboto:wght@400;700&family=Open+Sans:wght@400;700&family=Lato:wght@400;700&family=Playfair+Display:wght@400;700&family=Merriweather:wght@400;700&family=Stardos+Stencil:wght@400;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+  <body class="sheet-open">
     <header class="topbar">
       <a class="brand" href="/" aria-label="About roughMaps">
         <img src="/logo.svg" alt="" width="30" height="31" />
         <span class="wordmark">rough<span>Maps</span></span>
       </a>
-      <div class="finder">
-        <form id="search-form" class="search" role="search">
-          <input id="search" type="search" placeholder="Search a city, street or country" autocomplete="off" role="combobox" aria-label="Search a place" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false" enterkeyhint="search" />
-          <button class="search-go" type="submit" aria-label="Search">
-            <svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.25" /><path d="m15.6 15.6 4.4 4.4" /></svg>
-          </button>
-          <kbd class="search-key" aria-hidden="true">/</kbd>
-        </form>
-        <ul id="suggestions" class="results suggestions" role="listbox" aria-label="Suggestions" hidden></ul>
-      </div>
-      <nav class="nav" aria-label="Main">
-        <button class="nav-link" type="button" data-nav="gallery">Gallery</button>
-      </nav>
-      <div class="top-actions">
-        <button id="install-button" class="nav-link install" type="button" title="Install roughMaps as an app" hidden>
-          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2" /><path d="M12 7v7M9 11.5l3 3 3-3" /></svg>
-          <span>Install app</span>
-        </button>
-        <a class="icon-link github" href="https://github.com/ACoci86/roughMaps" target="_blank" rel="noopener" aria-label="roughMaps on GitHub" title="GitHub">
-          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+      <button id="menu-button" class="menu-button" type="button" aria-expanded="false" aria-controls="menu"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M4.5 6.5h12m-12.002 4h11.997M4.5 14.5h11.995"/></svg><span>Menu</span></button>
+      <div id="menu" class="menu">
+        <nav class="nav" aria-label="Main">
+          <button class="nav-link" type="button" data-nav="gallery"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M12.5 3.5h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1m-8 0h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1m8 8h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1m-8 0h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1"/></svg><span>Gallery</span></button>
+          <button id="load-config" class="nav-link" type="button" title="Open a map you saved before"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 8.5a2 2 0 0 0-2-2.003l-5 .003l-2-2h-4a1 1 0 0 0-1 1v3"/><path d="m2.81 9.742l1.311 5.243a2 2 0 0 0 1.94 1.515h8.877a2 2 0 0 0 1.94-1.515L18.19 9.74a1 1 0 0 0-.97-1.243L3.781 8.5a1 1 0 0 0-.97 1.243"/></g></svg><span>Open saved map</span></button>
+          <button id="save-config" class="nav-link" type="button" title="Save this map as a small file, to open and change it later"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5h7l3 3v7a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2"/><path d="M8.5 12.5h4a1 1 0 0 1 1 1v3h-6v-3a1 1 0 0 1 1-1m-1-5h2v2h-2z"/></g></svg><span>Save for later</span></button>
+        </nav>
+        <div class="top-actions">
+          <button id="install-button" class="nav-link install" type="button" title="Install roughMaps as an app" hidden><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2" /><path d="M12 7v7M9 11.5l3 3 3-3" /></svg><span>Install app</span></button>
+          <a class="nav-link github" href="https://github.com/ACoci86/roughMaps" target="_blank" rel="noopener" title="roughMaps on GitHub"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
             <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
-          </svg>
-        </a>
-        <a class="support" href="https://buymeacoffee.com/acoci86" target="_blank" rel="noopener" title="Buy me a coffee">
-          <span class="cup"><img src="/coffee-cup.png" alt="" width="18" height="18" /><svg class="steam" viewBox="0 0 14 10" width="14" height="10" aria-hidden="true"><path d="M4 9C2 7 6 5 4 3S5 0 4 0" /><path d="M10 9C8 7 12 5 10 3S11 0 10 0" /></svg></span>
-          <span>Buy me a coffee</span>
-        </a>
+          </svg><span>GitHub</span></a>
+          <a class="support" href="https://buymeacoffee.com/acoci86" target="_blank" rel="noopener"><span class="cup"><img src="/coffee-cup.png" alt="" width="18" height="18" /><svg class="steam" viewBox="0 0 14 10" width="14" height="10" aria-hidden="true"><path d="M4 9C2 7 6 5 4 3S5 0 4 0" /><path d="M10 9C8 7 12 5 10 3S11 0 10 0" /></svg></span><span>Buy me a coffee</span></a>
+        </div>
       </div>
     </header>
 
@@ -66,16 +53,25 @@
             <canvas id="map-frame"></canvas>
           </div>
           <div id="pin-ghost" class="pin-ghost" hidden></div>
+          <div id="sign-menu" class="sign-menu" role="group" aria-label="Name or icon" hidden><span id="sign-name"></span><button id="sign-hide" type="button"><svg class="icon" viewBox="0 0 21 21" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M6.211 6.26Q3.985 7.63 2 10.5Q5.805 16 10.5 16q2.135 0 4.085-1.137m1.588-1.14Q17.643 12.46 19 10.5Q15.195 5 10.5 5q-1.245 0-2.429.387M4 4l13 13.071"/></svg><span>Hide</span></button></div>
           <div id="loading" class="loading" role="status"><span>Sketching...</span></div>
           <div id="gaps" class="loading gaps" role="status" hidden><span>Part of the map did not load.</span><button id="gaps-button" type="button">Try again</button></div>
-          <div class="frame-actions">
-            <span id="zoom-level" class="zoom-level"></span>
-            <button id="zoom-out-button" class="round" type="button" title="Zoom out (-)" aria-label="Zoom out"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14" /></svg></button>
-            <button id="zoom-in-button" class="round" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg></button>
-            <button id="lock-button" class="round" type="button" title="Lock the map (L)" aria-label="Lock the map" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" /><path class="shackle" d="M8 10.5V7.5a4 4 0 0 1 7.8-1.2" /></svg></button>
-            <button id="undo-button" class="round" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg></button>
-            <button id="redo-button" class="round" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg></button>
-            <button id="view-button" type="button">Show plain map</button>
+          <div id="tool-bar" class="tool-bar" hidden>
+            <span id="tool-hint" role="status"></span>
+            <button id="route-done" class="finish" type="button" hidden>Finish</button>
+            <button id="tool-cancel" type="button">Cancel</button>
+          </div>
+          <div class="frame-actions" role="group" aria-label="Map view">
+            <button id="undo-button" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 13.5q5-6 9-6t7 3"/><path d="M2.5 8.5v5h5"/></g></svg></button>
+            <button id="redo-button" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 13.5q-4.755-6-9-6t-7 3"/><path d="M13.5 13.5h5v-5"/></g></svg></button>
+            <hr />
+            <button id="zoom-out-button" type="button" title="Zoom out (-)" aria-label="Zoom out"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5.5 10.5h10"/></svg></button>
+            <span id="zoom-level" class="zoom-level" title="Zoom"></span>
+            <button id="zoom-in-button" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5.5 10.5h10m-5-5v10"/></svg></button>
+            <hr />
+            <button id="lock-button" type="button" aria-pressed="false"><svg class="icon when-open" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" transform="translate(4 1)"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m2.5 8.5l-.006-1.995Q2.484.5 6.5.5c2.191 0 3.61 1.32 4 4m-8 4h8.023a2 2 0 0 1 1.994 1.85l.006.156l-.017 6a2 2 0 0 1-2 1.994H2.5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2"/><circle cx="6.5" cy="13.5" r="1.5" fill="currentColor"/></g></svg><svg class="icon when-locked" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" transform="translate(4 1)"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m2.5 8.5l-.006-1.995Q2.484.5 6.5.5c4.016 0 4.011 2.002 4 6.005V8.5m-8 0h8.023a2 2 0 0 1 1.994 1.85l.006.156l-.017 6a2 2 0 0 1-2 1.994H2.5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2"/><circle cx="6.5" cy="13.5" r="1.5" fill="currentColor"/></g></svg><span>Lock map</span></button>
+            <hr />
+            <button id="view-button" type="button" aria-pressed="false"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 16q4.695 0 8.5-5.5Q15.195 5 10.5 5T2 10.5Q5.805 16 10.5 16"/><path d="M10.5 7q.277 0 .543.042a2.5 2.5 0 0 0 2.915 2.916q.042.264.042.542A3.5 3.5 0 1 1 10.5 7"/></g></svg><span>Plain map</span></button>
           </div>
         </div>
         <div id="no-map" class="no-map-card" role="alert" hidden>
@@ -112,49 +108,59 @@
       </section>
 
       <aside id="panel" class="panel">
-        <div class="sheet-head">
-          <span id="sheet-title">Place</span>
-          <button id="sheet-close" class="dialog-close sheet-close" type="button" aria-label="Close options">
-            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-              <path d="m5 5 10 10M15 5 5 15" />
-            </svg>
-          </button>
-        </div>
+        <button id="sheet-close" class="sheet-close" type="button" aria-label="Close this panel"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m14.5 8.5l-4 4l-4-4"/></svg></button>
         <section class="step" id="step-place" data-step="place" role="tabpanel" aria-labelledby="tab-place">
-          <h2 class="step-title">Place <span class="summary" id="summary-place"></span></h2>
-          <div id="start" class="start">
-            <p class="start-lead">Start with a place</p>
-            <button id="search-focus" class="start-search" type="button">
-              <svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.25" /><path d="m15.6 15.6 4.4 4.4" /></svg>
-              <span>Search a city, street or country</span>
-            </button>
-            <div id="locate" class="locate" hidden>
-              <button id="locate-button" class="start-locate" type="button">
-                <svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3.5 10.5 20 4l-6.5 16.5-2.2-7.3z" /></svg>
-                <span>Use my location</span>
-              </button>
-              <p id="locate-status" class="locate-status" role="status" hidden></p>
-              <ul id="locate-results" class="results locate-results"></ul>
+          <h2 class="step-title">What do you want to map?</h2>
+          <p class="lead">Pick one, then choose the place.</p>
+          <div class="kind-cards" role="group" aria-label="Kind of map">
+            <button id="city-button" class="kind-card" type="button" aria-pressed="true"><img src="/panel/t-city.webp" width="200" height="150" alt="" /><span>City or town</span></button>
+            <button id="country-button" class="kind-card" type="button" aria-pressed="false"><img src="/panel/t-country.webp" width="200" height="150" alt="" /><span>Country or region</span></button>
+            <button id="world-button" class="kind-card" type="button" aria-pressed="false"><img src="/panel/t-world.webp" width="200" height="150" alt="" /><span>Countries I've visited</span></button>
+          </div>
+          <div id="world-part" hidden>
+            <h3>Click each country you've visited</h3>
+            <p class="lead">It fills with colour. Click again to clear it.</p>
+            <div id="world-colors" class="dots" role="group" aria-label="Colour for the next country">
+              <input id="world-color" type="color" value="#f2b134" aria-label="Any other colour" title="Any other colour" />
             </div>
-            <p class="note">Or try one of these:</p>
-            <div id="try-places" class="try"></div>
+            <p id="world-note" class="note" hidden>The whole world fits best on landscape paper. You can turn it in Poster.</p>
           </div>
-          <p id="search-status" class="note"></p>
+          <div class="finder">
+            <form id="search-form" class="search" role="search">
+              <input id="search" type="search" placeholder="Search a city, town or address" autocomplete="off" role="combobox" aria-label="Search a city, town or address" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false" enterkeyhint="search" />
+              <button class="search-go" type="submit" aria-label="Search"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="5"/><path d="M17.571 17.5L12 12"/></g></svg></button>
+              <kbd class="search-key" aria-hidden="true">/</kbd>
+            </form>
+            <ul id="suggestions" class="results suggestions" role="listbox" aria-label="Suggestions" hidden></ul>
+          </div>
+          <p id="search-status" class="note" role="status"></p>
           <ul id="search-results" class="results"></ul>
-          <div id="framing" class="row" hidden>
-            <button id="fit-area" type="button">Whole area</button>
-            <button id="close-up" type="button">Close up</button>
+          <div id="locate" class="locate" hidden>
+            <button id="locate-button" class="text-button" type="button"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 2)"><path d="m6.5 16.54l.631-.711Q8.205 14.6 9.064 13.49l.473-.624Q12.5 8.875 12.5 6.533C12.5 3.201 9.814.5 6.5.5s-6 2.701-6 6.033q0 2.342 2.963 6.334l.473.624a55 55 0 0 0 2.564 3.05"/><circle cx="6.5" cy="6.5" r="2.5"/></g></svg><span>Use my location</span></button>
+            <p id="locate-status" class="locate-status" role="status" hidden></p>
+            <ul id="locate-results" class="results locate-results"></ul>
           </div>
-          <p class="note">Drag the map to frame it. Scroll or pinch to zoom.</p>
-          <label><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" /></svg>Rotate</span> <span id="rotate-value">0°</span></label>
+          <div id="try-places" class="chips" role="group" aria-label="Places to try"></div>
+          <div id="visited-part" hidden>
+            <h3 id="visited-count"></h3>
+            <ul id="visited-list" class="added visited-list"></ul>
+          </div>
+          <h3>How much to show</h3>
+          <div class="seg" role="group" aria-label="How much to show">
+            <button id="fit-area" type="button" aria-pressed="false">Whole city</button>
+            <button id="close-up" type="button" aria-pressed="false">Close up</button>
+          </div>
+          <label>Rotate <span id="rotate-value">0°</span></label>
           <div class="rotate-row">
             <input id="rotate" type="range" min="-180" max="180" step="1" value="0" aria-label="Rotate" />
             <button id="straighten" type="button">Straighten</button>
           </div>
+          <p id="move-hint" class="note">You can also drag the map, and scroll to zoom.</p>
         </section>
 
         <section class="step" id="step-look" data-step="look" role="tabpanel" aria-labelledby="tab-look" hidden>
-          <h2 class="step-title">Look <span class="summary" id="summary-look"></span></h2>
+          <h2 class="step-title">Style</h2>
+          <p class="lead">How the map is drawn.</p>
           <div id="look-kinds" class="kinds" role="group" aria-label="Kinds of look"></div>
           <select id="style" aria-label="Look" hidden></select>
           <div id="style-grid" class="swatches" role="listbox" aria-label="Look"></div>
@@ -165,16 +171,16 @@
             <label for="tint"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.4 0 2.1-.9 2.1-2 0-.6-.3-1.1-.6-1.5-.3-.4-.6-.9-.6-1.5 0-1.1.9-2 2-2h2.2a3.4 3.4 0 0 0 3.4-3.4C20.5 6.8 16.7 3.5 12 3.5Z" /><circle cx="7.8" cy="11.6" r=".5" /><circle cx="9.6" cy="7.6" r=".5" /><circle cx="14.2" cy="7.2" r=".5" /></svg>Pencil colour</span></label>
             <input id="tint" type="color" value="#c2557a" />
             </div>
-            <label><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 12c1.5-3 3-3 4.5 0s3 3 4.5 0 3-3 4.5 0 3 3 4.5 0" /></svg>Roughness</span> <span data-value="roughness">1</span></label>
-            <input type="range" data-setting="roughness" min="0" max="5" step="0.25" value="1" aria-label="Roughness" />
-            <div class="range-ends" aria-hidden="true"><span>Neat</span><span>Wild</span></div>
             <details id="more-options" class="more">
               <summary>
                 <svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.25" /><circle cx="9" cy="17" r="2.25" /></svg>
-                <span>Drawing details</span>
+                <span>Change lines and fills</span>
               </summary>
+              <label><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 12c1.5-3 3-3 4.5 0s3 3 4.5 0 3-3 4.5 0 3 3 4.5 0" /></svg>Roughness</span> <span data-value="roughness">1</span></label>
+            <input type="range" data-setting="roughness" min="0" max="5" step="0.25" value="1" aria-label="Roughness" />
+            <div class="range-ends" aria-hidden="true"><span>Neat</span><span>Wild</span></div>
               <div class="toggles">
-                <label class="check"><input type="checkbox" data-setting="inked" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4.5 19.5 10 11 18.5 5.5 13ZM5.5 13l-2 7.5 7.5-2M15 20.5h5.5" /></svg>Hand-drawn touches</span><small>Wobbly ink lines and marker fills</small></span></label>
+                <label class="check"><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4.5 19.5 10 11 18.5 5.5 13ZM5.5 13l-2 7.5 7.5-2M15 20.5h5.5" /></svg>Hand-drawn touches</span><small>Wobbly ink lines and marker fills</small></span><input type="checkbox" data-setting="inked" checked /></label>
               </div>
               <label for="fill-style"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8.5 8.5h.01M12 8.5h.01M15.5 8.5h.01M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01" /></svg>Fill pattern</span></label>
               <select id="fill-style">
@@ -223,81 +229,153 @@
               <label><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4.5 12 12 4.5M4.5 18 18 4.5M8 19.5 19.5 8M14 19.5l5.5-5.5" /></svg>Hatching</span> <span data-value="fillWeight">1</span></label>
               <input type="range" data-setting="fillWeight" min="0" max="3" step="0.1" value="1" aria-label="Hatching" />
               <div class="range-ends" aria-hidden="true"><span>None</span><span>Thick</span></div>
-              </details>
+            </details>
           </div>
         </section>
 
-        <section class="step" id="step-map" data-step="map" role="tabpanel" aria-labelledby="tab-map" hidden>
-          <h2 class="step-title">Map <span class="summary" id="summary-map"></span></h2>
-          <h3>Terrain</h3>
-          <select id="terrain" aria-label="Terrain"></select>
-          <p id="terrain-note" class="note"></p>
-
-          <h3>Labels and doodles</h3>
-          <div class="toggles">
-            <label class="check"><input type="checkbox" data-setting="labels" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3.5 12V5A1.5 1.5 0 0 1 5 3.5h7l8.5 8.5-8.5 8.5Z" /><circle cx="8" cy="8" r="1.4" /></svg>Labels</span><small>Street and place names</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="doodles" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8.5 15.5a3.5 3.5 0 0 1-1.2-6.8 4.8 4.8 0 0 1 9.4 0 3.5 3.5 0 0 1-1.2 6.8ZM12 15.5V21" /></svg>Doodles</span><small>Trees, cafés, museums and more</small></span></label>
-            <label class="check" id="mountains-row" hidden><input type="checkbox" data-setting="mountains" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M2.5 19 9 7l4.2 7.6M11 19l5-8.5 5.5 8.5Z" /><path d="M2.5 19H11" /></svg>Mountains</span><small>Small peaks and mountain names on country maps</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="ripples" /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 8c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M3 12.5c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M3 17c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" /></svg>Shore lines</span><small>Wavy lines along coasts and lakes, like on old maps</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="fields" /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M10 3.5 13 20.5M11.4 12.2l9.1-1.7M6 10l2.75-2.75M6.25 15.5l4-4M14 6.5h4M14 8.75h4M15.75 14v4M18.25 13.75V18" /></svg>Patchwork fields</span><small>Farm fields, each hatched its own way</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="blocks" /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8Z" /><path d="M4 8l8 4.5L20 8M12 12.5v8" /></svg>3D buildings</span><small>Buildings as little blocks, as tall as they really are</small></span></label>
-            <div id="tilt-row" hidden>
-              <label for="tilt"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3.5 19.5h17M6 19.5 16.5 6" /><path d="M11 19.5a5 5 0 0 0-1.6-3.7" /></svg>Tilt</span> <span id="tilt-value">45°</span></label>
-              <input id="tilt" type="range" min="0" max="55" step="1" value="45" aria-label="Tilt" />
+        <section class="step" id="step-details" data-step="details" role="tabpanel" aria-labelledby="tab-details" hidden>
+          <h2 class="step-title">What the map shows</h2>
+          <p class="lead">Switch each one on or off.</p>
+          <div id="layers-now" class="rows">
+            <div class="layer" data-layer="names">
+              <div class="layer-row">
+                <img class="thumb" src="/panel/l-names.webp" width="64" height="48" alt="" />
+                <label class="row-text" for="show-names"><strong>Names</strong><small id="names-note">Streets, squares and rivers</small></label>
+                <button class="layer-more" type="button" aria-label="Options for names" aria-expanded="false" aria-controls="names-options"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m14.5 8.5l-4 4l-4-4"/></svg></button><input id="show-names" class="switch" type="checkbox" role="switch" data-setting="labels" checked />
+              </div>
+              <div id="names-options" class="nested" hidden>
+                <label>Size <span data-value="labelScale">1</span></label>
+                <input type="range" data-setting="labelScale" min="0.5" max="2" step="0.1" value="1" aria-label="Name size" />
+                <div class="range-ends" aria-hidden="true"><span>Small</span><span>Large</span></div>
+                <label for="label-font">Font</label>
+                <select id="label-font" aria-label="Name font"></select>
+                <div id="language-row">
+                  <label for="label-language">Language</label>
+                  <select id="label-language" aria-label="Name language"></select>
+                  <p id="language-note" class="note" hidden>Country maps have one version of each name.</p>
+                </div>
+                <label class="check"><span><strong>Hand-drawn letters</strong><small>They wobble a little, like handwriting</small></span><input type="checkbox" data-setting="wobblyLabels" checked /></label>
+              </div>
             </div>
-            <label class="check"><input type="checkbox" data-setting="wobblyLabels" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3.5 16C5 10.5 6.5 7 8 7s1 8 2.5 8 2-5 3.5-5 1 4.5 2.5 4.5 2.5-2.5 4-3.5M4 20h16" /></svg>Hand-drawn letters</span><small>Letters wobble a little, like handwriting</small></span></label>
+            <div class="layer" data-layer="drawings">
+              <div class="layer-row">
+                <img class="thumb" src="/panel/l-drawings.webp" width="64" height="48" alt="" />
+                <label class="row-text" for="show-drawings"><strong>Small drawings</strong><small>Trees, cafés, museums, churches</small></label>
+                <input id="show-drawings" class="switch" type="checkbox" role="switch" data-setting="doodles" checked />
+              </div>
+            </div>
+            <div class="layer" data-layer="hills">
+              <div class="layer-row">
+                <img class="thumb" src="/panel/l-hills.webp" width="64" height="48" alt="" />
+                <label class="row-text" for="show-hills"><strong>Hills</strong><small>Lines that show high and low ground</small></label>
+                <button class="layer-more" type="button" aria-label="Options for hills" aria-expanded="false" aria-controls="hills-options"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m14.5 8.5l-4 4l-4-4"/></svg></button><input id="show-hills" class="switch" type="checkbox" role="switch"  />
+              </div>
+              <div id="hills-options" class="nested" hidden>
+                <label for="terrain">Drawn as</label>
+                <select id="terrain" aria-label="Hills drawn as"></select>
+                <p id="terrain-note" class="note"></p>
+              </div>
+            </div>
+            <div class="layer" data-layer="blocks">
+              <div class="layer-row">
+                <img class="thumb" src="/panel/l-blocks.webp" width="64" height="48" alt="" />
+                <label class="row-text" for="show-blocks"><strong>3D buildings</strong><small>As tall as they really are</small></label>
+                <button class="layer-more" type="button" aria-label="Options for 3D buildings" aria-expanded="false" aria-controls="blocks-options"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m14.5 8.5l-4 4l-4-4"/></svg></button><input id="show-blocks" class="switch" type="checkbox" role="switch" data-setting="blocks" />
+              </div>
+              <div id="blocks-options" class="nested" hidden>
+                <label for="tilt">Tilt <span id="tilt-value">45°</span></label>
+                <input id="tilt" type="range" min="0" max="55" step="1" value="45" aria-label="Tilt" />
+                <div class="range-ends" aria-hidden="true"><span>From above</span><span>From the side</span></div>
+              </div>
+            </div>
+            <div class="layer" data-layer="fields">
+              <div class="layer-row">
+                <img class="thumb" src="/panel/l-fields.webp" width="64" height="48" alt="" />
+                <label class="row-text" for="show-fields"><strong>Farm fields</strong><small>Each field in its own pattern</small></label>
+                <input id="show-fields" class="switch" type="checkbox" role="switch" data-setting="fields" />
+              </div>
+            </div>
+            <div class="layer" data-layer="shore">
+              <div class="layer-row">
+                <img class="thumb" src="/panel/l-shore.webp" width="64" height="48" alt="" />
+                <label class="row-text" for="show-shore"><strong>Shore lines</strong><small>Wavy lines along coasts and lakes</small></label>
+                <input id="show-shore" class="switch" type="checkbox" role="switch" data-setting="ripples" />
+              </div>
+            </div>
+            <div class="layer" data-layer="regions">
+              <div class="layer-row">
+                <img class="thumb" src="/panel/l-regions.webp" width="64" height="48" alt="" />
+                <label class="row-text" for="show-regions"><strong id="regions-name">Regions, states or counties</strong><small id="regions-note">The parts inside a country, with names</small></label>
+                <input id="show-regions" class="switch" type="checkbox" role="switch" data-setting="regions" />
+              </div>
+            </div>
+            <div class="layer" data-layer="mountains">
+              <div class="layer-row">
+                <img class="thumb" src="/panel/l-mountains.webp" width="64" height="48" alt="" />
+                <label class="row-text" for="show-mountains"><strong>Mountains and deserts</strong><small>Small peaks, sand and their names</small></label>
+                <input id="show-mountains" class="switch" type="checkbox" role="switch" data-setting="mountains" checked />
+              </div>
+            </div>
           </div>
-          <div id="label-options">
-            <label><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3.5 6H13M8.25 6v13M14.5 11h6M17.5 11v8" /></svg>Label size</span> <span data-value="labelScale">1</span></label>
-            <input type="range" data-setting="labelScale" min="0.5" max="2" step="0.1" value="1" aria-label="Label size" />
+          <details id="layers-other" class="fold">
+            <summary><span id="layers-other-name"></span><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m14.5 8.5l-4 4l-4-4"/></svg></summary>
+            <div id="layers-later" class="rows"></div>
+          </details>
+          <div class="tip">
+            <svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M6.211 6.26Q3.985 7.63 2 10.5Q5.805 16 10.5 16q2.135 0 4.085-1.137m1.588-1.14Q17.643 12.46 19 10.5Q15.195 5 10.5 5q-1.245 0-2.429.387M4 4l13 13.071"/></svg>
+            <p id="hide-status" role="status">To hide one name or drawing, click it on the map and press Hide.</p>
+          </div>
+          <button id="hide-button" class="wide" type="button" aria-pressed="false" hidden><span>Pick names to hide</span></button>
+          <ul id="hidden-list" class="results pins"></ul>
+        </section>
+
+        <section class="step" id="step-add" data-step="add" role="tabpanel" aria-labelledby="tab-add" hidden>
+          <h2 class="step-title">Add to your map</h2>
+          <p class="lead">Press one, then click the map.</p>
+          <div class="rows" role="group" aria-label="Add to the map">
+            <button id="pin-button" class="add-row" type="button" aria-pressed="false"><img class="thumb" src="/panel/a-pin.webp" width="64" height="48" alt="" /><span class="row-text"><strong>Pin</strong><small>Mark a place and write a note</small></span><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5.5 10.5h10m-5-5v10"/></svg></button>
+            <button id="route-button" class="add-row" type="button" aria-pressed="false"><img class="thumb" src="/panel/a-route.webp" width="64" height="48" alt="" /><span class="row-text"><strong>Route</strong><small>Draw a walk, a ride or a trip</small></span><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5.5 10.5h10m-5-5v10"/></svg></button>
+            <button id="highlight-button" class="add-row" type="button" aria-pressed="false"><img class="thumb" id="highlight-picture" src="/panel/a-building.webp" width="64" height="48" alt="" /><span class="row-text"><strong id="highlight-name">Coloured building</strong><small id="highlight-note">Make your home stand out</small></span><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5.5 10.5h10m-5-5v10"/></svg></button>
+            <button id="outline-button" class="add-row" type="button" aria-pressed="false"><img class="thumb" src="/panel/a-border.webp" width="64" height="48" alt="" /><span class="row-text"><strong id="outline-name">Border</strong><small id="outline-note">Outline the town and fade the rest</small></span><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5.5 10.5h10m-5-5v10"/></svg></button>
+            <button id="gpx-button" class="add-row" type="button"><span class="thumb"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 17.5h2a2 2 0 0 0 2-2v-8l-4-4h-6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/><path d="m7.5 10.5l3-3l3 3m-3-3v11"/></g></svg></span><span class="row-text"><strong>From a file</strong><small>A GPX or KML from Strava, Garmin or Google My Maps</small></span><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5.5 10.5h10m-5-5v10"/></svg></button>
+            <div id="tool" class="tool" hidden>
+              <form id="pin-form" data-tool="pin">
+                <input id="pin-note" type="text" maxlength="40" placeholder="A note, like: we met here" autocomplete="off" aria-label="Note" />
+                <div class="row">
+                  <select id="pin-icon" aria-label="Pin shape"></select>
+                  <input id="pin-color" type="color" value="#e4572e" aria-label="Pin colour" title="Pin colour" />
+                </div>
+              </form>
+              <div class="colour-row" data-tool="route">
+                <label for="route-color">Route colour</label>
+                <input id="route-color" type="color" value="#2a6fdb" aria-label="Route colour" title="Route colour" />
+              </div>
+              <div class="colour-row" data-tool="highlight">
+                <label for="highlight-color">Fill colour</label>
+                <input id="highlight-color" type="color" value="#f2b134" aria-label="Fill colour" title="Fill colour" />
+              </div>
+            </div>
+          </div>
+          <input id="gpx-file" type="file" accept=".gpx,.kml,.kmz,application/gpx+xml,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz" hidden />
+          <p id="add-status" class="message" role="status"></p>
+
+          <h3>On your map</h3>
+          <p id="nothing-added" class="note">Nothing yet. What you add shows up here, and you can change it or remove it.</p>
+          <ul id="added-list" class="added"></ul>
+          <div id="pin-options" hidden>
+            <label>Size of all pins <span data-value="pinScale">1</span></label>
+            <input type="range" data-setting="pinScale" min="0.5" max="3" step="0.1" value="1" aria-label="Pin size" />
             <div class="range-ends" aria-hidden="true"><span>Small</span><span>Large</span></div>
-            <label for="label-font"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 19 8 5.5 13 19M4.9 14.5h6.2M20.5 12.5V19" /><circle cx="17.5" cy="16" r="3" /></svg>Label font</span></label>
-            <select id="label-font" aria-label="Label font"></select>
-            <label for="label-language"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 3.5V5.5M3.5 5.5h9M5.5 5.5c.9 3.6 3.2 6.6 6.5 8.5M10.5 5.5c-.9 3.6-3.2 6.6-6.5 8.5M12.5 20.5l4.25-10 4.25 10M14 17h5.5" /></svg>Label language</span></label>
-            <select id="label-language" aria-label="Label language"></select>
           </div>
-
-          <p class="part-title" role="heading" aria-level="3">Add to the map</p>
-          <h3>Pins</h3>
-          <form id="pin-form">
-          <input id="pin-note" type="text" maxlength="40" placeholder="A note, like: we met here" autocomplete="off" />
-          <div class="row">
-          <select id="pin-icon" aria-label="Pin shape"></select>
-          <input id="pin-color" type="color" value="#e4572e" aria-label="Pin colour" title="Pin colour" />
-          <button id="pin-button" type="submit">Add pin</button>
-          </div>
-          </form>
-          <p id="pin-status" class="note">Press Add pin, then click the map. Drag pins to move them.</p>
-          <ul id="pin-list" class="results pins"></ul>
-          <label><span class="setting-name">Pin size</span> <span data-value="pinScale">1</span></label>
-          <input type="range" data-setting="pinScale" min="0.5" max="3" step="0.1" value="1" aria-label="Pin size" />
-          <div class="range-ends" aria-hidden="true"><span>Small</span><span>Large</span></div>
-
-          <h3>Buildings</h3>
-          <div class="row">
-          <input id="highlight-color" type="color" value="#f2b134" aria-label="Building colour" title="Building colour" />
-          <button id="highlight-button" type="button">Highlight a building</button>
-          </div>
-          <p id="highlight-status" class="note">Press the button, then click a building.</p>
-          <ul id="highlight-list" class="results pins"></ul>
-
-          <h3>Routes</h3>
-          <div class="row">
-          <input id="route-color" type="color" value="#2a6fdb" aria-label="Route colour" title="Route colour" />
-          <button id="route-button" type="button">Draw a route</button>
-          <button id="route-cancel" type="button" hidden>Cancel</button>
-          <button id="gpx-button" type="button">Import GPX</button>
-          <input id="gpx-file" type="file" accept=".gpx,application/gpx+xml" hidden />
-          </div>
-          <p id="route-status" class="note" role="status">Click the map point by point, or import a GPX file from your watch or app.</p>
-          <ul id="route-list" class="results pins"></ul>
-          <div id="profile-row" class="toggles">
-            <label class="check"><input type="checkbox" data-setting="profile" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3.5 4v16h17M6.5 16l4-6 3 3 4.5-7" /></svg>Elevation profile</span><small>Height chart of your longest route, with distance and climb</small></span></label>
+          <div id="profile-row" class="checks" hidden>
+            <label class="check"><span><strong>Kilometre marks</strong><small>Small numbers along your routes</small></span><input type="checkbox" data-setting="kilometres" /></label>
+            <label class="check"><span><strong>Height chart</strong><small>The ups and downs of your longest route</small></span><input type="checkbox" data-setting="profile" checked /></label>
           </div>
         </section>
 
         <section class="step" id="step-poster" data-step="poster" role="tabpanel" aria-labelledby="tab-poster" hidden>
-          <h2 class="step-title">Poster <span class="summary" id="summary-poster"></span></h2>
+          <h2 class="step-title">Title and paper</h2>
+          <p class="lead">What is around the map.</p>
           <h3>Title</h3>
           <input id="title" type="text" maxlength="80" placeholder="Place name" autocomplete="off" aria-label="Title" />
           <div class="row">
@@ -306,52 +384,62 @@
           <div class="row">
             <select id="title-layout" aria-label="Title position"></select>
           </div>
-          <div class="toggles">
-            <label class="check"><input type="checkbox" data-setting="poster" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M4 15h16M8.5 18h7" /></svg>Show title</span><small>The place name in a box on the poster</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="coords" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5M12 12h.01" /></svg>Coordinates</span><small>Latitude and longitude under the title</small></span></label>
+          <div class="checks">
+            <label class="check"><span><strong>Show the title</strong><small>The place name on the poster</small></span><input type="checkbox" data-setting="poster" checked /></label>
+            <label class="check"><span><strong>Coordinates</strong><small>Latitude and longitude under the title</small></span><input type="checkbox" data-setting="coords" checked /></label>
           </div>
           <div id="coords-font-row">
-            <label for="coords-font"><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 19 8 5.5 13 19M4.9 14.5h6.2M20.5 12.5V19" /><circle cx="17.5" cy="16" r="3" /></svg>Coordinates font</span></label>
+            <label for="coords-font">Coordinates font</label>
             <select id="coords-font" aria-label="Coordinates font"></select>
-          </div>
-
-          <h3>Frame</h3>
-          <div class="toggles">
-            <label class="check"><input type="checkbox" data-setting="compass" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 6.5 14.2 12 12 17.5 9.8 12ZM9.8 12h4.4" /></svg>Compass and scale</span><small>North arrow and a scale bar</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="locator" /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5C8.5 6.5 8.5 17.5 12 20.5M12 3.5c3.5 3 3.5 14 0 17M3.5 12h17" /></svg>Locator map</span><small>A small map of the country with a dot on this place</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="border" /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1.5" /><rect x="6.5" y="6.5" width="11" height="11" rx="1" /></svg>Poster border</span><small>A double frame around the whole poster</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="credit" checked /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M14.8 9.6a3.6 3.6 0 1 0 0 4.8" /></svg>Map credit</span><small>OpenStreetMap credit in the corner. Keep it on if you share or sell the map</small></span></label>
-            <label class="check"><input type="checkbox" data-setting="cleanExtras" /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 19 19 5" /><circle cx="5" cy="19" r="1.5" /><circle cx="19" cy="5" r="1.5" /></svg>Clean lines for extras</span><small>Pins, compass, scale, border and title in straight single lines. The map stays hand-drawn</small></span></label>
           </div>
 
           <h3>Paper</h3>
           <select id="size" aria-label="Size"></select>
           <div id="custom-row" class="row custom-size" hidden>
-          <input id="custom-width" type="number" inputmode="decimal" aria-label="Width" />
-          <span aria-hidden="true">×</span>
-          <input id="custom-height" type="number" inputmode="decimal" aria-label="Height" />
-          <select id="custom-unit" aria-label="Unit">
-          <option value="mm">mm</option>
-          <option value="in">in</option>
-          </select>
+            <input id="custom-width" type="number" inputmode="decimal" aria-label="Width" />
+            <span aria-hidden="true">×</span>
+            <input id="custom-height" type="number" inputmode="decimal" aria-label="Height" />
+            <select id="custom-unit" aria-label="Unit">
+              <option value="mm">mm</option>
+              <option value="in">in</option>
+            </select>
           </div>
-          <div class="row size-options">
-          <select id="orientation" aria-label="Orientation">
-          <option value="portrait">Portrait</option>
-          <option value="landscape">Landscape</option>
-          </select>
-          <select id="dpi" aria-label="Resolution"></select>
+          <div id="orientation" class="seg" role="group" aria-label="Orientation">
+            <button type="button" data-orientation="portrait" aria-pressed="true"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><rect x="6.5" y="4.5" width="8" height="12" rx="1" /></svg><span>Portrait</span></button>
+            <button type="button" data-orientation="landscape" aria-pressed="false"><svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><rect x="4.5" y="6.5" width="12" height="8" rx="1" /></svg><span>Landscape</span></button>
           </div>
-          <div id="bleed-row" class="toggles">
-          <label class="check"><input type="checkbox" id="bleed" /><span><span class="setting-name"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 2.5V7H2.5M17 2.5V7h4.5M7 21.5V17H2.5M17 21.5V17h4.5M9.5 9.5h5v5h-5Z" /></svg>Add 3 mm bleed</span><small>Extra map around the edges for print shops to trim off</small></span></label>
+
+          <h3>Around the map</h3>
+          <div class="checks">
+            <label class="check"><span><strong>Compass and scale</strong><small>North arrow and distance bar</small></span><input type="checkbox" data-setting="compass" checked /></label>
+            <label class="check"><span><strong>Double frame</strong><small>Two lines around the poster</small></span><input type="checkbox" data-setting="border" /></label>
+            <label class="check"><span><strong>Where it is</strong><small id="locator-note">A small map of the country in a corner</small></span><input type="checkbox" data-setting="locator" /></label>
           </div>
-          <p id="pixels" class="note"></p>
+
+          <details id="print-options" class="more">
+            <summary>
+              <svg class="icon" viewBox="0 0 21 21" width="18" height="18" aria-hidden="true"><g fill="none" fill-rule="evenodd" transform="rotate(-90 10.5 8.5)"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M3.5 4.384V2.486a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2V14.5a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-2"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M1.5 4.5h5.001v8H1.5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1m12 0h2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><circle cx="9" cy="14" r="1" fill="currentColor"/></g></svg>
+              <span>Print options</span>
+            </summary>
+            <div id="dpi-row">
+              <label for="dpi">Resolution</label>
+              <select id="dpi" aria-label="Resolution"></select>
+            </div>
+            <p id="pixels" class="note"></p>
+            <div id="bleed-row" class="checks">
+              <label class="check"><span><strong>Add 3 mm bleed</strong><small>Extra map around the edges for print shops to trim off</small></span><input type="checkbox" id="bleed" /></label>
+            </div>
+            <div class="checks">
+              <label class="check"><span><strong>Map credit</strong><small>OpenStreetMap credit in the corner. Keep it on if you share or sell the map</small></span><input type="checkbox" data-setting="credit" checked /></label>
+              <label class="check"><span><strong>Clean lines for the extras</strong><small>Pins, compass, scale, frame and title in straight single lines. The map stays hand-drawn</small></span><input type="checkbox" data-setting="cleanExtras" /></label>
+            </div>
+          </details>
         </section>
       </aside>
 
       <div class="download">
         <button id="download-open" class="primary download-open" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu" aria-label="Download">
-          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v10.5M7.5 10l4.5 4.5 4.5-4.5" /><path d="M4.5 15.5V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5" /></svg>
+          <svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5h-4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-10"/><path d="m13.5 10.5l-3 3l-3-3"/><path d="M17.5 3.5h-4a3 3 0 0 0-3 3v7"/></g></svg>
           <span>Download</span>
         </button>
         <div id="download-menu" class="download-menu" role="menu" hidden>
@@ -360,9 +448,6 @@
           <button id="download-svgz" type="button" role="menuitem">SVGZ compressed</button>
           <button id="download-pdf" type="button" role="menuitem">PDF document</button>
           <button id="download-laser" type="button" role="menuitem">Laser / plotter SVG</button>
-          <div class="menu-sep" role="separator"></div>
-          <button id="save-config" type="button" role="menuitem" title="A small file that reopens this exact map later">Save settings file</button>
-          <button id="load-config" type="button" role="menuitem" title="Reopen a map from a saved settings file">Open settings file</button>
         </div>
         <input id="config-file" type="file" accept="application/json,.json" hidden />
       </div>
@@ -370,15 +455,19 @@
       <nav class="rail" role="tablist" aria-label="Steps" aria-orientation="vertical">
         <button class="rail-tab" id="tab-place" type="button" role="tab" data-step="place" aria-controls="step-place" aria-selected="true" tabindex="0">
           <svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21c-3.2-3-6.5-6.6-6.5-10.6a6.5 6.5 0 0 1 13 0c0 4-3.3 7.6-6.5 10.6Z" /><circle cx="12" cy="10.2" r="2.4" /></svg>
-          <span>Place</span>
+          <span>Map</span>
         </button>
         <button class="rail-tab" id="tab-look" type="button" role="tab" data-step="look" aria-controls="step-look" aria-selected="false" tabindex="-1">
           <svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19.2 3.6a1.7 1.7 0 0 1 2.4 2.4l-8 8.2-2.5-2.5Z" /><path d="M11.1 11.7c-2.5-.8-5.1.5-5.4 3.3-.2 2-1.1 3.3-2.4 4 3 1.6 8 1.2 9.6-1.7.8-1.2 1-2.2.7-3.1" /></svg>
-          <span>Look</span>
+          <span>Style</span>
         </button>
-        <button class="rail-tab" id="tab-map" type="button" role="tab" data-step="map" aria-controls="step-map" aria-selected="false" tabindex="-1">
-          <svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.5 6.5 9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5ZM9 4v13.5M15 6.5V20" /></svg>
-          <span>Map</span>
+        <button class="rail-tab" id="tab-details" type="button" role="tab" data-step="details" aria-controls="step-details" aria-selected="false" tabindex="-1">
+          <svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><g fill="none" fill-rule="evenodd" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" transform="translate(3 4)"><circle cx="3.5" cy="3.5" r="3"/><path d="M6 1.5h6.5c.828 0 2 .325 2 2s-1.172 2-2 2H6m5.5 8a3 3 0 1 1 0-6a3 3 0 0 1 0 6"/><path d="M9 8.5H2.5c-.828 0-2 .325-2 2s1.172 2 2 2H9"/></g></svg>
+          <span>Layers</span>
+        </button>
+        <button class="rail-tab" id="tab-add" type="button" role="tab" data-step="add" aria-controls="step-add" aria-selected="false" tabindex="-1">
+          <svg class="icon" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M10 19c4.438 0 8-3.526 8-7.964S14.438 3 10 3s-8 3.598-8 8.036S5.562 19 10 19m-4-8h8m-4 4.056V7z"/></svg>
+          <span>Add</span>
         </button>
         <button class="rail-tab" id="tab-poster" type="button" role="tab" data-step="poster" aria-controls="step-poster" aria-selected="false" tabindex="-1">
           <svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.5" /><path d="M5 15.5h14M9.5 18.3h5" /></svg>
@@ -401,7 +490,8 @@
             </svg>
           </button>
         </div>
-        <p class="note">Places from around the world, each in a look that suits it. Tap one to open it.</p>
+        <p class="note">Open one and change anything you like.</p>
+        <div id="gallery-kinds" class="kinds" role="group" aria-label="Kinds of map"></div>
         <ul id="gallery-list" class="gallery"></ul>
       </div>
     </dialog>

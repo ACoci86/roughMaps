@@ -252,7 +252,8 @@ export function drawPlaygrounds({ scene, style, context, steps }: Drawing): void
   });
 }
 
-export function drawSwings({ scene, style, context, text, steps }: Drawing, placer: Placer): void {
+export function drawSwings(drawing: Drawing, placer: Placer): void {
+  const { scene, style, context, text, steps } = drawing;
   if (scene.zoom < SWING_ZOOM) return;
   const size = siteSize(scene) * 1.05;
   const swings: { x: number; y: number; seed: number }[] = [];
@@ -261,6 +262,7 @@ export function drawSwings({ scene, style, context, text, steps }: Drawing, plac
     const [x, y] = [(left + right) / 2, (top + bottom) / 2];
     if (Math.max(right - left, bottom - top) < SMALLEST_SWING || swings.some((swing) => Math.hypot(swing.x - x, swing.y - y) < SWING_GAP)) return;
     if (!placer.tryAdd([[x - 8 * size, y - 7 * size, x + 8 * size, y + 6 * size]])) return;
+    if (!drawing.shows('Playground', [x, y], [x - 8 * size, y - 7 * size, x + 8 * size, y + 6 * size])) return;
     swings.push({ x, y, seed: (shape[0].key ?? index) % 1000 });
   });
   if (!swings.length) return;

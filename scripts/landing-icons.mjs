@@ -78,10 +78,18 @@ const icons = {
     ['line', 28, 9, 20, 39, { ...line, stroke: red, strokeWidth: 2.2 }],
   ],
   tack: tackParts(1, 0, 0),
+  blocks: [
+    ['polygon', [[28, 24], [36, 28], [36, 44], [28, 40]], blank],
+    ['polygon', [[36, 28], [45, 24], [45, 40], [36, 44]], blank],
+    ['polygon', [[36, 20], [45, 24], [36, 28], [28, 24]], blank],
+    ['polygon', [[6, 13], [17, 18], [17, 44], [6, 38]], blank],
+    ['polygon', [[17, 18], [28, 13], [28, 38], [17, 44]], hatch(blue)],
+    ['polygon', [[17, 7], [28, 13], [17, 18], [6, 13]], { ...line, fill: red, fillStyle: 'solid', roughness: 0.7 }],
+  ],
 };
 
-const weight = { pin: 1.3, route: 1.3, hills: 1.3, patterns: 1.3, lettering: 1.3 };
-const firstSeed = { pin: 22, route: 26, hills: 31, patterns: 34, lettering: 37, globe: 57, layers: 61, lock: 64, code: 68, tack: 74 };
+const weight = { pin: 1.3, route: 1.3, hills: 1.3, patterns: 1.3, lettering: 1.3, blocks: 1.3 };
+const firstSeed = { pin: 22, route: 26, hills: 31, patterns: 34, lettering: 37, globe: 57, layers: 61, lock: 64, code: 68, tack: 74, blocks: 79 };
 
 mkdirSync(out, { recursive: true });
 for (const [name, parts] of Object.entries(icons)) {

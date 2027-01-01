@@ -45,6 +45,7 @@ export type SketchSettings = {
   labels: boolean;
   doodles: boolean;
   mountains: boolean;
+  regions: boolean;
   poster: boolean;
   compass: boolean;
   border: boolean;
@@ -60,6 +61,7 @@ export type SketchSettings = {
   coordsFont: string;
   terrain: TerrainMode;
   profile: boolean;
+  kilometres: boolean;
   ripples: boolean;
   fields: boolean;
   blocks: boolean;
@@ -88,6 +90,7 @@ export const DEFAULT_SETTINGS: SketchSettings = {
   labels: true,
   doodles: true,
   mountains: true,
+  regions: false,
   poster: true,
   compass: true,
   border: false,
@@ -103,6 +106,7 @@ export const DEFAULT_SETTINGS: SketchSettings = {
   coordsFont: 'Gaegu',
   terrain: 'none',
   profile: true,
+  kilometres: false,
   ripples: false,
   fields: false,
   blocks: false,

@@ -1,8 +1,10 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { union } from 'polyclip-ts';
 import { giveCrimea } from './crimea.mjs';
 import { acrossDateLine } from './dateline.mjs';
-import { peakName, rangeName, seaName } from './land-names.mjs';
+import { desertName, peakName, rangeName, seaName } from './land-names.mjs';
+import { allRegions } from './regions.mjs';
 import { lakeName, riverName } from './water-names.mjs';
 
 const folder = process.argv[2];
@@ -20,6 +22,10 @@ const WIDE_TOLERANCE = 0.2;
 const NARROW_TOLERANCE = 0.06;
 const WIDE_RANK = 4;
 const PEAK_RANK = 7;
+const ICE_TOLERANCE = 0.035;
+const SMALL_ICE_TOLERANCE = 0.009;
+const POLAR_ICE = 62;
+const SMALLEST_ICE = 0.006;
 
 function away([px, py], [ax, ay], [bx, by]) {
   const dx = bx - ax;
@@ -164,6 +170,25 @@ function mainBounds(shapes, capital) {
   return [w, s, e, n];
 }
 
+const TOWN_NAMES = { Kobenhavn: 'Copenhagen', København: 'Copenhagen', Muineachan: 'Monaghan', 'Ros Comain': 'Roscommon' };
+const CRIMEA = ['Crimea', 'Sevastopol'];
+
+function middleOf(shapes) {
+  const outer = shapes.reduce((best, rings) => (size(rings[0]) > size(best[0]) ? rings : best));
+  const [w, s, e, n] = boxOf(outer[0]);
+  let best = [(w + e) / 2, (s + n) / 2];
+  let most = -1;
+  for (let column = 1; column < 16; column++) {
+    for (let row = 1; row < 16; row++) {
+      const point = [w + ((e - w) * column) / 16, s + ((n - s) * row) / 16];
+      if (!insideShapes(point, [outer])) continue;
+      const room = Math.min(...outer.flatMap((ring) => ring.slice(1).map((end, i) => away(point, ring[i], end))));
+      if (room > most) [best, most] = [point, room];
+    }
+  }
+  return best.map((value) => round(value));
+}
+
 const capitals = new Map();
 const places = load('ne_10m_populated_places_simple');
 const RANK = { 'Admin-0 capital': 3, 'Admin-0 capital alt': 2, 'Admin-0 region capital': 2, 'Admin-1 capital': 1, 'Admin-1 region capital': 1 };
@@ -214,9 +239,9 @@ const SEATS = {
   Guam: ['Hagåtña', 144.75, 13.47],
 };
 
-function localCapital(shapes) {
+function localCapital(shapes, among = places) {
   let best = null;
-  for (const { properties: p } of places) {
+  for (const { properties: p } of among) {
     if (/station/i.test(p.featurecla)) continue;
     const point = [p.longitude, p.latitude];
     const inside = insideShapes(point, shapes);
@@ -303,6 +328,22 @@ const ranges = load('ne_10m_geography_regions_polys')
   .map(({ properties: p, geometry }) => [rangeName(p), p.SCALERANK, polygons(geometry, false, wide(p.SCALERANK))])
   .filter(([name, , shapes]) => name && shapes.length);
 
+const deserts = load('ne_10m_geography_regions_polys')
+  .filter(({ properties: p }) => p.FEATURECLA === 'Desert')
+  .map(({ properties: p, geometry }) => [desertName(p), p.SCALERANK, polygons(geometry, false, wide(p.SCALERANK))])
+  .filter(([name, , shapes]) => name && shapes.length);
+
+const iceSheets = load('ne_10m_glaciated_areas').filter(({ properties: p }) => p.name !== 'Antarctic Ice Sheet');
+const isGreenland = ({ properties: p }) => p.name === 'Greenland Ice Sheet';
+const greenland = union(...iceSheets.filter(isGreenland).map(({ geometry }) => (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates)));
+const ice = [{ properties: { name: 'Greenland Ice Sheet', scalerank: 0 }, geometry: { type: 'MultiPolygon', coordinates: greenland } }, ...iceSheets.filter((sheet) => !isGreenland(sheet))]
+  .map(({ properties: p, geometry }) => {
+    const [[outer]] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+    const fine = Math.abs(outer[0][1]) < POLAR_ICE || /jökull/i.test(p.name ?? '');
+    return [p.name ?? '', p.scalerank, polygons(geometry, fine, fine ? SMALL_ICE_TOLERANCE : ICE_TOLERANCE).filter((rings) => size(rings[0]) >= SMALLEST_ICE)];
+  })
+  .filter(([, , shapes]) => shapes.length);
+
 const peaks = load('ne_10m_geography_regions_elevation_points')
   .filter(({ properties: p }) => p.featurecla === 'mountain' && p.name && p.scalerank <= PEAK_RANK)
   .sort((first, second) => first.properties.scalerank - second.properties.scalerank || second.properties.elevation - first.properties.elevation)
@@ -339,6 +380,22 @@ for (const { properties: p, geometry } of [...load('ne_10m_rivers_lake_centerlin
 }
 for (const [key, cell] of cells) writeFileSync(new URL(`${key}.json`, waterFolder), JSON.stringify(cell));
 
+const codeOrder = load('ne_50m_admin_0_countries').map(({ properties: p }) => [p.ADM0_A3, countries.findIndex(([names]) => names.includes(p.ADMIN))]);
+const indexOf = new Map(codeOrder);
+const regionFolder = new URL('../public/regions/', import.meta.url);
+rmSync(regionFolder, { recursive: true, force: true });
+mkdirSync(regionFolder, { recursive: true });
+const regionRows = [];
+const provinces = load('ne_10m_admin_1_states_provinces').map((feature) => (CRIMEA.includes(feature.properties.name) ? { ...feature, properties: { ...feature.properties, adm0_a3: 'UKR' } } : feature));
+for (const [index, { areas, borders }] of allRegions(provinces, (p) => indexOf.get(p.adm0_a3) ?? -1, (country) => countries[country][5].some((rings) => rings[0].some(([x]) => x > 180)))) {
+  writeFileSync(new URL(`${index}.json`, regionFolder), JSON.stringify({ borders, areas: areas.map(({ shapes }) => shapes) }));
+  areas.forEach(({ names, kind, shapes }, place) => {
+    const [w, s, e, n] = boxOf(shapes.flatMap((rings) => rings[0]));
+    const capital = localCapital(shapes, places.filter(({ properties: p }) => p.longitude > w && p.longitude < e && p.latitude > s && p.latitude < n && insideShapes([p.longitude, p.latitude], shapes)));
+    regionRows.push([index, place, names, kind, mainBounds(shapes, null), middleOf(shapes), capital ? [TOWN_NAMES[capital.name] ?? capital.name, capital.lng, capital.lat] : null]);
+  });
+}
+writeFileSync(new URL('../public/regions.json', import.meta.url), JSON.stringify(regionRows));
 writeFileSync(new URL('../public/countries.json', import.meta.url), JSON.stringify(countries));
-writeFileSync(new URL('../public/nature.json', import.meta.url), JSON.stringify({ lakes, rivers, cells: [...cells.keys()].sort(), seas, ranges, peaks }));
-console.log(`Wrote ${countries.length} countries, ${lakes.length} lakes, ${rivers.length} rivers, ${seas.length} seas, ${ranges.length} mountain ranges, ${peaks.length} peaks`);
+writeFileSync(new URL('../public/nature.json', import.meta.url), JSON.stringify({ lakes, rivers, cells: [...cells.keys()].sort(), seas, ranges, deserts, ice, peaks, divided: [...new Set(regionRows.map(([index]) => index))] }));
+console.log(`Wrote ${countries.length} countries, ${lakes.length} lakes, ${rivers.length} rivers, ${seas.length} seas, ${ranges.length} mountain ranges, ${deserts.length} deserts, ${ice.length} glaciers, ${peaks.length} peaks, ${regionRows.length} regions`);

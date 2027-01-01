@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
-import { isNational, POI_ICONS, STATE_CLASSES, type MapFeatures } from '../features';
+import { FAITH_ICONS, isNational, POI_ICONS, STATE_CLASSES, type MapFeatures } from '../features';
 import { borderNames, type BorderName } from '../borders';
 import { labelName } from '../labels';
 import { boundsOf, cutter, innerPoints, insideShape, lineDistance, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
@@ -11,6 +11,7 @@ import type { PlacedPin } from '../pins';
 import type { PlacedRoute } from '../routes';
 import type { Profile } from '../profile';
 import type { Region } from '../regions';
+import type { PlacedHidden, Sign } from '../signs';
 import type { Terrain } from '../terrain';
 import { buildingHeight } from './blocks';
 import { clipRing, forgetOldMerges, LAST_TILE_ZOOM, mergeAreas, mergeView, nextMergeRound, withoutOverhang } from './merge';
@@ -126,6 +127,17 @@ export type Scene = {
   borderNames?: BorderName[];
   seas?: Region[];
   ranges?: Region[];
+  deserts?: Region[];
+  glaciers?: Region[];
+  regionNames?: Label[];
+  regionBorders?: Shape[];
+  divided?: boolean;
+  withRegions?: boolean;
+  landNames?: string[];
+  world?: boolean;
+  hidden?: PlacedHidden[];
+  signs?: Sign[];
+  outline?: Shape;
 };
 
 type Box = [number, number, number, number];
@@ -146,7 +158,7 @@ const ISLAND_SHIFT = 24;
 const ROAD_NUMBER = /^[A-Z]{0,3}[ -]?\d{1,4}[A-Z]?$/i;
 const EXIT_NUMBER = /^\d{1,3}[ -]?[A-Z]?$/i;
 const EXIT_ZOOM = 10.5;
-const LANDMARK_ICONS = ['star', 'museum', 'castle', 'ruin', 'monument', 'worship', 'school'];
+const LANDMARK_ICONS = ['star', 'museum', 'castle', 'ruin', 'monument', 'worship', 'school', 'theatre', 'cinema', 'stadium', 'zoo', 'wheel', 'slide', 'townhall', ...Object.values(FAITH_ICONS)];
 const NOT_LANDMARKS = ['artwork', 'school', 'cinema'];
 const FOOTWAYS = ['path', 'track'];
 const INDOORS = ['corridor', 'platform'];
@@ -549,9 +561,10 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
       if (!visible(point) || seenPoi.has(key)) return [];
       seenPoi.add(key);
       const subclass = String(feature.properties.subclass);
-      const icon = (OWN_ICONS.includes(subclass) ? POI_ICONS[subclass] : POI_ICONS[String(feature.properties.class)]) ?? 'star';
+      const kind = String(feature.properties.class);
+      const icon = (kind === 'place_of_worship' && FAITH_ICONS[subclass]) || POI_ICONS[OWN_ICONS.includes(subclass) ? subclass : kind] || 'star';
       const fame = LANDMARK_ICONS.includes(icon) && !NOT_LANDMARKS.includes(subclass) ? Object.keys(feature.properties).filter((key) => FOREIGN_NAME.test(key)).length : 0;
-      if (STATE_CLASSES.includes(String(feature.properties.class)) && fame < LEAST_STATE_FAME) return [];
+      if (STATE_CLASSES.includes(kind) && fame < LEAST_STATE_FAME) return [];
       return [{ name: name(feature), icon, rank: OLD_WALLS.includes(icon) ? 0 : Number(feature.properties.rank ?? 99), point, fame }];
     })
     .sort((first, second) => first.rank - second.rank);

@@ -4,10 +4,11 @@ import type { Region } from './regions';
 import { fold, loadCities, type City, type Place } from './search';
 import { nearestLongitude } from './dateline';
 import { fetchAgain } from './retry';
-import { boundsOf, insideShape, lineDistance, simplifyShape } from './shapes';
+import { boundsOf, insideShape, lineDistance, ringArea, shortStrokes, simplifyShape } from './shapes';
+import { findRegion, loadRegionList, loadRegionShapes, loadedRegions, regionsIn, type Province } from './provinces';
 
-type Ring = [number, number][];
-type Polygon = Ring[];
+export type Ring = [number, number][];
+export type Polygon = Ring[];
 type Line = { points: Point[]; closed: boolean };
 type Shape = Line[];
 
@@ -27,7 +28,7 @@ type CountryRow = [string[], string, [string, number, number] | null, [number, n
 type Lake = [string, Polygon[]];
 type River = [string, number, Ring[]];
 type Area = [string, number, Polygon[]];
-type Nature = { lakes: Lake[]; rivers: River[]; cells?: string[]; seas?: Area[]; ranges?: Area[]; peaks?: [string, number, number][] };
+type Nature = { lakes: Lake[]; rivers: River[]; cells?: string[]; seas?: Area[]; ranges?: Area[]; deserts?: Area[]; ice?: Area[]; peaks?: [string, number, number][]; divided?: number[] };
 type Waters = { lakes: [number, ...Lake][]; rivers: [number, ...River][] };
 
 export type Town = { name: string; point: Point; capital: boolean };
@@ -127,11 +128,16 @@ function natureInView(map: MapLibreMap, nature: Nature): Nature {
   return { lakes: [...lakes.values()], rivers: [...rivers.values()] };
 }
 
-export async function loadDetails(map: MapLibreMap): Promise<void> {
-  if (!ready || map.getZoom() < DETAIL_ZOOM) return;
-  const wanted = ready.countries.filter((country) => inBounds(map, country.extent)).slice(0, MAXIMUM_DETAIL_FILES);
+export type Wish = { focus: string | null; region: string | null; regions: boolean };
+
+export async function loadDetails(map: MapLibreMap, { focus, region, regions }: Wish = { focus: null, region: null, regions: false }): Promise<void> {
+  if (!ready) return;
+  const close = map.getZoom() >= DETAIL_ZOOM;
+  const home = ready.countries.find((country) => country.names[0] === focus);
+  const wanted = close ? ready.countries.filter((country) => inBounds(map, country.extent)).slice(0, MAXIMUM_DETAIL_FILES) : home && region !== null ? [home] : [];
   await Promise.all([
-    ...cellsInView(map, ready.nature.cells ?? []).map(loadWaters),
+    ...(home && (regions || region !== null) ? [loadRegionList(), loadRegionShapes(home.index)] : []),
+    ...(close ? cellsInView(map, ready.nature.cells ?? []).map(loadWaters) : []),
     ...wanted.map((country) => {
       let request = details.get(country.index);
       if (!request) {
@@ -167,6 +173,68 @@ export function countryPlace(country: Country): Place {
   };
 }
 
+export const WORLD: Place = {
+  name: 'World',
+  label: 'World map',
+  center: [11, 30],
+  bounds: [
+    [-169, -56],
+    [191, 78],
+  ],
+  country: '',
+};
+
+const WORLD_WORDS = ['world', 'world map', 'the world', 'earth', 'globe', 'mondo', 'monde', 'welt', 'weltkarte', 'mundo', 'mapamundi'];
+
+export const isWorld = (place: Place) => place.country === '';
+
+export function isDivided(name: string): boolean {
+  const country = ready?.countries.find((candidate) => candidate.names[0] === name);
+  return country !== undefined && (ready?.nature.divided ?? []).includes(country.index);
+}
+
+export function divisionsOf(name: string): Province[] {
+  const country = ready?.countries.find((candidate) => candidate.names[0] === name);
+  return country && isDivided(name) ? regionsIn(country.index) : [];
+}
+
+export const shownName = (country: Country) => (country.short && !country.short.includes('.') ? country.short : country.names[0]);
+
+const inPolygon = (point: Point, rings: Polygon) => insideShape(point, rings.map((ring) => ({ points: ring, closed: true })));
+
+export async function countryAt(longitude: number, latitude: number): Promise<Country | null> {
+  const countries = (await loadCountries()).filter((country) => country.short);
+  const spots = [0, 360, -360].map((shift): Point => [longitude + shift, latitude]);
+  const inside = countries.find(({ shapes }) => shapes.some((rings) => spots.some((spot) => inPolygon(spot, rings))));
+  if (inside) return inside;
+  let nearest: Country | null = null;
+  let least = Infinity;
+  for (const country of countries) {
+    for (const [ring] of country.shapes) {
+      const away = Math.min(...spots.map((spot) => lineDistance(spot, ring)));
+      if (away < least) [least, nearest] = [away, country];
+    }
+  }
+  return nearest;
+}
+
+const SPOT_HEIGHTS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
+
+export function spotIn({ shapes, label }: Country): [number, number] {
+  if (shapes.some((rings) => inPolygon(label, rings))) return label;
+  const [largest] = [...shapes].sort((first, second) => ringArea(second[0]) - ringArea(first[0]));
+  if (!largest) return label;
+  const [west, south, east, north] = boundsOf(largest[0]);
+  for (const height of SPOT_HEIGHTS) {
+    const latitude = south + (north - south) * height;
+    for (const width of SPOT_HEIGHTS) {
+      const spot: Point = [west + (east - west) * width, latitude];
+      if (inPolygon(spot, largest)) return spot;
+    }
+  }
+  return label;
+}
+
 export function flatBounds(bounds: Place['bounds']): Place['bounds'] {
   const [southWest, northEast] = bounds.map(([longitude, latitude]): [number, number] => [longitude, Math.min(HIGHEST_LATITUDE, Math.max(-HIGHEST_LATITUDE, latitude))]);
   return [southWest, northEast];
@@ -184,7 +252,8 @@ export async function matchCountries(query: string, limit = 3): Promise<Place[]>
     if (names.some((name) => name.startsWith(search))) starts.push(country);
     else if (search.length > 2 && names.some((name) => name.includes(` ${search}`))) words.push(country);
   }
-  return [...starts, ...words].slice(0, limit).map(countryPlace);
+  const world = WORLD_WORDS.some((word) => word === search || (search.length > 3 && word.startsWith(search))) ? [WORLD] : [];
+  return [...world, ...[...starts, ...words].map(countryPlace)].slice(0, limit);
 }
 
 export async function findCountry(name: string): Promise<Country | null> {
@@ -202,6 +271,14 @@ const SPOT_GAP = 40;
 const MOST_PEAKS = 6;
 const PEAK_GAP = 70;
 const PEAK_REACH = 14;
+const SMALLEST_ICE = 5;
+export const WORLD_ZOOM = 2.2;
+const BORDER_STROKE = 48;
+const WORLD_LETTER = 3.1;
+const WORLD_RIVER = 2;
+const WORLD_SEA = 1;
+const FINE_ZOOM = 5.5;
+const MAIN_DESERT = 3;
 
 const HIGHEST_LATITUDE = 85.05;
 const SIDE_DEGREES = 5;
@@ -233,6 +310,8 @@ function pieceSizes(shape: Shape): { point: Point; size: number }[] {
   });
 }
 
+const shapeSize = (shape: Shape) => Math.max(...pieceSizes(shape).map(({ size }) => size));
+
 function around([pointX, pointY]: Point, name: string, gap: number): Point[] {
   const half = name.length * 4.6 + 12;
   const beside = [half, half + 14].flatMap((reach) => [0, -9, 9].flatMap((rise): Point[] => [[pointX + reach, pointY + rise], [pointX - reach, pointY + rise]]));
@@ -256,6 +335,10 @@ function freeSpot(start: Point, name: string, shape: Shape, towns: Town[]): Poin
   return start;
 }
 
+function spotsNear(shape: Shape, [middleX, middleY]: Point): Point[] {
+  return [0, -10, 10, -20, 20].flatMap((rise) => [0, -12, 12, -24, 24].map((side): Point => [middleX + side, middleY + rise])).filter((spot) => insideShape(spot, shape));
+}
+
 function roomySpots(shape: Shape, name: string, width: number, height: number): Point[] {
   const half = name.length * 4.8 + 8;
   const outer = shape.map(({ points }) => boundsOf(points));
@@ -277,7 +360,7 @@ function roomySpots(shape: Shape, name: string, width: number, height: number): 
   return kept;
 }
 
-export function prepareCountryScene(map: MapLibreMap, focus: string | null, title: string): Scene {
+export function prepareCountryScene(map: MapLibreMap, focus: string | null, title: string, wish: Partial<Wish> = {}): Scene {
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   const center = map.getCenter().toArray() as [number, number];
   const zoom = map.getZoom();
@@ -304,13 +387,17 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     return left < width && right > 0 && top < height && bottom > 0;
   };
   const toShape = (polygons: Polygon[]): Shape =>
-    simplifyShape(
-      polygons.flatMap((rings) => worldsOf(rings[0]).flatMap((shift) => rings.map((ring) => projectRing(ring, shift, true)))),
-      0.5,
+    shortStrokes(
+      simplifyShape(
+        polygons.flatMap((rings) => worldsOf(rings[0]).flatMap((shift) => rings.map((ring) => projectRing(ring, shift, true)))),
+        0.5,
+      ),
+      BORDER_STROKE,
     );
 
   const loaded = ready ?? { countries: [], nature: { lakes: [], rivers: [] }, cities: [] };
   const land: Shape[] = [];
+  const landNames: string[] = [];
   const places: Label[] = [];
   const towns: Town[] = [];
   const capitals: { name: string; point: Point; focus: boolean; people: number }[] = [];
@@ -318,27 +405,65 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
   for (const city of loaded.cities) if (!people.has(city[0])) people.set(city[0], city[6]);
   let focusIndex = -1;
 
+  const world = focus === null && zoom < WORLD_ZOOM;
+  const homeCountry = loaded.countries.find((country) => country.names[0] === focus);
+  const divided = homeCountry && (wish.regions || wish.region) ? loadedRegions(homeCountry.index) : null;
+  const focusRegion = divided && homeCountry && wish.region ? findRegion(homeCountry.index, wish.region) : null;
+  const inFocusRegion = focusRegion ? toShape(divided!.areas[focusRegion.place]) : null;
+
   const detailed = zoom >= DETAIL_ZOOM;
   for (const country of loaded.countries) {
-    const shape = toShape((detailed && loadedDetails.get(country.index)) || country.shapes);
+    const shape = toShape(((detailed || (focusRegion && country === homeCountry)) && loadedDetails.get(country.index)) || country.shapes);
     if (!shape.length || !inView(shape)) continue;
-    const isFocus = focus !== null && country.names[0] === focus;
+    const isFocus = country === homeCountry && !focusRegion;
     if (isFocus) focusIndex = land.length;
     land.push(shape);
+    landNames.push(shownName(country));
     const [labelLongitude, labelLatitude] = country.label;
     const point = project(labelLongitude, labelLatitude);
     const name = isFocus || country.short.includes('.') ? country.names[0] : country.short;
     if (isFocus) places.push({ name, kind: FOCUS_SIZE, points: [onScreen(point) ? point : [width / 2, height / 2]] });
-    else {
-      const [first, ...spots] = [...(onScreen(point) ? [point] : []), ...roomySpots(shape, name, width, height)];
-      if (name && first) places.push({ name, kind: 'nation', points: [first], spots });
+    else if (country !== homeCountry) {
+      const [first, ...spots] = [...(onScreen(point) ? [point] : []), ...(world ? spotsNear(shape, point) : []), ...roomySpots(shape, name, width, height)];
+      if (name && first && (!world || shapeSize(shape) > name.length * WORLD_LETTER)) places.push({ name, kind: world ? 'world-nation' : 'nation', points: [first], spots });
     }
-    if (country.capital) {
+    if (country.capital && !world) {
       const [name, capitalLongitude, capitalLatitude] = country.capital;
       const point = project(capitalLongitude, capitalLatitude);
       if (point[0] > 10 && point[1] > 10 && point[0] < width - 10 && point[1] < height - 10) {
         capitals.push({ name, point, focus: isFocus, people: people.get(name) ?? 0 });
       }
+    }
+  }
+
+  if (world) {
+    const sizes = new Map(land.map((shape, index) => [landNames[index], shapeSize(shape)]));
+    places.sort((first, second) => (sizes.get(second.name) ?? 0) - (sizes.get(first.name) ?? 0));
+  }
+
+  const regionNames: Label[] = [];
+  if (homeCountry && divided) {
+    for (const region of regionsIn(homeCountry.index)) {
+      if (region === focusRegion) continue;
+      const shape = toShape(divided.areas[region.place] ?? []);
+      if (!shape.length || !inView(shape)) continue;
+      const point = project(...region.label);
+      const [first, ...spots] = [...(onScreen(point) ? [point, ...spotsNear(shape, point)] : []), ...roomySpots(shape, region.names[0], width, height)];
+      if (first) regionNames.push({ name: region.names[0], kind: 'region', points: [first], spots });
+    }
+  }
+  if (focusRegion && inFocusRegion?.length) {
+    focusIndex = land.length;
+    land.push(inFocusRegion);
+    landNames.push(focusRegion.names[0]);
+    const point = project(...focusRegion.label);
+    places.push({ name: focusRegion.names[0], kind: FOCUS_SIZE, points: [onScreen(point) ? point : [width / 2, height / 2]] });
+    if (focusRegion.capital) {
+      const [name, longitude, latitude] = focusRegion.capital;
+      const spot = project(longitude, latitude);
+      const known = capitals.find((capital) => Math.hypot(capital.point[0] - spot[0], capital.point[1] - spot[1]) < 8);
+      if (known) known.focus = true;
+      else if (onScreen(spot)) capitals.push({ name, point: spot, focus: true, people: 0 });
     }
   }
 
@@ -350,13 +475,14 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     places.push({ name, kind: 'capital', points: [[point[0], point[1] - 16]], spots: around(point, name, 16) });
   }
 
-  const maximumCities = Math.round(Math.min(40, Math.max(6, 6 + (zoom - 3.5) * 8)));
+  const maximumCities = world ? 0 : Math.round(Math.min(40, Math.max(6, 6 + (zoom - 3.5) * 8)));
+  const taken = new Set(regionNames.map((region) => region.name));
   let added = 0;
   for (const [name, , , , longitude, latitude] of loaded.cities) {
     if (added >= maximumCities) break;
     const point = project(longitude, latitude);
     if (point[0] < 20 || point[1] < 20 || point[0] > width - 20 || point[1] > height - 20) continue;
-    if (crowded(point)) continue;
+    if (crowded(point) || taken.has(name)) continue;
     towns.push({ name, point, capital: false });
     places.push({ name, kind: 'city-dot', points: [[point[0], point[1] - 15]], spots: around(point, name, 15) });
     added++;
@@ -398,14 +524,14 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
   }
 
   const rivers: { shape: Shape; rank: number }[] = [];
-  const minimumRank = zoom < 4 ? 4 : zoom < 5.5 ? 6 : 9;
+  const minimumRank = world ? WORLD_RIVER : zoom < 4 ? 4 : zoom < 5.5 ? 6 : 9;
   for (const [name, rank, parts] of nature.rivers) {
     if (rank > minimumRank) continue;
     const lines = parts.flatMap((part) => worldsOf(part).map((shift) => projectRing(part, shift, false)));
     const shape = simplifyShape(lines, 0.5);
     if (!shape.length || !shape.some((line) => line.points.some(onScreen))) continue;
     rivers.push({ shape, rank });
-    if (!name || rank > 5) continue;
+    if (!name || rank > 5 || world) continue;
     for (const { points } of lines) waterNames.push({ name, kind: 'river', points });
   }
 
@@ -415,11 +541,15 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
       return shapes.length ? [{ name, shapes }] : [];
     });
 
+  const iceCaps = loaded.countries.filter((country) => country.codes.includes('AQ')).map((country) => toShape(country.shapes));
+  const glaciers = (loaded.nature.ice ?? []).map(([, , polygons]) => toShape(polygons));
+  const ice = [...iceCaps, ...glaciers].filter((shape) => shape.length && inView(shape) && shapeSize(shape) >= SMALLEST_ICE);
+
   const home = focusIndex >= 0 ? land[focusIndex] : null;
   const atHome = (point: Point) => !home || insideShape(point, home) || home.some((line) => lineDistance(point, line.points) < PEAK_REACH);
   const peaks: Peak[] = [];
   for (const [name, longitude, latitude] of loaded.nature.peaks ?? []) {
-    if (peaks.length >= MOST_PEAKS) break;
+    if (world || peaks.length >= MOST_PEAKS) break;
     const point = project(longitude, latitude);
     if (!onScreen(point) || !atHome(point) || peaks.some((peak) => Math.hypot(peak.point[0] - point[0], peak.point[1] - point[1]) < PEAK_GAP)) continue;
     peaks.push({ name, ele: null, kind: 'peak', point });
@@ -454,7 +584,7 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     forest: [],
     fields: [],
     sand: [],
-    ice: [],
+    ice,
     rock: [],
     lifts: [],
     buildings: [],
@@ -472,7 +602,15 @@ export function prepareCountryScene(map: MapLibreMap, focus: string | null, titl
     rivers,
     towns,
     islets,
-    seas: regionsOf(loaded.nature.seas),
-    ranges: regionsOf(loaded.nature.ranges),
+    seas: regionsOf((loaded.nature.seas ?? []).filter(([, rank]) => !world || rank <= WORLD_SEA)),
+    landNames,
+    world,
+    ranges: regionsOf(world ? [] : loaded.nature.ranges),
+    deserts: regionsOf((loaded.nature.deserts ?? []).map(([name, rank, polygons]) => [!world && (rank <= MAIN_DESERT || zoom >= FINE_ZOOM) ? name : '', rank, polygons])),
+    glaciers: regionsOf(world ? [] : (loaded.nature.ice ?? []).filter(([name]) => name)),
+    regionNames,
+    regionBorders: divided ? divided.borders.flatMap((border) => worldsOf(border).map((shift): Shape => [projectRing(border, shift, false)])).filter(inView).map((shape) => shortStrokes(simplifyShape(shape, 0.5), BORDER_STROKE)) : [],
+    divided: focusRegion !== null,
+    withRegions: wish.regions ?? false,
   };
 }

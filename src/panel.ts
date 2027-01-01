@@ -12,14 +12,12 @@ export function setupSteps(onOpen: () => void): void {
   const steps = [...document.querySelectorAll<HTMLElement>('.step')];
   const panel = document.querySelector<HTMLElement>('#panel')!;
 
-  const title = document.querySelector<HTMLElement>('#sheet-title')!;
   document.querySelector('#sheet-close')!.addEventListener('click', () => document.body.classList.remove('sheet-open'));
 
   const open = (name: string, focus = false) => {
     document.body.classList.add('sheet-open');
     for (const tab of tabs) {
       const selected = tab.dataset.step === name;
-      if (selected) title.textContent = tab.textContent!.trim();
       tab.setAttribute('aria-selected', String(selected));
       tab.tabIndex = selected ? 0 : -1;
       if (selected && focus) tab.focus();
@@ -34,6 +32,11 @@ export function setupSteps(onOpen: () => void): void {
     onOpen();
   };
   openTab = open;
+  for (const fold of panel.querySelectorAll('details')) {
+    fold.addEventListener('toggle', () => {
+      if (fold.open) fold.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  }
   panel.dataset.step = 'place';
 
   tabs.forEach((tab, tabIndex) => {
@@ -53,11 +56,6 @@ export function setupSteps(onOpen: () => void): void {
 
 export function openStep(name: string): void {
   openTab(name);
-}
-
-export function setSummary(name: string, text: string): void {
-  const summary = document.querySelector<HTMLElement>(`#summary-${name}`);
-  if (summary) summary.textContent = text;
 }
 
 function swatch(style: StyleSpec): HTMLButtonElement {
@@ -89,32 +87,39 @@ function swatch(style: StyleSpec): HTMLButtonElement {
   return button;
 }
 
+export function buildChips(bar: HTMLElement, names: string[], onPick: (index: number) => void): void {
+  const chips = names.map((name, index) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'kind';
+    chip.textContent = name;
+    chip.setAttribute('aria-pressed', String(index === 0));
+    chip.addEventListener('click', () => {
+      for (const other of chips) other.setAttribute('aria-pressed', String(other === chip));
+      onPick(index);
+    });
+    return chip;
+  });
+  bar.replaceChildren(...chips);
+}
+
 function buildKinds(container: HTMLElement): void {
   const bar = document.querySelector<HTMLElement>('#look-kinds');
   if (!bar) return;
   const kinds = [{ name: 'All', looks: [] as string[], sample: ALL_SAMPLE }, ...LOOK_KINDS];
   const sample = document.querySelector<HTMLElement>('.look-sample');
   if (sample) sample.textContent = ALL_SAMPLE;
-  const chips = kinds.map((kind, kindIndex) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'kind';
-    chip.textContent = kind.name;
-    chip.setAttribute('aria-pressed', String(kindIndex === 0));
-    chip.addEventListener('click', () => {
-      for (const other of chips) other.setAttribute('aria-pressed', String(other === chip));
-      if (sample) sample.textContent = kind.sample ?? CITY_SAMPLE;
-      for (const button of container.querySelectorAll<HTMLButtonElement>('.swatch')) {
-        button.hidden = kindIndex > 0 && !kind.looks.includes(button.dataset.style!);
-      }
-      container.scrollTop = 0;
-      container.scrollLeft = 0;
-      const picked = container.querySelector<HTMLElement>('.swatch[aria-selected="true"]:not([hidden])');
-      if (picked) revealSwatch(container, picked);
-    });
-    return chip;
+  buildChips(bar, kinds.map(({ name }) => name), (index) => {
+    const kind = kinds[index];
+    if (sample) sample.textContent = kind.sample ?? CITY_SAMPLE;
+    for (const button of container.querySelectorAll<HTMLButtonElement>('.swatch')) {
+      button.hidden = index > 0 && !kind.looks.includes(button.dataset.style!);
+    }
+    container.scrollTop = 0;
+    container.scrollLeft = 0;
+    const picked = container.querySelector<HTMLElement>('.swatch[aria-selected="true"]:not([hidden])');
+    if (picked) revealSwatch(container, picked);
   });
-  bar.replaceChildren(...chips);
 }
 
 export function buildSwatches(container: HTMLElement, styles: StyleSpec[], onPick: (id: string) => void): void {

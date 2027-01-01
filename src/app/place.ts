@@ -1,25 +1,38 @@
 import { LngLat } from 'maplibre-gl';
 import { MINIMUM_ZOOM, MAXIMUM_ZOOM, COUNTRY_MAXIMUM_ZOOM, wholeWorldZoom } from '../picker';
-import { searchPlaces, suggestPlaces, matchCities, loadCities, nearestCity, samePlace, type Place } from '../search';
-import { flatBounds, loadCountries, loadCountryData, matchCountries, findCountry, countryPlace, type Country } from '../countries';
+import { findBorder, searchPlaces, suggestPlaces, matchCities, loadCities, fold, nearestCity, samePlace, type Place } from '../search';
+import { countryAt, countryPlace, findCountry, flatBounds, isWorld, loadCountries, loadCountryData, matchCountries, WORLD, type Country } from '../countries';
+import { findRegion, loadRegionList, matchRegions, regionPlace, type Province } from '../provinces';
 import { openStep } from '../panel';
 import { posterLayout } from '../poster';
-import { find, frame, loading, map, narrow, preset, presetView, settings, state, titleInput, zoomLevel } from './state';
+import { find, frame, kindNow, loading, map, narrow, preset, presetView, settings, state, titleInput, zoomLevel, type Kind } from './state';
 import { setNormalMap, sketchWhenReady } from './redraw';
-import { showSummaries } from './look';
-import { showHighlightWord, updateCursor } from './extras';
+import { applyTilt, showDependent } from './look';
+import { showRegions } from './layers';
+import { colourCountry, showAddRows, showAddStatus, showItems, showOutline, stopTools, updateCursor } from './extras';
+import { clearHidden, showHidden } from './hiding';
+import { outlineBounds, type Outline } from '../outline';
+import type { Hidden } from '../signs';
 
 const searchForm = find<HTMLFormElement>('#search-form');
 const searchInput = find<HTMLInputElement>('#search');
 const searchStatus = find<HTMLParagraphElement>('#search-status');
 const searchResults = find<HTMLUListElement>('#search-results');
 const suggestionList = find<HTMLUListElement>('#suggestions');
-const framing = find<HTMLDivElement>('#framing');
-const start = find<HTMLDivElement>('#start');
+const tryPlaces = find<HTMLDivElement>('#try-places');
 const fitAreaButton = find<HTMLButtonElement>('#fit-area');
 const closeUpButton = find<HTMLButtonElement>('#close-up');
-const mountainsRow = find('#mountains-row');
+const outlineButton = find<HTMLButtonElement>('#outline-button');
+const outlineName = find('#outline-name');
+const outlineNote = find('#outline-note');
+const kindButtons: [Kind, HTMLButtonElement][] = [
+  ['city', find<HTMLButtonElement>('#city-button')],
+  ['country', find<HTMLButtonElement>('#country-button')],
+  ['visited', find<HTMLButtonElement>('#world-button')],
+];
+const worldPart = find<HTMLDivElement>('#world-part');
 const lockButton = find<HTMLButtonElement>('#lock-button');
+const lockWord = find('#lock-button > span');
 const zoomInButton = find<HTMLButtonElement>('#zoom-in-button');
 const zoomOutButton = find<HTMLButtonElement>('#zoom-out-button');
 const locate = find<HTMLDivElement>('#locate');
@@ -30,8 +43,6 @@ const rotateSlider = find<HTMLInputElement>('#rotate');
 const rotateValue = find<HTMLSpanElement>('#rotate-value');
 const straightenButton = find<HTMLButtonElement>('#straighten');
 
-const SHACKLE_OPEN = 'M8 10.5V7.5a4 4 0 0 1 7.8-1.2';
-const SHACKLE_SHUT = 'M8 10.5V7.5a4 4 0 0 1 8 0v3';
 const AREA_MINIMUM_ZOOM = 13;
 const SEARCH_MAXIMUM_ZOOM = 17;
 const CLOSE_UP_ZOOM = 16;
@@ -42,6 +53,16 @@ const LOCATE_TIMEOUT = 15000;
 const LOCATE_MINIMUM_METRES = 250;
 const LOCATE_ROUGH_METRES = 5000;
 const NEAR_CITY_KILOMETRES = 25;
+const SAME_PLACE_DEGREES = 1;
+const SAME_ZOOM = 0.12;
+const SAME_PIXELS = 40;
+const OUTLINE_NOTE = outlineNote.textContent ?? '';
+const SEARCH_WORDS: Record<Kind, string> = { city: 'Search a city, town or address', country: 'Search a country or region', visited: 'Or type a country' };
+const PLACES_TO_TRY: Record<Kind, string[]> = { city: ['Venice', 'Edinburgh', 'Paris', 'Kyoto'], country: ['Ireland', 'Japan', 'Tuscany', 'Texas'], visited: [] };
+
+type Stay = { place: Place | null; name: string; title: string; center: [number, number]; zoom: number; country?: string; region?: string; hidden: Hidden[]; outline: Outline | null };
+
+const visited = new Map<string, Place>();
 
 let lastPlace: Place | null = null;
 let focusCapital: Country['capital'] = null;
@@ -50,10 +71,13 @@ let suggestRequest: AbortController | null = null;
 let suggestions: Place[] = [];
 let activeSuggestion = -1;
 let locateRequest = 0;
+let outlineRequest = 0;
+let shownKind: Kind | null = null;
+const stays = new Map<Kind, Stay>();
 
 function showZoom(): void {
   const zoom = map.getZoom();
-  zoomLevel.textContent = `Zoom ${zoom.toFixed(1)}`;
+  zoomLevel.textContent = zoom.toFixed(1);
   zoomInButton.disabled = state.locked || zoom >= map.getMaxZoom() - 0.01;
   zoomOutButton.disabled = state.locked || zoom <= map.getMinZoom() + 0.01;
 }
@@ -67,11 +91,11 @@ function setLocked(locked: boolean): void {
   updateCursor();
   showZoom();
   frame.classList.toggle('locked', locked);
-  const label = locked ? 'Unlock the map' : 'Lock the map';
+  const label = locked ? 'Unlock map' : 'Lock map';
+  lockWord.textContent = label;
   lockButton.setAttribute('aria-pressed', String(locked));
   lockButton.setAttribute('aria-label', label);
-  lockButton.title = `${label} (L)`;
-  lockButton.querySelector('.shackle')!.setAttribute('d', locked ? SHACKLE_SHUT : SHACKLE_OPEN);
+  lockButton.title = locked ? 'Let the map move again (L)' : 'Stop the map from moving (L)';
 }
 
 function flyTo(center: [number, number], zoom: number): void {
@@ -93,6 +117,7 @@ function setMode(country: boolean): void {
   state.scene = null;
   if (!country) {
     state.focusCountry = null;
+    state.focusRegion = null;
     focusCapital = null;
   }
   if (country) {
@@ -102,34 +127,190 @@ function setMode(country: boolean): void {
     map.setMaxZoom(MAXIMUM_ZOOM);
     map.setMinZoom(MINIMUM_ZOOM);
   }
+  applyTilt();
   showZoom();
-  showHighlightWord();
-  mountainsRow.hidden = !country;
-  closeUpButton.textContent = country ? 'Capital close up' : 'Close up';
+  showFocus();
+}
+
+function showFocus(): void {
+  const { focusRegion } = state;
+  const kind = kindNow();
+  for (const [name, button] of kindButtons) button.setAttribute('aria-pressed', String(name === kind));
+  worldPart.hidden = kind !== 'visited';
+  locate.hidden = kind !== 'city' || !canLocate();
+  searchInput.placeholder = SEARCH_WORDS[kind];
+  searchInput.setAttribute('aria-label', kind === 'visited' ? 'Type a country' : SEARCH_WORDS[kind]);
+  fitAreaButton.textContent = { city: 'Whole city', country: focusRegion ? 'Whole region' : 'Whole country', visited: 'Whole world' }[kind];
+  closeUpButton.textContent = { city: 'Close up', country: focusRegion ? 'Its main city' : 'Its capital', visited: '' }[kind];
+  closeUpButton.title = focusCapital ? `Go to ${focusCapital[0]}` : '';
+  closeUpButton.hidden = kind !== 'city' && !focusCapital;
+  showPlacesToTry(kind);
+  showOutlineButton();
+  showAddRows();
+  showDependent();
+  void showRegions();
+  showFraming();
+}
+
+function showPlacesToTry(kind: Kind): void {
+  if (kind === shownKind) return;
+  shownKind = kind;
+  tryPlaces.hidden = kind === 'visited';
+  tryPlaces.replaceChildren(
+    ...PLACES_TO_TRY[kind].map((name) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chip-button';
+      button.textContent = name;
+      button.addEventListener('click', () => void tryPlace(kind, name));
+      return button;
+    }),
+  );
+}
+
+async function tryPlace(kind: Kind, name: string): Promise<void> {
+  const places = kind === 'city' ? await matchCities(name) : await localPlaces(name);
+  const place = places.find((found) => fold(found.name) === fold(name));
+  if (!place) return;
+  clearSearch();
+  await goTo(place);
+}
+
+function clearSearch(): void {
+  hideSuggestions();
+  searchInput.value = '';
+  searchStatus.textContent = '';
+  searchResults.replaceChildren();
+}
+
+function focusOn(country: Country | null, region: Province | null): void {
+  setMode(true);
+  const [focusCountry, focusRegion] = [country?.names[0] ?? null, region?.names[0] ?? null];
+  if (focusCountry !== state.focusCountry || focusRegion !== state.focusRegion) state.scene = null;
+  state.focusCountry = focusCountry;
+  state.focusRegion = focusRegion;
+  focusCapital = region ? region.capital : (country?.capital ?? null);
+  showFocus();
+}
+
+function showOutlineButton(): void {
+  outlineButton.hidden = state.countryMode;
+  outlineButton.disabled = false;
+  outlineButton.setAttribute('aria-pressed', String(!state.countryMode && state.outline !== null));
+  outlineName.textContent = `Border of ${state.outline?.name ?? state.placeName}`;
+  outlineNote.textContent = state.outline ? 'On your map. Press again to remove it' : OUTLINE_NOTE;
+}
+
+export function refreshPlace(): void {
+  showOutlineButton();
+  showFraming();
+}
+
+function dropOutline(): void {
+  outlineRequest += 1;
+  state.outline = null;
+  showOutlineButton();
+  showItems();
+}
+
+export function removeOutline(): void {
+  dropOutline();
+  showAddStatus();
+  showOutline();
+}
+
+function isNear({ center }: Place): boolean {
+  const { lng: longitude, lat: latitude } = map.getCenter();
+  return Math.abs(center[0] - longitude) < SAME_PLACE_DEGREES && Math.abs(center[1] - latitude) < SAME_PLACE_DEGREES;
+}
+
+async function shownPlace(): Promise<Place | null> {
+  return lastPlace ?? (await searchPlaces(state.placeName)).find(isNear) ?? null;
+}
+
+async function toggleOutline(): Promise<void> {
+  stopTools();
+  if (state.outline) {
+    removeOutline();
+    return;
+  }
+  if (state.countryMode) return;
+  const request = ++outlineRequest;
+  outlineButton.disabled = true;
+  showAddStatus('Looking for the border...');
+  try {
+    const place = await shownPlace();
+    const outline = place && (await findBorder(place));
+    if (request !== outlineRequest) return;
+    if (!place || !outline) {
+      showAddStatus(`OpenStreetMap has no border for ${state.placeName}.`);
+      return;
+    }
+    state.outline = outline;
+    showAddStatus(`The border of ${place.name}, with everything around it paler.`);
+    showOutline();
+    frameOutline(outlineBounds(outline));
+  } catch {
+    if (request === outlineRequest) showAddStatus('Could not get the border. Try again in a moment.');
+  } finally {
+    showOutlineButton();
+  }
+}
+
+function roomAround(room: number) {
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  const title = settings.poster && titleInput.value.trim()
+    ? { title: titleInput.value.trim(), layout: settings.titleLayout, font: settings.titleFont, border: settings.border }
+    : null;
+  const { map: area } = posterLayout(width, height, settings.border, title);
+  return { top: area.top + room, bottom: height - area.bottom + room, left: area.left + room, right: width - area.right + room };
+}
+
+type View = { center: [number, number]; zoom: number };
+
+function outlineView(bounds: Place['bounds']): View {
+  const camera = map.cameraForBounds(bounds, { padding: roomAround(28) });
+  const center = camera?.center ? (LngLat.convert(camera.center).toArray() as [number, number]) : map.getCenter().toArray();
+  return { center, zoom: Math.min(SEARCH_MAXIMUM_ZOOM, Math.max(MINIMUM_ZOOM, camera?.zoom ?? AREA_MINIMUM_ZOOM)) };
+}
+
+function frameOutline(bounds: Place['bounds']): void {
+  const { center, zoom } = outlineView(bounds);
+  flyTo(center, zoom);
+}
+
+function areaView(place: Place): View {
+  if (state.countryMode) {
+    const camera = map.cameraForBounds(flatBounds(place.bounds), { padding: roomAround(24) });
+    const zoom = Math.min(COUNTRY_MAXIMUM_ZOOM, Math.max(map.getMinZoom(), camera?.zoom ?? 5));
+    const center = camera?.center ? (LngLat.convert(camera.center).toArray() as [number, number]) : place.center;
+    return { center, zoom };
+  }
+  const fitZoom = map.cameraForBounds(place.bounds, { padding: 20 })?.zoom ?? CLOSE_UP_ZOOM;
+  return { center: place.center, zoom: Math.min(SEARCH_MAXIMUM_ZOOM, Math.max(AREA_MINIMUM_ZOOM, fitZoom)) };
 }
 
 function frameArea(place: Place): void {
-  if (state.countryMode) {
-    const { clientWidth: width, clientHeight: height } = map.getContainer();
-    const title = settings.poster && titleInput.value.trim()
-      ? { title: titleInput.value.trim(), layout: settings.titleLayout, font: settings.titleFont, border: settings.border }
-      : null;
-    const { map: area } = posterLayout(width, height, settings.border, title);
-    const room = 24;
-    const padding = {
-      top: area.top + room,
-      bottom: height - area.bottom + room,
-      left: area.left + room,
-      right: width - area.right + room,
-    };
-    const camera = map.cameraForBounds(flatBounds(place.bounds), { padding });
-    const zoom = Math.min(COUNTRY_MAXIMUM_ZOOM, Math.max(map.getMinZoom(), camera?.zoom ?? 5));
-    const center = camera?.center ? (LngLat.convert(camera.center).toArray() as [number, number]) : place.center;
-    flyTo(center, zoom);
-    return;
-  }
-  const fitZoom = map.cameraForBounds(place.bounds, { padding: 20 })?.zoom ?? CLOSE_UP_ZOOM;
-  flyTo(place.center, Math.min(SEARCH_MAXIMUM_ZOOM, Math.max(AREA_MINIMUM_ZOOM, fitZoom)));
+  const { center, zoom } = areaView(place);
+  flyTo(center, zoom);
+}
+
+function showsWhole(): boolean {
+  const view = state.outline && !state.countryMode ? outlineView(outlineBounds(state.outline)) : lastPlace && areaView(lastPlace);
+  if (!view || Math.abs(view.zoom - map.getZoom()) > SAME_ZOOM) return false;
+  const [there, here] = [map.project(view.center), map.project(map.getCenter())];
+  return Math.hypot(there.x - here.x, there.y - here.y) < SAME_PIXELS;
+}
+
+function showFraming(): void {
+  const whole = showsWhole();
+  fitAreaButton.setAttribute('aria-pressed', String(whole));
+  closeUpButton.setAttribute('aria-pressed', String(!whole && !state.countryMode && map.getZoom() >= CLOSE_UP_ZOOM - 1));
+}
+
+export function showWholeWorld(): void {
+  if (!state.countryMode || !lastPlace || !isWorld(lastPlace)) return;
+  frameArea(WORLD);
 }
 
 export function frameTrip(bounds: [[number, number], [number, number]]): void {
@@ -143,45 +324,120 @@ function setPlace(place: Place): void {
   locateRequest += 1;
   state.placeName = place.name;
   titleInput.value = place.name;
-  showSummaries();
   lastPlace = place;
-  framing.hidden = false;
-  start.hidden = true;
-  framing.after(locate);
+  visited.set(place.name, place);
+  clearHidden();
+  dropOutline();
+  showAddStatus();
   showLocateStatus('');
   locateResults.replaceChildren();
 }
 
-async function enterCountry(country: Country): Promise<void> {
+async function enterCountry(country: Country, region: Province | null = null): Promise<void> {
   loading.hidden = false;
   await loadCountryData();
-  const place = countryPlace(country);
+  const place = region ? regionPlace(region, country.names[0]) : countryPlace(country);
   setPlace(place);
-  setMode(true);
-  state.focusCountry = country.names[0];
-  focusCapital = country.capital;
+  focusOn(country, region);
   frameArea(place);
 }
 
-export async function restoreCountry(name: string | undefined): Promise<void> {
+export function rememberPlace(): void {
+  stays.set(kindNow(), {
+    place: lastPlace,
+    name: state.placeName,
+    title: titleInput.value,
+    center: map.getCenter().toArray(),
+    zoom: map.getZoom(),
+    ...(state.countryMode ? { country: state.focusCountry ?? '' } : {}),
+    ...(state.focusRegion ? { region: state.focusRegion } : {}),
+    hidden: state.hidden,
+    outline: state.outline,
+  });
+}
+
+async function goBackTo({ place, name, title, center, zoom, country, region, hidden, outline }: Stay): Promise<void> {
+  loading.hidden = false;
+  state.placeName = name;
+  titleInput.value = title;
+  state.hidden = hidden;
+  state.outline = outline;
+  await restoreCountry(country, region);
+  lastPlace = place;
+  showHidden();
+  showItems();
+  refreshPlace();
+  flyTo(center, zoom);
+}
+
+async function enterWorld(): Promise<void> {
+  loading.hidden = false;
+  await loadCountryData();
+  setPlace(WORLD);
+  focusOn(null, null);
+  frameArea(WORLD);
+}
+
+async function countryHere(): Promise<Country | null> {
+  const [longitude, latitude] = stays.get('city')?.center ?? map.getCenter().toArray();
+  return countryAt(longitude, latitude);
+}
+
+async function switchKind(kind: Kind): Promise<void> {
+  if (kind === kindNow()) return;
+  clearSearch();
+  locateRequest += 1;
+  const capital = focusCapital;
+  rememberPlace();
+  const stay = stays.get(kind);
+  if (stay) {
+    await goBackTo(stay);
+    return;
+  }
+  if (kind === 'visited') {
+    await enterWorld();
+    return;
+  }
+  if (kind === 'country') {
+    const country = await countryHere();
+    if (country) await enterCountry(country);
+    return;
+  }
+  if (capital) goToCapital(capital);
+  else await tryPlace('city', PLACES_TO_TRY.city[0]);
+}
+
+async function regionOf(country: Country, name: string | undefined): Promise<Province | null> {
+  if (!name) return null;
+  await loadRegionList();
+  return findRegion(country.index, name);
+}
+
+export async function restoreCountry(name: string | undefined, regionName?: string): Promise<void> {
   if (name !== undefined) {
     await loadCountryData();
     const country = name ? await findCountry(name) : null;
-    setMode(true);
-    state.focusCountry = country?.names[0] ?? null;
-    focusCapital = country?.capital ?? null;
-    lastPlace = country ? countryPlace(country) : null;
+    const region = country ? await regionOf(country, regionName) : null;
+    focusOn(country, region);
+    lastPlace = region ? regionPlace(region, country!.names[0]) : country ? countryPlace(country) : WORLD;
   } else {
     setMode(false);
+    showOutlineButton();
+    lastPlace = visited.get(state.placeName) ?? null;
   }
-  framing.hidden = lastPlace === null;
+  showFraming();
 }
 
 async function goTo(place: Place): Promise<void> {
+  rememberPlace();
+  if (isWorld(place)) {
+    await enterWorld();
+    return;
+  }
   if (place.country !== undefined) {
     const country = await findCountry(place.country);
     if (country) {
-      await enterCountry(country);
+      await enterCountry(country, await regionOf(country, place.region));
       return;
     }
   }
@@ -189,6 +445,45 @@ async function goTo(place: Place): Promise<void> {
   setPlace(place);
   frameArea(place);
 }
+
+async function localPlaces(query: string): Promise<Place[]> {
+  const countries = await loadCountries();
+  const [named, cities, regions] = await Promise.all([matchCountries(query), matchCities(query), matchRegions(query, (index) => countries[index].names[0])]);
+  const ownCity = cities.some((city) => fold(city.name) === fold(query));
+  const main = named.filter((place) => fold(place.name) === fold(query));
+  const others = named.filter((place) => !main.includes(place));
+  const kind = kindNow();
+  if (kind === 'country') return [...main, ...regions.exact, ...others, ...regions.begun, ...cities];
+  if (kind === 'city' && ownCity) return [...cities.slice(0, 2), ...main, ...regions.exact, ...others, ...cities.slice(2), ...regions.begun];
+  return ownCity
+    ? [...main, ...cities.slice(0, 2), ...regions.exact, ...others, ...cities.slice(2), ...regions.begun]
+    : [...main, ...regions.exact, ...others, ...cities.slice(0, 4), ...regions.begun, ...cities.slice(4)];
+}
+
+async function typedCountries(query: string): Promise<Place[]> {
+  return (await matchCountries(query, MAXIMUM_SUGGESTIONS)).filter((place) => !isWorld(place));
+}
+
+async function wholePlace(query: string): Promise<Place | null> {
+  const [first] = await localPlaces(query);
+  return first?.country !== undefined && (isWorld(first) || first.region !== undefined || fold(first.name) === fold(query)) ? first : null;
+}
+
+function goToCapital([name, longitude, latitude]: NonNullable<Country['capital']>): void {
+  setMode(false);
+  setPlace({
+    name,
+    label: name,
+    center: [longitude, latitude],
+    bounds: [
+      [longitude - 0.05, latitude - 0.05],
+      [longitude + 0.05, latitude + 0.05],
+    ],
+  });
+  flyTo([longitude, latitude], CLOSE_UP_ZOOM);
+}
+
+const canLocate = () => 'geolocation' in navigator && window.isSecureContext;
 
 function locateError(error: GeolocationPositionError): string {
   if (error.code === error.PERMISSION_DENIED) return 'Location is turned off for this site. Allow it in your browser settings, or search instead.';
@@ -251,6 +546,7 @@ async function showLocation(request: number): Promise<void> {
   showLocateStatus('');
   searchResults.replaceChildren();
   searchStatus.textContent = city ? `Your location, near ${city.label}` : 'Your location';
+  rememberPlace();
   setMode(false);
   setPlace({ name, label: name, center: [longitude, latitude], bounds: city?.bounds ?? around });
   const fitZoom = map.cameraForBounds(around, { padding: 20 })?.zoom ?? CLOSE_UP_ZOOM;
@@ -308,8 +604,18 @@ function hideSuggestions(): void {
   searchInput.setAttribute('aria-expanded', 'false');
 }
 
+async function colourTyped(typed: string, suggested = typed): Promise<void> {
+  const country = (await findCountry(typed)) ?? (await findCountry(suggested));
+  searchStatus.textContent = country ? colourCountry(country) : `No country called ${typed}. Check the spelling.`;
+  if (country) searchInput.value = '';
+}
+
 function pickSuggestion(place: Place): void {
   hideSuggestions();
+  if (kindNow() === 'visited') {
+    void colourTyped(place.name);
+    return;
+  }
   if (narrow.matches) searchInput.blur();
   searchInput.value = place.name;
   searchResults.replaceChildren();
@@ -350,6 +656,7 @@ function shortcut(event: KeyboardEvent): boolean {
 }
 
 function focusSearch(): void {
+  openStep('place');
   searchInput.focus();
   searchInput.select();
 }
@@ -362,6 +669,10 @@ export function setupView(): void {
   map.jumpTo({ ...presetView(preset), bearing: preset.bearing ?? 0 });
   showZoom();
   titleInput.value = state.placeName;
+}
+
+export function framePreset(): void {
+  map.jumpTo(presetView(preset));
 }
 
 function setupLock(): void {
@@ -379,35 +690,43 @@ function setupLock(): void {
 }
 
 function setupLocate(): void {
-  locate.hidden = !('geolocation' in navigator) || !window.isSecureContext;
   locateButton.addEventListener('click', findLocation);
 }
 
+async function frameShown(): Promise<void> {
+  searchStatus.textContent = '';
+  try {
+    const place = (await matchCities(state.placeName)).find(isNear) ?? (await shownPlace());
+    if (!place) {
+      searchStatus.textContent = `Search for ${state.placeName} first to see all of it.`;
+      return;
+    }
+    lastPlace = place;
+    frameArea(place);
+  } catch {
+    searchStatus.textContent = 'Could not find the edges. Try again in a moment.';
+  }
+}
+
 function setupFraming(): void {
-  fitAreaButton.addEventListener('click', () => lastPlace && frameArea(lastPlace));
+  for (const [kind, button] of kindButtons) button.addEventListener('click', () => void switchKind(kind));
+  outlineButton.addEventListener('click', () => void toggleOutline());
+  fitAreaButton.addEventListener('click', () => {
+    if (state.outline && !state.countryMode) frameOutline(outlineBounds(state.outline));
+    else if (lastPlace) frameArea(lastPlace);
+    else void frameShown();
+  });
+  map.on('moveend', showFraming);
   closeUpButton.addEventListener('click', () => {
-    if (!lastPlace) return;
     if (!state.countryMode) {
-      flyTo(lastPlace.center, CLOSE_UP_ZOOM);
+      flyTo(lastPlace?.center ?? map.getCenter().toArray(), CLOSE_UP_ZOOM);
       return;
     }
     const capital = focusCapital;
-    setMode(false);
-    if (!capital) {
-      flyTo(lastPlace.center, CLOSE_UP_ZOOM);
-      return;
-    }
-    const [name, longitude, latitude] = capital;
-    setPlace({
-      name,
-      label: name,
-      center: [longitude, latitude],
-      bounds: [
-        [longitude - 0.05, latitude - 0.05],
-        [longitude + 0.05, latitude + 0.05],
-      ],
-    });
-    flyTo([longitude, latitude], CLOSE_UP_ZOOM);
+    if (!capital) return;
+    rememberPlace();
+    clearSearch();
+    goToCapital(capital);
   });
 }
 
@@ -421,15 +740,16 @@ function setupSearch(): void {
       return;
     }
     let local: Place[] = [];
-    Promise.all([matchCountries(query), matchCities(query)]).then(([countries, cities]) => {
+    const visiting = kindNow() === 'visited';
+    (visiting ? typedCountries(query) : localPlaces(query)).then((found) => {
       if (searchInput.value !== query) return;
-      const nearby = [...countries, ...cities].slice(0, MAXIMUM_SUGGESTIONS);
+      const nearby = found.slice(0, MAXIMUM_SUGGESTIONS);
       local = nearby;
       suggestions = nearby;
       activeSuggestion = -1;
       showSuggestions();
     });
-    if (query.trim().length < 3) return;
+    if (visiting || query.trim().length < 3) return;
     suggestTimer = window.setTimeout(async () => {
       const request = new AbortController();
       suggestRequest = request;
@@ -454,6 +774,7 @@ function setupSearch(): void {
     () => {
       void loadCities();
       void loadCountries();
+      void loadRegionList();
     },
     { once: true },
   );
@@ -480,18 +801,25 @@ function setupSearch(): void {
 
   searchForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const query = searchInput.value;
+    if (kindNow() === 'visited') {
+      const [first] = suggestions.length ? suggestions : await typedCountries(query);
+      hideSuggestions();
+      if (query.trim()) await colourTyped(query.trim(), first?.name);
+      return;
+    }
     hideSuggestions();
     if (narrow.matches) searchInput.blur();
-    const query = searchInput.value;
     if (!query.trim()) return;
     searchStatus.textContent = 'Searching...';
     searchResults.replaceChildren();
-    openStep('place');
-    const country = await findCountry(query);
-    if (country) {
+    const city = kindNow() === 'city' ? (await matchCities(query)).find((found) => fold(found.name) === fold(query)) : undefined;
+    const country = city ? null : await findCountry(query);
+    const whole = city ?? (country ? countryPlace(country) : await wholePlace(query));
+    if (whole) {
       if (searchInput.value !== query) return;
-      searchStatus.textContent = country.names[0];
-      await enterCountry(country);
+      searchStatus.textContent = whole.name;
+      await goTo(whole);
       return;
     }
     try {
@@ -520,14 +848,14 @@ function setupRotation(): void {
 }
 
 function setupSearchShortcuts(): void {
-  find<HTMLButtonElement>('#search-focus').addEventListener('click', focusSearch);
   document.addEventListener('keydown', (event) => {
     if (event.key !== '/' || !shortcut(event)) return;
     event.preventDefault();
     focusSearch();
   });
-  searchInput.addEventListener('focus', () => document.body.classList.add('searching'));
-  searchInput.addEventListener('blur', () => document.body.classList.remove('searching'));
+  searchInput.addEventListener('focus', () => {
+    if (narrow.matches) requestAnimationFrame(() => searchForm.scrollIntoView({ block: 'start' }));
+  });
 }
 
 export function setupPlace(): void {
@@ -537,4 +865,5 @@ export function setupPlace(): void {
   setupRotation();
   setupSearchShortcuts();
   setupLocate();
+  showFocus();
 }

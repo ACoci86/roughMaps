@@ -243,6 +243,23 @@ export function simplifyShape(shape: Line[], tolerance: number): Line[] {
     .filter((line) => line.points.length > 1);
 }
 
+export function shortStrokes(shape: Line[], stroke: number): Line[] {
+  return shape.map((line) => {
+    const points: Point[] = [];
+    line.points.forEach((point, index) => {
+      points.push(point);
+      const next = line.points[index + 1] ?? (line.closed ? line.points[0] : point);
+      const [stepX, stepY] = [next[0] - point[0], next[1] - point[1]];
+      const pieces = Math.round(Math.hypot(stepX, stepY) / stroke);
+      for (let piece = 1; piece < pieces; piece++) {
+        const along = (piece + 0.25 * Math.sin(piece * 2.4 + index)) / pieces;
+        points.push([point[0] + stepX * along, point[1] + stepY * along]);
+      }
+    });
+    return { ...line, points };
+  });
+}
+
 export function mainAngle(shape: Line[]): number {
   let count = 0;
   let meanX = 0;

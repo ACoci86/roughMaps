@@ -1,5 +1,5 @@
 import rough from 'roughjs';
-import type { Drawable, Options } from 'roughjs/bin/core';
+import type { Drawable, OpSet, Options } from 'roughjs/bin/core';
 import type { StyleSpec } from './styles';
 import { loadFont } from './fonts';
 import { strokeFonts } from './hershey';
@@ -16,6 +16,8 @@ import { drawGround } from './sketch/ground';
 import type { Point, Scene, Shape } from './sketch/scene';
 import { DEFAULT_SETTINGS, terrainInk, type SketchSettings } from './sketch/settings';
 import { drawStreets } from './sketch/streets';
+import { beyondOutline } from './sketch/outline';
+import { isHidden } from './signs';
 import { DEVELOPMENT, milliseconds } from './sketch/timing';
 
 export { prepareScene, buildingAt, highlightShapes, type Point, type Label, type Poi, type Peak, type Scene } from './sketch/scene';
@@ -31,6 +33,7 @@ const HELPER_MINIMUM = 250;
 const KEEP_SCENES = 2;
 const KEEP_PER_SHAPE = 4;
 const SAME_SPOT = 0.01;
+const LONGEST_STROKE = 20000;
 const shapeCache = new WeakMap<Scene, Map<string, Placed[]>>();
 const kept = new Map<string, Map<number, Kept[]>>();
 const keptView = { zoom: NaN, bearing: NaN, scenes: 0 };
@@ -121,6 +124,19 @@ function pause(): Promise<void> {
   });
 }
 
+function shortStrokes(set: OpSet): OpSet[] {
+  const { type, ops } = set;
+  if (type !== 'fillSketch' || ops.length <= LONGEST_STROKE) return [set];
+  const parts: OpSet[] = [];
+  let from = 0;
+  for (let index = LONGEST_STROKE; index < ops.length; index++) {
+    if (ops[index].op !== 'move' || index - from < LONGEST_STROKE) continue;
+    parts.push({ type, ops: ops.slice(from, index) });
+    from = index;
+  }
+  return [...parts, { type, ops: ops.slice(from) }];
+}
+
 export async function drawSketch(
   canvas: HTMLCanvasElement,
   scene: Scene,
@@ -200,6 +216,8 @@ export async function drawSketch(
   const fixedSteps = new Set<Step>();
   const outlineWidth = style.outline * settings.strokeWidth;
   const gridInk = style.kmGrid;
+  const beyond = beyondOutline(scene);
+  if (part !== 'frame') scene.signs = [];
   const drawing: Drawing = {
     scene,
     style,
@@ -219,6 +237,11 @@ export async function drawSketch(
     furniture: [],
     shownNames: null,
     coveredTowns: new Set(),
+    shows: (name, at, box) => {
+      if (beyond(at) || isHidden(scene, name, at)) return false;
+      scene.signs?.push({ name, at, boxes: [box] });
+      return true;
+    },
     outlineWidth,
     hasOutline: outlineWidth > 0,
     inked: settings.inked,
@@ -236,7 +259,7 @@ export async function drawSketch(
       steps.push(step);
     },
     shaped,
-    paint: (drawable, options) => moved(drawable, () => roughCanvas.draw({ ...drawable, options: { ...drawable.options, ...options } })),
+    paint: (drawable, options) => moved(drawable, () => roughCanvas.draw({ ...drawable, sets: drawable.sets.flatMap(shortStrokes), options: { ...drawable.options, ...options } })),
     ink: (drawable, pen, seed, color = style.ink) => moved(drawable, () => inkLines(context, onlyLines(drawable), color, pen, seed)),
     line: (layer, shape, index) =>
       shaped(`${layer}|line|${roughness}`, index, shape, {

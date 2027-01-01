@@ -1,4 +1,3 @@
-import { setSummary } from '../panel';
 import { formatCoordinates } from '../poster';
 import { dropdown } from '../dropdown';
 import {
@@ -20,14 +19,18 @@ import {
   type CustomSize,
   type Orientation,
 } from '../export';
-import { find, frame, map, narrow, paper, phone, pickerBox, state, zoomLevel } from './state';
+import { find, frame, map, narrow, paper, phone, pickerBox, state } from './state';
 import { sketchWhenReady } from './redraw';
+import { showWholeWorld } from './place';
+import { showWorldNote } from './extras';
+import { WORLD_ZOOM } from '../countries';
 
 type Picker = ReturnType<typeof dropdown>;
 
 const sizeSelect = find<HTMLSelectElement>('#size');
 const dpiSelect = find<HTMLSelectElement>('#dpi');
-const orientationSelect = find<HTMLSelectElement>('#orientation');
+const orientationBox = find<HTMLDivElement>('#orientation');
+const orientationButtons = [...orientationBox.querySelectorAll<HTMLButtonElement>('button')];
 const customRow = find<HTMLDivElement>('#custom-row');
 const customWidth = find<HTMLInputElement>('#custom-width');
 const customHeight = find<HTMLInputElement>('#custom-height');
@@ -35,8 +38,7 @@ const customUnit = find<HTMLSelectElement>('#custom-unit');
 const bleedToggle = find<HTMLInputElement>('#bleed');
 const bleedRow = find<HTMLDivElement>('#bleed-row');
 const pixelsNote = find<HTMLParagraphElement>('#pixels');
-const frameActions = find<HTMLDivElement>('.frame-actions');
-const statusBar = find<HTMLDivElement>('.status-bar');
+const dpiRow = find<HTMLDivElement>('#dpi-row');
 const sheetInfo = find<HTMLSpanElement>('#sheet-info');
 
 const sizeChoices = phone ? SIZES.filter((size) => (size.unit === 'px' ? size.height > size.width : size.id !== 'square')) : SIZES;
@@ -45,7 +47,7 @@ const shortScreen = window.matchMedia('(orientation: landscape) and (max-height:
 const MINIMUM_LAYOUT_SIDE = 700;
 
 let sizePicker: Picker;
-let orientationPicker: Picker;
+let orientation: Orientation = 'portrait';
 let shownUnit: string;
 let customTimer = 0;
 
@@ -63,6 +65,11 @@ function shapeIcon(width: number, height: number): SVGSVGElement {
   for (const [key, value] of Object.entries(attributes)) rectangle.setAttribute(key, String(value));
   svg.append(rectangle);
   return svg;
+}
+
+function turnPaper(next: Orientation): void {
+  orientation = next;
+  for (const button of orientationButtons) button.setAttribute('aria-pressed', String(button.dataset.orientation === next));
 }
 
 function customValues(): CustomSize {
@@ -89,7 +96,7 @@ function baseSize() {
 function trimSize() {
   const base = baseSize();
   if (base.id === CUSTOM_SIZE) return customSize(customValues());
-  return oriented(base, orientationSelect.value as Orientation);
+  return oriented(base, orientation);
 }
 
 export function currentSize() {
@@ -104,7 +111,7 @@ export function bleedPart(): number {
 function showSizeControls(): void {
   const base = baseSize();
   customRow.hidden = base.id !== CUSTOM_SIZE;
-  orientationPicker.element.hidden = base.id === CUSTOM_SIZE || base.width === base.height;
+  orientationBox.hidden = base.id === CUSTOM_SIZE || base.width === base.height;
   bleedRow.hidden = base.unit === 'px' && base.id !== CUSTOM_SIZE;
 }
 
@@ -117,8 +124,8 @@ export function fitPreview(): boolean {
   const oldWidth = pickerBox.style.width ? pickerBox.clientWidth : 0;
   const { width, height } = outputPixels();
   const side = narrow.matches || shortScreen.matches ? 14 : 40;
-  const top = narrow.matches ? 52 : shortScreen.matches ? 12 : 32;
-  const bottom = narrow.matches ? 52 : shortScreen.matches ? 12 : 96;
+  const top = narrow.matches ? 16 : shortScreen.matches ? 12 : 32;
+  const bottom = narrow.matches ? 64 : shortScreen.matches ? 12 : 104;
   const roomWidth = frame.clientWidth - side * 2;
   const roomHeight = frame.clientHeight - top - bottom;
   if (roomWidth < 40 || roomHeight < 40) return false;
@@ -140,6 +147,7 @@ export function fitPreview(): boolean {
   stage.setProperty('--paper-bottom', `${paperTop + shownHeight}px`);
   stage.setProperty('--paper-right', `${Math.floor((frame.clientWidth - shownWidth) / 2)}px`);
   const changed = before !== `${pickerBox.style.width} ${pickerBox.style.height}`;
+  showWorldNote();
   if (changed) {
     map.resize();
     if (oldWidth > 0 && layoutWidth !== oldWidth) map.setZoom(map.getZoom() + Math.log2(layoutWidth / oldWidth));
@@ -156,30 +164,25 @@ function showSheetInfo(): void {
 export function showOutput(): void {
   const { width, height } = outputPixels();
   const size = currentSize();
-  dpiSelect.hidden = size.unit === 'px';
+  dpiRow.hidden = size.unit === 'px';
   showSizeControls();
   pixelsNote.textContent = `${width} × ${height} px`;
-  setSummary('poster', size.unit === 'px' ? size.label : `${size.label}, ${dpiSelect.value} DPI`);
   showSheetInfo();
 }
 
 function reshape(): void {
   state.scene = null;
+  const whole = map.getZoom() < WORLD_ZOOM;
   showOutput();
-  fitPreview();
+  if (fitPreview() && whole) showWholeWorld();
   if (!state.normalMap && map.isStyleLoaded()) sketchWhenReady();
-}
-
-function placeZoomLevel(): void {
-  if (narrow.matches) statusBar.prepend(zoomLevel);
-  else frameActions.prepend(zoomLevel);
 }
 
 export function paperConfig(full = false) {
   return {
     size: sizeSelect.value,
     dpi: Number(dpiSelect.value),
-    orientation: orientationSelect.value as Orientation,
+    orientation,
     ...(full || bleedToggle.checked ? { bleed: bleedToggle.checked } : {}),
     ...(full || sizeSelect.value === CUSTOM_SIZE ? { custom: customValues() } : {}),
   };
@@ -188,9 +191,8 @@ export function paperConfig(full = false) {
 export function applyPaper(config: Config): void {
   if (sizeChoices.some((size) => size.id === config.size)) sizeSelect.value = config.size;
   sizePicker.refresh();
-  orientationSelect.value = config.orientation ?? naturalOrientation(baseSize());
+  turnPaper(config.orientation ?? naturalOrientation(baseSize()));
   shownUnit = baseSize().unit;
-  orientationPicker.refresh();
   if (config.custom) setCustom(config.custom);
   bleedToggle.checked = config.bleed === true;
   if (dpiChoices.includes(config.dpi)) dpiSelect.value = String(config.dpi);
@@ -218,26 +220,26 @@ export function setupPaper(): void {
       icon: () => shapeIcon(size.width, size.height),
     })),
   );
-  orientationPicker = dropdown(orientationSelect, () => [
-    { value: 'portrait', label: 'Portrait', note: 'Taller than wide', icon: () => shapeIcon(3, 4) },
-    { value: 'landscape', label: 'Landscape', note: 'Wider than tall', icon: () => shapeIcon(4, 3) },
-  ]);
 
   setCustom({ width: 200, height: 280, unit: 'mm' });
-  orientationSelect.value = naturalOrientation(baseSize());
-  orientationPicker.refresh();
+  turnPaper(naturalOrientation(baseSize()));
 
   shownUnit = baseSize().unit;
   sizeSelect.addEventListener('change', () => {
     const base = baseSize();
     if (base.unit === 'px' || shownUnit === 'px') {
-      orientationSelect.value = naturalOrientation(base);
-      orientationPicker.refresh();
+      turnPaper(naturalOrientation(base));
     }
     shownUnit = base.unit;
     reshape();
   });
-  orientationSelect.addEventListener('change', reshape);
+  for (const button of orientationButtons) {
+    button.addEventListener('click', () => {
+      if (button.dataset.orientation === orientation) return;
+      turnPaper(button.dataset.orientation as Orientation);
+      reshape();
+    });
+  }
   bleedToggle.addEventListener('change', reshape);
   dpiSelect.addEventListener('change', showOutput);
 
@@ -257,9 +259,6 @@ export function setupPaper(): void {
     reshape();
   });
   new ResizeObserver(() => fitPreview()).observe(frame);
-
-  narrow.addEventListener('change', placeZoomLevel);
-  placeZoomLevel();
 
   map.on('moveend', showSheetInfo);
   showOutput();

@@ -3,14 +3,17 @@ import { finder } from '../shapes';
 import type { Areas } from './areas';
 import type { Drawing } from './context';
 import type { Point } from './scene';
-import { drawRipples } from './ground';
+import { bareName } from '../signs';
+import { drawRipples, icePaint } from './ground';
 import { drawHighlights } from './highlights';
-import { sceneMounts } from './layers';
+import { sceneDunes, sceneMounts } from './layers';
 import { colorGap, focusColor, lineInk, mix } from './settings';
 
 const CLEAR_RIVER = 90;
+const FAR_RIVER = 0.5;
+const CLEAR_SAND = 150;
+const SAND_SHARES = [0.2, 0.35, 0.5, 0.65];
 
-export const bareName = (name: string) => name.replace(/[\s–-]/g, '');
 
 function drawMounts(drawing: Drawing): void {
   const { scene, style, context, roughness, steps } = drawing;
@@ -56,6 +59,33 @@ function drawMounts(drawing: Drawing): void {
   });
 }
 
+function drawDunes({ scene, style, context, steps }: Drawing): void {
+  const grains = sceneDunes(scene);
+  if (!grains.length) return;
+  const base = style.sand.color.startsWith('#') ? style.sand.color : style.paper;
+  const sand = SAND_SHARES.map((share) => mix(base, lineInk(style), share)).find((tone) => colorGap(tone, style.paper) >= CLEAR_SAND) ?? lineInk(style);
+  steps.push(() => {
+    context.save();
+    context.fillStyle = sand;
+    context.beginPath();
+    for (const { x, y, size } of grains) context.rect(x - size, y - size * 0.85, size * 2, size * 1.7);
+    context.fill();
+    context.restore();
+  });
+}
+
+function drawRegionBorders({ scene, style, outlineWidth, sketched, paint, line }: Drawing): void {
+  const ink = lineInk(style);
+  const pen = Math.max(0.9, outlineWidth * 0.9);
+  (scene.regionBorders ?? []).forEach((shape, index) => {
+    sketched(() => {
+      const border = line('region', shape, index);
+      if (!scene.divided) paint(border, { stroke: style.paper, strokeWidth: pen + 1.6 });
+      paint(border, { stroke: scene.divided ? mix(ink, style.paper, 0.35) : ink, strokeWidth: pen, strokeLineDash: [7, 4] });
+    });
+  });
+}
+
 export function drawCountry(drawing: Drawing, areas: Areas): void {
   const { scene, style, settings, roughCanvas, roughness, wobble, decor, text, outlineWidth, hasOutline, inked, steps, sketched, shaped, paint, line } = drawing;
   scene.land.forEach((shape, index) => {
@@ -77,7 +107,9 @@ export function drawCountry(drawing: Drawing, areas: Areas): void {
       else paint(onlyLines(base), { stroke: border, strokeWidth: outlineWidth });
     });
   });
+  const iceFirst = scene.focus < 0;
   drawRipples(drawing);
+  if (iceFirst) areas('ice', scene.ice, () => icePaint(style));
   drawHighlights(drawing);
   const isletColor = focusColor(style);
   scene.islets.forEach(([isletX, isletY], index) => {
@@ -86,11 +118,14 @@ export function drawCountry(drawing: Drawing, areas: Areas): void {
       roughCanvas.circle(isletX, isletY, 5, { ...decor, seed: index + 401, stroke: style.ink, strokeWidth: 0.8, fill: isletColor, fillStyle: 'solid' });
     });
   });
+  if (!iceFirst) areas('ice', scene.ice, () => icePaint(style));
+  if (settings.mountains) drawDunes(drawing);
+  drawRegionBorders(drawing);
   areas('lakes', scene.lakes, () => style.water);
   const wave = style.water.patternColor;
   const riverInk = wave && colorGap(wave, style.paper) >= CLEAR_RIVER ? wave : mix(style.water.color, style.ink, colorGap(style.water.color, style.paper) >= CLEAR_RIVER ? 0.1 : 0.45);
   scene.rivers.forEach(({ shape, rank }, index) => {
-    const width = Math.max(0.7, 2.4 - rank * 0.22) * Math.max(0.4, settings.innerStrokeWidth);
+    const width = Math.max(0.7, 2.4 - rank * 0.22) * Math.max(0.4, settings.innerStrokeWidth) * (scene.world ? FAR_RIVER : 1);
     sketched(() => paint(line('river', shape, index), { stroke: riverInk, strokeWidth: width }));
   });
   if (settings.mountains) drawMounts(drawing);

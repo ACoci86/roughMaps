@@ -347,6 +347,14 @@ class SvgContext {
     this.pieces[this.pieces.length - 1]?.commands.push({ command: 'Z', at: [] });
   }
 
+  rect(left: number, top: number, width: number, height: number): void {
+    this.moveTo(left, top);
+    this.lineTo(left + width, top);
+    this.lineTo(left + width, top + height);
+    this.lineTo(left, top + height);
+    this.closePath();
+  }
+
   private strokeAttributes(): string {
     const zoom = this.zoom();
     const state = this.state;
@@ -643,11 +651,7 @@ class SvgContext {
     if (!visible(this.state.fillStyle)) return;
     const saved = this.pieces;
     this.pieces = [];
-    this.moveTo(left, top);
-    this.lineTo(left + width, top);
-    this.lineTo(left + width, top + height);
-    this.lineTo(left, top + height);
-    this.closePath();
+    this.rect(left, top, width, height);
     this.fill();
     this.pieces = saved;
   }

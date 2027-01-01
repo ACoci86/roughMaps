@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>roughMaps: turn a place you love into art</title>
-    <meta name="description" content="Turn any place into a hand-drawn map, right in your browser. Search a place, pick one of 55 looks and download it ready to print. Free, with no ads and no sign-up." />
+    <meta name="description" content="Turn a street, a town or a whole country into a hand-drawn map, right in your browser. Pick one of 55 looks and download it ready to print. Free, with no ads and no sign-up." />
     <meta name="theme-color" content="#ffffff" />
     <meta name="google-site-verification" content="Bqob6gM-DkUazbH1GG-Xav0LxvWsihXFyEX2q71eYE4" />
     <link rel="canonical" href="https://roughmaps.pages.dev/" />
@@ -20,7 +20,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="roughMaps" />
     <meta property="og:title" content="roughMaps: turn a place you love into art" />
-    <meta property="og:description" content="Turn any place into a hand-drawn map, right in your browser. Search a place, pick one of 55 looks and download it ready to print. Free, with no ads and no sign-up." />
+    <meta property="og:description" content="Turn a street, a town or a whole country into a hand-drawn map, right in your browser. Pick one of 55 looks and download it ready to print. Free, with no ads and no sign-up." />
     <meta property="og:url" content="https://roughmaps.pages.dev/" />
     <meta property="og:image" content="https://roughmaps.pages.dev/landing/share.png" />
     <meta property="og:image:width" content="1200" />
@@ -50,7 +50,7 @@
       <section class="opening">
         <div class="wrap">
           <h1>Turn a place you love<br />into art</h1>
-          <p class="lead">Choose a street, a town or a valley. Pick a medium, from watercolor to ink. roughMaps draws it line by line, ready for your wall.</p>
+          <p class="lead">Choose a street, a town, a country or the world. Pick a medium, from watercolor to ink. roughMaps draws it line by line, ready for your wall.</p>
           <div class="begin">
             <a class="go" href="/app"><svg class="icon brush" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path class="paint" pathLength="1" d="M-8 21.5q2.5-2.6 5 0t5.5-1.2" /><g class="bristles"><path d="M19.2 3.6a1.7 1.7 0 0 1 2.4 2.4l-8 8.2-2.5-2.5Z" /><path d="M11.1 11.7c-2.5-.8-5.1.5-5.4 3.3-.2 2-1.1 3.3-2.4 4 3 1.6 8 1.2 9.6-1.7.8-1.2 1-2.2.7-3.1" /></g></svg>Start a drawing</a>
             <a class="ghost" href="https://github.com/ACoci86/roughMaps" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" /></svg>View on GitHub</a>
@@ -66,6 +66,36 @@
               <button id="pen-again" type="button" hidden>Draw it again</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="kinds" class="band">
+        <div class="wrap">
+          <h2>What do you want to map?</h2>
+          <p class="intro">Start with the corner you know best, or with the whole world.</p>
+          <ul class="bento">
+          <li>
+            <img src="/landing/kind-city.webp" width="960" height="600" alt="The old port of Marseille with its streets and houses in warm red" loading="lazy" />
+            <div>
+              <h3>City or town</h3>
+              <p>Every street, house, park and river. Villages, valleys and mountains work too.</p>
+            </div>
+          </li>
+          <li>
+            <img src="/landing/kind-country.webp" width="960" height="600" alt="Japan coloured in red on a dark blue sea" loading="lazy" />
+            <div>
+              <h3>Country or region</h3>
+              <p>One country, or one part of it such as Tuscany or Bavaria, with its cities, seas and mountains.</p>
+            </div>
+          </li>
+          <li>
+            <img src="/landing/kind-world.webp" width="960" height="600" alt="A world map with the visited countries in red, green, blue and yellow" loading="lazy" />
+            <div>
+              <h3>Countries you've visited</h3>
+              <p>Click each country you've been to and give it a colour.</p>
+            </div>
+          </li>
+          </ul>
         </div>
       </section>
 
@@ -119,61 +149,61 @@
       <section id="places" class="band">
         <div class="wrap">
           <h2>A sketchbook of places</h2>
-          <p class="intro">More than a hundred finished maps wait in the Gallery inside the app. Open one, change the look and make it yours.</p>
+          <p class="intro">More than 150 finished maps wait in the Gallery inside the app: cities, mountains, whole countries and trips. Open one, change the look and make it yours.</p>
         </div>
         <ul id="strip" class="strip">
           <li>
             <figure>
-              <img src="/landing/place-shibuya.webp" width="880" height="494" alt="Shibuya drawn with bright paint pens on black" loading="lazy" draggable="false" />
-              <figcaption><b>Shibuya</b><span>Paint pens</span></figcaption>
+              <img src="/landing/place-lower-manhattan.webp" width="880" height="494" alt="Lower Manhattan with tall buildings in comic book colours" loading="lazy" draggable="false" />
+              <figcaption><b>Lower Manhattan</b><span>Pop art, buildings in 3D</span></figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <img src="/landing/place-siena.webp" width="600" height="849" alt="Siena in the colours of an illuminated manuscript" loading="lazy" draggable="false" />
-              <figcaption><b>Siena</b><span>Illuminated manuscript</span></figcaption>
+              <img src="/landing/place-italy.webp" width="600" height="849" alt="Italy coloured in on an old hand-coloured map" loading="lazy" draggable="false" />
+              <figcaption><b>Italy</b><span>A whole country</span></figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <img src="/landing/place-hong-kong.webp" width="880" height="494" alt="Hong Kong harbour as a nautical chart" loading="lazy" draggable="false" />
-              <figcaption><b>Hong Kong</b><span>Nautical chart</span></figcaption>
+              <img src="/landing/place-where-i-have-been.webp" width="880" height="494" alt="A world map with the visited countries coloured in" loading="lazy" draggable="false" />
+              <figcaption><b>Where I have been</b><span>Countries you visited</span></figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <img src="/landing/place-athens.webp" width="600" height="849" alt="Athens in the black and orange of a Greek vase" loading="lazy" draggable="false" />
-              <figcaption><b>Athens</b><span>Greek vase</span></figcaption>
+              <img src="/landing/place-cesky-krumlov.webp" width="600" height="849" alt="Český Krumlov inside its river bend in picture-book colours" loading="lazy" draggable="false" />
+              <figcaption><b>Český Krumlov</b><span>Picture book</span></figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <img src="/landing/place-valais.webp" width="880" height="494" alt="The Valais mountains in atlas colours" loading="lazy" draggable="false" />
-              <figcaption><b>Valais</b><span>Atlas</span></figcaption>
+              <img src="/landing/place-geirangerfjord.webp" width="880" height="494" alt="The Geirangerfjord between mountains in atlas colours" loading="lazy" draggable="false" />
+              <figcaption><b>Geirangerfjord</b><span>Atlas</span></figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <img src="/landing/place-singapore.webp" width="880" height="494" alt="Singapore in green and turquoise" loading="lazy" draggable="false" />
-              <figcaption><b>Singapore</b><span>Solarpunk</span></figcaption>
+              <img src="/landing/place-monaco.webp" width="880" height="494" alt="Monaco and its harbour in warm Mediterranean colours" loading="lazy" draggable="false" />
+              <figcaption><b>Monaco</b><span>Mediterranean</span></figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <img src="/landing/place-montmartre.webp" width="600" height="849" alt="Montmartre in picture-book colours" loading="lazy" draggable="false" />
-              <figcaption><b>Montmartre</b><span>Picture book</span></figcaption>
+              <img src="/landing/place-our-first-flat.webp" width="600" height="849" alt="The Alfama in Lisbon in crayon, with a pin on one house" loading="lazy" draggable="false" />
+              <figcaption><b>Our first flat</b><span>Crayon, with a pin</span></figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <img src="/landing/place-shanghai.webp" width="880" height="494" alt="Shanghai in gold lines on dark blue" loading="lazy" draggable="false" />
-              <figcaption><b>Shanghai</b><span>Art deco</span></figcaption>
+              <img src="/landing/place-our-irish-road-trip.webp" width="880" height="494" alt="Ireland with a road trip drawn from Dublin to Galway and Dingle" loading="lazy" draggable="false" />
+              <figcaption><b>Our Irish road trip</b><span>A route with pins</span></figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <img src="/landing/place-snowdon.webp" width="880" height="494" alt="Snowdon as an orienteering map" loading="lazy" draggable="false" />
-              <figcaption><b>Snowdon</b><span>Orienteering</span></figcaption>
+              <img src="/landing/place-fira.webp" width="880" height="494" alt="Fira on the edge of its cliff in white and deep blue" loading="lazy" draggable="false" />
+              <figcaption><b>Fira</b><span>Cyanotype</span></figcaption>
             </figure>
           </li>
         </ul>
@@ -195,7 +225,7 @@
             <img src="/landing/bento-route.webp" width="1016" height="635" alt="A trekking map with a dashed red route around the Tre Cime and a small height chart" loading="lazy" />
             <div>
               <h3><img class="rough" src="/landing/icons/route.svg" width="34" height="34" alt="" />The route you walked</h3>
-              <p>Click it point by point or load a GPX file from your watch. It can come with a hand-drawn height chart.</p>
+              <p>Click it point by point, or load a GPX, KML or KMZ file from your watch, Google My Maps or Google Earth. It can come with a hand-drawn height chart.</p>
             </div>
           </li>
           <li>
@@ -219,6 +249,13 @@
               <p>Handwriting, a classic serif or any of 1,900 Google Fonts for the title.</p>
             </div>
           </li>
+          <li>
+            <img src="/landing/bento-blocks.webp" width="960" height="600" alt="The Colosseum in Rome standing up between the houses around it" loading="lazy" />
+            <div>
+              <h3><img class="rough" src="/landing/icons/blocks.svg" width="34" height="34" alt="" />Buildings in 3D</h3>
+              <p>Tilt the map and the houses stand up. You choose how far it leans.</p>
+            </div>
+          </li>
           </ul>
         </div>
       </section>
@@ -226,10 +263,10 @@
       <section id="tool" class="band">
         <div class="wrap">
           <h2>The editor</h2>
-          <p class="intro">Four tabs: Place, Look, Map and Poster. The drawing changes as you work.</p>
+          <p class="intro">Five tabs: Map, Style, Layers, Add and Poster. The drawing changes as you work.</p>
           <picture>
             <source media="(max-width: 700px)" srcset="/landing/app-phone.webp" width="780" height="1688" />
-            <img class="screen" src="/landing/app.webp" width="2000" height="1206" alt="The roughMaps app showing a hand-coloured map of Amsterdam, with the Look tab open" loading="lazy" />
+            <img class="screen" src="/landing/app.webp" width="2000" height="1206" alt="The roughMaps app showing a hand-coloured map of Amsterdam, with the Style tab open" loading="lazy" />
           </picture>
         </div>
       </section>
@@ -261,7 +298,7 @@
           <dl class="specs">
             <div>
               <dt>Sizes</dt>
-              <dd>A5 to 24&nbsp;×&nbsp;36&nbsp;in frames, phone and desktop wallpapers, Instagram posts, postcards</dd>
+              <dd>A5 to 70&nbsp;×&nbsp;100&nbsp;cm, frames in centimetres and inches, your own size, phone and desktop wallpapers, Instagram posts, postcards</dd>
             </div>
             <div>
               <dt>Files</dt>
@@ -289,7 +326,7 @@
           <li>
             <img class="rough" src="/landing/icons/lock.svg" width="44" height="44" alt="" />
             <h3>Private</h3>
-            <p>No accounts and no analytics. Your maps and GPX files never leave your computer.</p>
+            <p>No accounts and no analytics. Your maps and route files never leave your computer.</p>
           </li>
           <li>
             <img class="rough" src="/landing/icons/code.svg" width="44" height="44" alt="" />
@@ -314,7 +351,7 @@
             </div>
             <div>
               <h3>How big can I print?</h3>
-              <p>Up to 24&nbsp;×&nbsp;36&nbsp;in. Pick 300 DPI for sharp prints and send the PDF to your print shop.</p>
+              <p>Up to 70&nbsp;×&nbsp;100&nbsp;cm, or 24&nbsp;×&nbsp;36&nbsp;in. Pick 300 DPI for sharp prints and send the PDF to your print shop.</p>
             </div>
             <div>
               <h3>Does it work on my phone?</h3>

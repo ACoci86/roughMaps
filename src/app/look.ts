@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type AreaDensity, type AreaFill } from '../sketch';
 import { STYLES, tinted } from '../styles';
-import { buildSwatches, selectSwatch, setSummary } from '../panel';
+import { buildSwatches, selectSwatch } from '../panel';
 import { styleSwatch, fillIcon } from '../swatch';
 import { TITLE_FONTS, TITLE_FONT_NOTES, TITLE_LAYOUTS, layoutIcon, type TitleLayout } from '../poster';
 import { TERRAIN_HINTS, TERRAIN_MODES, type TerrainMode } from '../terrain';
@@ -10,6 +10,7 @@ import { googleFonts, previewFont } from '../fonts';
 import { hersheyName, isHershey, loadHershey } from '../hershey';
 import { find, map, preset, settings, state, titleInput } from './state';
 import { redraw, redrawSoon, showTerrain } from './redraw';
+import { setupLayers, showLayers } from './layers';
 
 type SliderKey = 'roughness' | 'strokeWidth' | 'innerStrokeWidth' | 'fillWeight' | 'labelScale' | 'pinScale';
 type Toggle = 'labels' | 'doodles' | 'mountains' | 'poster' | 'compass' | 'border' | 'inked' | 'wobblyLabels' | 'coords' | 'profile' | 'ripples' | 'fields' | 'blocks' | 'locator' | 'credit' | 'cleanExtras';
@@ -24,18 +25,23 @@ const fillStyleSelect = find<HTMLSelectElement>('#fill-style');
 const sliders = document.querySelectorAll<HTMLInputElement>('input[type="range"][data-setting]');
 const toggles = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"][data-setting]');
 const terrainSelect = find<HTMLSelectElement>('#terrain');
+const hillsToggle = find<HTMLInputElement>('#show-hills');
 const terrainNote = find<HTMLParagraphElement>('#terrain-note');
 const titleFont = find<HTMLSelectElement>('#title-font');
 const labelFont = find<HTMLSelectElement>('#label-font');
 const coordinatesFont = find<HTMLSelectElement>('#coords-font');
 const labelLanguage = find<HTMLSelectElement>('#label-language');
 const titleLayout = find<HTMLSelectElement>('#title-layout');
-const labelOptions = find<HTMLDivElement>('#label-options');
 const coordinatesFontRow = find<HTMLDivElement>('#coords-font-row');
 const profileRow = find<HTMLDivElement>('#profile-row');
-const tiltRow = find<HTMLDivElement>('#tilt-row');
 const tiltSlider = find<HTMLInputElement>('#tilt');
 const tiltValue = find<HTMLSpanElement>('#tilt-value');
+const pinOptions = find<HTMLDivElement>('#pin-options');
+const languageRow = find<HTMLDivElement>('#language-row');
+const languageNote = find<HTMLParagraphElement>('#language-note');
+const locatorToggle = find<HTMLInputElement>('[data-setting="locator"]');
+const locatorNote = find('#locator-note');
+const LOCATOR_HINT = locatorNote.textContent ?? '';
 
 const FILL_NOTES: Record<string, string> = {
   default: "Each look's own patterns",
@@ -62,6 +68,7 @@ let terrainPicker: Picker;
 let fillPicker: Picker;
 let areaFills: { select: HTMLSelectElement; key: AreaFill; picker: Picker; showDensity: () => void }[] = [];
 let terrainFromLook = false;
+let lastTerrain: TerrainMode = 'contours';
 let fontBeforeLook: string | null = null;
 
 const fontNote = (font: string, category = 'Google Fonts') =>
@@ -108,8 +115,12 @@ function showFonts(): void {
 }
 
 function showTerrainMode(): void {
-  terrainSelect.value = settings.terrain;
+  if (settings.terrain !== 'none') lastTerrain = settings.terrain;
+  hillsToggle.checked = settings.terrain !== 'none';
+  terrainSelect.value = lastTerrain;
+  terrainNote.textContent = TERRAIN_HINTS[lastTerrain];
   terrainPicker.refresh();
+  showLayers();
 }
 
 export function currentStyle() {
@@ -121,15 +132,6 @@ export function showNote(): void {
   styleNote.textContent = currentStyle().note;
   tintRow.hidden = !currentStyle().tint;
   selectSwatch(styleGrid, currentStyle().id);
-  setSummary('look', currentStyle().name);
-}
-
-export function showSummaries(): void {
-  const { pins, routes } = state;
-  setSummary('place', state.placeName);
-  const terrainName = settings.terrain === 'none' ? '' : TERRAIN_MODES.find((mode) => mode.id === settings.terrain)?.label;
-  terrainNote.textContent = TERRAIN_HINTS[settings.terrain];
-  setSummary('map', [terrainName, pins.length && `${pins.length} pin${pins.length === 1 ? '' : 's'}`, routes.length && `${routes.length} route${routes.length === 1 ? '' : 's'}`].filter(Boolean).join(', '));
 }
 
 function lookTerrain(): boolean {
@@ -274,10 +276,17 @@ function showSlider(slider: HTMLInputElement, moved = false): void {
 }
 
 export function showDependent(): void {
-  labelOptions.hidden = !settings.labels;
+  const { countryMode } = state;
+  labelLanguage.disabled = countryMode;
+  languageRow.classList.toggle('off', countryMode);
+  languageRow.querySelector<HTMLButtonElement>('.dropdown-button')!.disabled = countryMode;
+  languageNote.hidden = !countryMode;
+  locatorToggle.disabled = countryMode;
+  locatorNote.textContent = countryMode ? 'For city and town maps' : LOCATOR_HINT;
+  pinOptions.hidden = state.pins.length === 0;
   coordinatesFontRow.hidden = !settings.poster || !settings.coords;
   profileRow.hidden = state.routes.length === 0;
-  tiltRow.hidden = !settings.blocks;
+  showLayers();
 }
 
 export function showTilt(): void {
@@ -285,8 +294,12 @@ export function showTilt(): void {
   tiltValue.textContent = `${settings.tilt}°`;
 }
 
+export function tiltNow(): number {
+  return settings.blocks && !state.countryMode ? settings.tilt : 0;
+}
+
 export function applyTilt(): void {
-  const pitch = settings.blocks ? settings.tilt : 0;
+  const pitch = tiltNow();
   if (Math.round(map.getPitch()) !== pitch) map.jumpTo({ pitch });
 }
 
@@ -364,14 +377,18 @@ export function setupLook(): void {
     redraw();
   });
 
-  for (const mode of TERRAIN_MODES) terrainSelect.add(new Option(mode.label, mode.id));
-  terrainSelect.value = settings.terrain;
-  terrainPicker = dropdown(terrainSelect, () => TERRAIN_MODES.map((mode) => ({ value: mode.id, label: mode.label, note: mode.note })));
-  terrainSelect.addEventListener('change', () => {
-    settings.terrain = terrainSelect.value as TerrainMode;
+  const modes = TERRAIN_MODES.filter((mode) => mode.id !== 'none');
+  for (const mode of modes) terrainSelect.add(new Option(mode.label, mode.id));
+  terrainPicker = dropdown(terrainSelect, () => modes.map((mode) => ({ value: mode.id, label: mode.label, note: mode.note })));
+  showTerrainMode();
+  const setTerrain = (terrain: TerrainMode) => {
+    settings.terrain = terrain;
     terrainFromLook = false;
-    showTerrain();
-  });
+    showTerrainMode();
+    void showTerrain();
+  };
+  terrainSelect.addEventListener('change', () => setTerrain(terrainSelect.value as TerrainMode));
+  hillsToggle.addEventListener('change', () => setTerrain(hillsToggle.checked ? lastTerrain : 'none'));
 
   fillStyleSelect.value = settings.fillStyle;
   fillPicker = dropdown(fillStyleSelect, fillChoices);
@@ -405,10 +422,11 @@ export function setupLook(): void {
       settings[key] = toggle.checked;
       if (key === 'blocks') applyTilt();
       showDependent();
-      showSummaries();
       redraw();
     });
   });
+
+  setupLayers();
 
   titleInput.addEventListener('input', () => {
     if (!state.scene) return;

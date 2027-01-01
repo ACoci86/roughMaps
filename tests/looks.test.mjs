@@ -956,3 +956,282 @@ test('every saved picture still has a look', () => {
   const pictures = readdirSync(saved).map((name) => name.slice(0, -5));
   assert.deepEqual(pictures.filter((id) => !ids.includes(id)), []);
 });
+
+const plainSettings = (DEFAULT_SETTINGS, extra = {}) => ({ ...DEFAULT_SETTINGS, labelFont: FONT, titleFont: FONT, coordsFont: FONT, ...extra });
+
+async function inkOf(drawing, scene, extra = {}, id = 'atlas') {
+  const canvas = makeCanvas(scene.width, scene.height);
+  Math.random = seeded();
+  assert.ok(await drawing.drawSketch(canvas, scene, drawing.STYLES.find((style) => style.id === id), plainSettings(drawing.DEFAULT_SETTINGS, extra), { width: scene.width, height: scene.height }));
+  return Buffer.from(canvas.getContext('2d').getImageData(0, 0, scene.width, scene.height).data);
+}
+
+const changedIn = (first, second, width, [left, top, right, bottom]) => {
+  let count = 0;
+  for (let y = Math.max(0, Math.floor(top)); y < bottom; y++) for (let x = Math.max(0, Math.floor(left)); x < right; x++) if (Math.abs(first[(y * width + x) * 4] - second[(y * width + x) * 4]) > CHANNEL) count++;
+  return count;
+};
+
+test('each religion and each kind of sight has its own icon', async () => {
+  const { FAITH_ICONS, icon, POI_ICONS } = await import(`${bundle}drawing.mjs?icons`);
+  const faiths = ['christian', 'muslim', 'jewish', 'buddhist', 'shinto', 'hindu', 'sikh'].map((faith) => FAITH_ICONS[faith]);
+  const sights = ['theatre', 'cinema', 'stadium', 'zoo', 'town_hall', 'theme_park', 'water_park'].map((kind) => POI_ICONS[kind]);
+  assert.equal(new Set([...faiths, ...sights]).size, faiths.length + sights.length);
+  for (const name of [...faiths, ...sights]) assert.ok(icon(name, [20, 20], 1, { roughness: 1, bowing: 1 }).length > 1, `${name} has no drawing`);
+});
+
+test('ice covers Greenland, and desert dots stay on dry sand', async () => {
+  const drawing = await import(`${bundle}drawing.mjs?ice`);
+  const { finder, loadCountryData, prepareCountryScene, sceneDunes, sceneRanges } = drawing;
+  await withData(loadCountryData);
+  const greenland = prepareCountryScene(flatMap([-42, 72], 2.3), 'Greenland', '');
+  const icy = finder(greenland.ice, 640);
+  const home = finder([greenland.land[greenland.focus]], 640);
+  const spots = Array.from({ length: 96 * 64 }, (_, spot) => [(spot % 96) * 10 + 5, Math.floor(spot / 96) * 10 + 5]).filter(home);
+  const share = spots.filter(icy).length / spots.length;
+  assert.ok(share > 0.6 && share < 0.95, `ice covers ${share}`);
+  assert.ok(sceneRanges(greenland).some(({ name }) => name === 'Greenland Ice Sheet'));
+
+  const libya = prepareCountryScene(flatMap([17, 26.5], 4.8), 'Libya', '');
+  const grains = sceneDunes(libya);
+  const dry = finder(libya.land, 640);
+  const wet = finder(libya.lakes, 640);
+  assert.ok(grains.length > 300 && grains.every(({ x, y }) => dry([x, y]) && !wet([x, y])), `${grains.length} dots`);
+  assert.ok(sceneRanges(libya).some(({ name }) => name === 'Libyan Desert'));
+  assert.equal(sceneDunes(prepareCountryScene(flatMap([-8, 53.4], 6), 'Ireland', '')).length, 0);
+  const [on, off] = [await inkOf(drawing, libya), await inkOf(drawing, libya, { mountains: false })];
+  assert.ok(!on.equals(off));
+});
+
+test('regions show their lines only when asked, and one region can be the whole map', async () => {
+  const drawing = await import(`${bundle}drawing.mjs?regions`);
+  const { findRegion, insideShape, loadCountries, loadCountryData, loadDetails, matchRegions, prepareCountryScene, regionsIn } = drawing;
+  await withData(loadCountryData);
+  const italyMap = flatMap([12.6, 42], 4.8);
+  const plain = prepareCountryScene(italyMap, 'Italy', '');
+  assert.deepEqual([plain.regionNames.length, plain.regionBorders.length], [0, 0]);
+  await withData(() => loadDetails(italyMap, { focus: 'Italy', region: null, regions: true }));
+  const split = prepareCountryScene(italyMap, 'Italy', '', { regions: true });
+  assert.equal(split.regionNames.length, 20);
+  assert.ok(split.regionBorders.length > 20);
+  assert.ok(!(await inkOf(drawing, plain)).equals(await inkOf(drawing, split)));
+
+  const countries = await loadCountries();
+  const italy = countries.findIndex(({ names }) => names[0] === 'Italy');
+  assert.equal(regionsIn(italy).length, 20);
+  const closer = flatMap([11.1, 43.4], 7.2);
+  await withData(() => loadDetails(closer, { focus: 'Italy', region: 'Tuscany', regions: false }));
+  const tuscany = prepareCountryScene(closer, 'Italy', '', { region: 'Tuscany' });
+  assert.equal(tuscany.landNames[tuscany.focus], 'Tuscany');
+  const spotOf = (longitude, latitude) => Object.values(closer.project([longitude, latitude]));
+  assert.ok(insideShape(spotOf(11.33, 43.32), tuscany.land[tuscany.focus]), 'Siena is in Tuscany');
+  assert.ok(!insideShape(spotOf(12.39, 43.11), tuscany.land[tuscany.focus]), 'Perugia is not in Tuscany');
+  assert.ok(tuscany.towns.some(({ name, capital }) => name === 'Florence' && capital));
+  assert.ok(tuscany.regionNames.some(({ name }) => name === 'Umbria') && !tuscany.regionNames.some(({ name }) => name === 'Tuscany'));
+
+  const nameOf = (index) => countries[index].names[0];
+  const labels = async (query) => (await matchRegions(query, nameOf)).exact.map(({ label }) => label);
+  assert.deepEqual(await labels('toscana'), ['Tuscany, Italy (whole region)']);
+  assert.deepEqual(await labels('Texas'), ['Texas, United States of America (whole state)']);
+  assert.deepEqual(await labels('County Kerry'), ['Kerry, Ireland (whole county)']);
+  assert.equal(findRegion(italy, 'Nowhere'), null);
+});
+
+test('every country split into regions has its file, and no region name comes twice', () => {
+  const rows = JSON.parse(readFileSync(`${root}public/regions.json`));
+  const { divided } = JSON.parse(readFileSync(`${root}public/nature.json`));
+  const files = readdirSync(`${root}public/regions`).map((name) => Number.parseInt(name));
+  assert.deepEqual([...files].sort((a, b) => a - b), [...divided].sort((a, b) => a - b));
+  const countries = JSON.parse(readFileSync(`${root}public/countries.json`));
+  const twice = [];
+  for (const index of divided) {
+    const own = rows.filter(([country]) => country === index);
+    const { areas } = JSON.parse(readFileSync(`${root}public/regions/${index}.json`));
+    assert.ok(own.length > 1 && own.every(([, place]) => areas[place]?.length), `${countries[index][0][0]} misses a shape`);
+    const names = own.map(([, , [name]]) => name);
+    twice.push(...names.filter((name, at) => names.indexOf(name) !== at).map((name) => `${countries[index][0][0]}: ${name}`));
+  }
+  assert.deepEqual(twice, []);
+});
+
+test('the world map names the big countries, not their capitals', async () => {
+  const { layoutLabels, loadCountryData, matchCountries, Placer, prepareCountryScene, sceneRanges, sceneSeas } = await import(`${bundle}drawing.mjs?world`);
+  await withData(loadCountryData);
+  const world = prepareCountryScene(flatMap([11, 30], 0.91), null, '');
+  assert.deepEqual([world.world, world.focus, world.towns.length, world.peaks.length], [true, -1, 0, 0]);
+  const pen = createCanvas(10, 10).getContext('2d');
+  const names = layoutLabels(pen, world, new Placer(960, 640), 1, 'Gaegu', [], true, { seas: sceneSeas(world), ranges: sceneRanges(world) }).map(({ glyphs }) => glyphs.map((glyph) => glyph.text).join(''));
+  assert.deepEqual(['Brazil', 'Canada', 'Russia', 'China', 'Australia', 'India'].filter((name) => !names.includes(name)), []);
+  assert.equal(world.landNames.length, world.land.length);
+  assert.equal((await matchCountries('world'))[0].country, '');
+  assert.ok(!prepareCountryScene(flatMap([12.6, 42], 4.8), null, '').world);
+});
+
+test('a name or an icon can be hidden, and nothing else moves', async () => {
+  const drawing = await import(`${bundle}drawing.mjs?hiding`);
+  const { parseHidden, prepareScene, signAt } = drawing;
+  const scene = prepareScene(map, features, 'Testford');
+  const before = await inkOf(drawing, scene);
+  const named = scene.signs;
+  const town = named.find(({ name }) => name === 'Testford');
+  const icon = named.find(({ name, at }) => at && name === 'Castle (icon)');
+  assert.ok(town && town.at === null && icon, named.map(({ name }) => name).join(', '));
+  const middle = ([left, top, right, bottom]) => [(left + right) / 2, (top + bottom) / 2];
+  assert.equal(signAt(scene, middle(town.boxes[0])).name, 'Testford');
+  assert.equal(signAt(scene, middle(icon.boxes[0])), icon);
+  scene.hidden = [{ name: 'Testford', at: null }, { name: icon.name, at: [icon.at[0] + 2, icon.at[1]] }];
+  const after = await inkOf(drawing, scene);
+  const gone = named.map(({ name }) => name).filter((name) => !scene.signs.some((sign) => sign.name === name));
+  assert.deepEqual(gone.sort(), ['Castle (icon)', 'Testford']);
+  for (const { name, boxes } of scene.signs) assert.deepEqual(named.find((sign) => sign.name === name && sign.boxes[0][0] === boxes[0][0])?.boxes, boxes, `${name} moved`);
+  assert.ok(changedIn(before, after, WIDTH, icon.boxes[0]) > 20);
+  assert.deepEqual(parseHidden([{ name: 'Rome' }, { name: '' }, 4, { name: 'Bar', lngLat: [200, 3] }, { name: 'Pub', lngLat: [1, 2] }]), [{ name: 'Rome' }, { name: 'Bar' }, { name: 'Pub', lngLat: [1, 2] }]);
+});
+
+test('a border makes everything around it paler, and only that', async () => {
+  const drawing = await import(`${bundle}drawing.mjs?border`);
+  const { outlineBounds, parseOutline, pickBorder, prepareScene } = drawing;
+  const scene = prepareScene(map, features, '');
+  const before = await inkOf(drawing, scene, { poster: false });
+  scene.outline = [{ points: [[150, 400], [400, 420], [380, 800], [170, 780]], closed: true }];
+  const after = await inkOf(drawing, scene, { poster: false });
+  const dark = (ink, [left, top, right, bottom]) => {
+    let sum = 0;
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) sum += 255 - ink[(y * WIDTH + x) * 4];
+    return sum;
+  };
+  const outside = [20, 60, 460, 360];
+  const inside = [190, 440, 360, 760];
+  assert.ok(dark(after, outside) < dark(before, outside) * 0.75, 'the outside is not paler');
+  assert.ok(Math.abs(dark(after, inside) / dark(before, inside) - 1) < 0.08, 'the inside changed');
+
+  const square = (x, y, size) => [[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]];
+  const place = { name: 'Oldtown', label: 'Oldtown, Town', center: [10, 50], bounds: [[9.9, 49.9], [10.1, 50.1]] };
+  const found = (name, category, x, geojson) => ({ name, category, longitude: x, latitude: 50, geojson });
+  const far = found('Oldtown', 'place', 40, { type: 'Polygon', coordinates: [square(40, 50, 0.02)] });
+  const shop = found('Oldtown', 'shop', 10, { type: 'Polygon', coordinates: [square(10.3, 50, 0.001)] });
+  const real = found('Oldtown', 'boundary', 10, { type: 'MultiPolygon', coordinates: [[square(10, 50, 0.02)], [square(10.05, 50, 0.01)]] });
+  const border = pickBorder([found('Oldtown', 'place', 10, { type: 'Point', coordinates: [10, 50] }), far, shop, real], place);
+  assert.deepEqual(outlineBounds(border), [[10, 50], [10.06, 50.02]]);
+  assert.equal(pickBorder([far], place), null);
+  const round = Array.from({ length: 9000 }, (_, step) => [10 + Math.cos(step / 1432.4) * (1 + (step % 2) * 1e-4), 50 + Math.sin(step / 1432.4)]);
+  const tidy = parseOutline({ name: 'Ring', rings: [round] });
+  assert.ok(tidy.rings[0].length > 50 && tidy.rings[0].length <= 1500, `${tidy.rings[0].length} points`);
+  assert.equal(parseOutline({ name: 'Bad', rings: [[[1, 2], ['a', 3]]] }), null);
+});
+
+test('kilometre marks sit on the route, at the right distance', async () => {
+  const drawing = await import(`${bundle}drawing.mjs?kilometres`);
+  const { kilometreMarks, prepareScene } = drawing;
+  const degree = 111.195;
+  const straight = [[0, 0], [5.5 / degree, 0]];
+  const five = kilometreMarks(straight, [[0, 50], [550, 50]]);
+  assert.deepEqual(five.map(({ label }) => label), ['1', '2', '3', '4', '5']);
+  five.forEach(({ point: [x, y] }, index) => assert.ok(Math.abs(x - (index + 1) * 100) < 0.5 && y === 50, `${x}`));
+  assert.deepEqual(kilometreMarks(straight, [[0, 50], [110, 50]]).map(({ label }) => label), ['5']);
+  assert.deepEqual(kilometreMarks(straight, [[0, 50], [20, 50]]), []);
+  assert.deepEqual(kilometreMarks([[0, 0]], [[0, 0]]), []);
+  const long = kilometreMarks([[0, 0], [1, 0], [1, 1], [0, 1]], [[0, 0], [400, 0], [400, -400], [0, -400]]);
+  assert.deepEqual(long.slice(0, 3).map(({ label }) => label), ['20', '40', '60']);
+  const scene = prepareScene(map, features, '');
+  scene.routes = [{ color: '#2a6fdb', points: [[40, 300], [440, 300]], marks: [{ point: [240, 300], label: '1' }] }];
+  const [off, on] = [await inkOf(drawing, scene), await inkOf(drawing, scene, { kilometres: true })];
+  assert.ok(changedIn(off, on, WIDTH, [229, 289, 251, 311]) > 60);
+  assert.ok(changedIn(off, on, WIDTH, [60, 292, 200, 308]) === 0);
+});
+
+test('a saved file keeps the region, the border, the hidden names and the coloured countries', async () => {
+  const { DEFAULT_SETTINGS, parseConfig } = await import(`${bundle}drawing.mjs?saved`);
+  const config = {
+    app: 'roughMaps', version: 1, place: 'Tuscany', title: 'Tuscany', pins: [], routes: [], center: [11, 43], zoom: 7, bearing: 0, style: 'atlas', size: '', dpi: 300,
+    settings: { ...DEFAULT_SETTINGS, regions: true, kilometres: true },
+    country: 'Italy', region: 'Tuscany',
+    highlights: [{ lngLat: [2, 47], color: '#112233', name: 'France' }],
+    hidden: [{ name: 'Pisa' }], outline: { name: 'Box', rings: [[[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]]] },
+  };
+  const read = parseConfig(JSON.stringify(config));
+  assert.deepEqual([read.country, read.region, read.settings.regions, read.settings.kilometres], ['Italy', 'Tuscany', true, true]);
+  assert.deepEqual([read.highlights, read.hidden, read.outline], [config.highlights, config.hidden, config.outline]);
+  const bare = parseConfig(JSON.stringify({ ...config, region: undefined, hidden: undefined, outline: undefined, settings: {} }));
+  assert.deepEqual([bare.region, bare.hidden, bare.outline, bare.settings.regions, bare.settings.kilometres], [undefined, undefined, undefined, false, false]);
+});
+
+test('every kind of map can be saved as a vector file and a laser file', async () => {
+  const drawing = await import(`${bundle}drawing.mjs?files`);
+  const { drawSketch, loadCountryData, loadDetails, prepareCountryScene, prepareScene, STYLES, svgCanvas } = drawing;
+  await withData(loadCountryData);
+  const italyMap = flatMap([12.6, 42], 4.8);
+  await withData(() => loadDetails(italyMap, { focus: 'Italy', region: null, regions: true }));
+  const town = prepareScene(map, features, 'Testford');
+  town.outline = [{ points: [[150, 400], [400, 420], [380, 800], [170, 780]], closed: true }];
+  town.routes = [{ color: '#2a6fdb', points: [[40, 300], [440, 300]], marks: [{ point: [240, 300], label: '1' }] }];
+  Object.assign(town, { pins, highlights, terrain });
+  const scenes = {
+    town,
+    italy: prepareCountryScene(italyMap, 'Italy', '', { regions: true }),
+    libya: prepareCountryScene(flatMap([17, 26.5], 4.8), 'Libya', ''),
+    greenland: prepareCountryScene(flatMap([-42, 72], 2.3), 'Greenland', ''),
+    world: prepareCountryScene(flatMap([11, 30], 0.91), null, ''),
+  };
+  document.querySelectorAll = () => [];
+  for (const [name, scene] of Object.entries(scenes)) {
+    for (const laser of [false, true]) {
+      const style = STYLES.find(({ id }) => id === 'atlas');
+      const target = svgCanvas(laser ? { paper: style.paper, ink: style.ink, trim: 0 } : null);
+      Math.random = seeded();
+      assert.ok(await drawSketch(target.canvas, scene, style, plainSettings(drawing.DEFAULT_SETTINGS, { kilometres: true, regions: true }), { width: scene.width, height: scene.height }));
+      const svg = await target.toSvg({ width: '210mm', height: '297mm' });
+      assert.ok((svg.match(/<path /g) ?? []).length > 20, `${name} is empty`);
+      assert.ok(!/NaN|undefined|Infinity/.test(svg.replace(/base64,[A-Za-z0-9+/=]+/g, '')), `${name} has a broken number`);
+    }
+  }
+  delete document.querySelectorAll;
+});
+
+test('long straight borders are drawn in short uneven strokes that stay on the line', async () => {
+  const { shortStrokes } = await import(`${bundle}drawing.mjs?strokes`);
+  const [{ points }] = shortStrokes([{ points: [[0, 0], [480, 0], [480, 30]], closed: false }], 48);
+  const along = points.filter(([, y]) => y === 0).map(([x]) => x);
+  const steps = along.slice(1).map((x, index) => x - along[index]);
+  assert.ok(along.length === 11 && steps.every((step) => step > 20 && step < 76), steps.join(' '));
+  assert.ok(new Set(steps.map((step) => Math.round(step))).size > 4);
+  assert.deepEqual(points.at(-1), [480, 30]);
+});
+
+test('a big print is drawn in memory, and an empty sheet is never handed over', async () => {
+  const { prepareScene, renderPng, DEFAULT_SETTINGS, STYLES } = await import(`${bundle}drawing.mjs`);
+  const scene = prepareScene(map, features, 'Testford');
+  const settings = { ...DEFAULT_SETTINGS, labelFont: FONT, titleFont: FONT, coordsFont: FONT, terrain: 'none' };
+  const usual = document.createElement;
+  const print = async (width, height, emptyOn) => {
+    const tries = [];
+    document.createElement = () => {
+      const canvas = makeCanvas();
+      const open = canvas.getContext.bind(canvas);
+      let inMemory;
+      canvas.getContext = (kind, options) => {
+        const context = open(kind);
+        if (inMemory !== undefined || options?.willReadFrequently === undefined) return context;
+        inMemory = options.willReadFrequently;
+        tries.push(inMemory ? 'memory' : 'graphics card');
+        if (emptyOn.includes(tries.at(-1))) context.getImageData = () => ({ data: [0, 0, 0, 0] });
+        return context;
+      };
+      canvas.toBlob = (done) => done(new Blob(['png']));
+      return canvas;
+    };
+    try {
+      await renderPng(scene, STYLES[0], settings, { width, height });
+    } catch (error) {
+      tries.push(error.message);
+    } finally {
+      document.createElement = usual;
+    }
+    return tries.filter((step, index) => step !== tries[index - 1]);
+  };
+  assert.deepEqual(await print(360, 540, []), ['graphics card']);
+  assert.deepEqual(await print(360, 540, ['graphics card']), ['graphics card', 'memory']);
+  assert.deepEqual(await print(4000, 6000, []), ['memory']);
+  const given = await print(360, 540, ['graphics card', 'memory']);
+  assert.match(given.at(-1), /too big for your browser/);
+});

@@ -2,8 +2,9 @@ import type { SketchSettings } from '../sketch';
 import type { Config } from '../export';
 import { find, exportStatus, settings, state, titleInput } from './state';
 import { showTerrain } from './redraw';
-import { applyTilt, showNote, showSummaries, showTilt, styleSelect, syncControls, tintInput, trackLook } from './look';
+import { applyTilt, showNote, showTilt, styleSelect, syncControls, tintInput, trackLook } from './look';
 import { loadExtras, placeExtras } from './extras';
+import { refreshPlace } from './place';
 import { applyConfig, currentConfig } from './download';
 
 type Saved = Config & { tint: string };
@@ -13,7 +14,7 @@ const undoButton = find<HTMLButtonElement>('#undo-button');
 const redoButton = find<HTMLButtonElement>('#redo-button');
 const MAXIMUM_UNDO = 60;
 const MERGE_MILLISECONDS = 1000;
-const VIEW_KEYS = ['place', 'country', 'center', 'zoom', 'bearing', 'size', 'dpi', 'orientation', 'bleed', 'custom'] as const;
+const VIEW_KEYS = ['place', 'country', 'region', 'center', 'zoom', 'bearing', 'size', 'dpi', 'orientation', 'bleed', 'custom'] as const;
 const PAPER_KEYS = ['size', 'dpi', 'orientation', 'bleed', 'custom'] as const;
 const SETTING_NAMES: Record<keyof SketchSettings, string> = {
   roughness: 'roughness',
@@ -31,31 +32,33 @@ const SETTING_NAMES: Record<keyof SketchSettings, string> = {
   woodFill: 'woods pattern',
   sandFill: 'sand pattern',
   buildingFill: 'buildings pattern',
-  labels: 'labels',
-  doodles: 'doodles',
-  mountains: 'mountains',
+  labels: 'names',
+  doodles: 'small drawings',
+  mountains: 'mountains and deserts',
+  regions: 'regions',
   poster: 'title',
   compass: 'compass and scale',
-  border: 'poster border',
+  border: 'double frame',
   coords: 'coordinates',
-  labelScale: 'label size',
+  labelScale: 'name size',
   pinScale: 'pin size',
-  labelFont: 'label font',
-  labelLanguage: 'label language',
+  labelFont: 'name font',
+  labelLanguage: 'name language',
   inked: 'hand-drawn touches',
   wobblyLabels: 'hand-drawn letters',
   titleFont: 'title font',
   titleLayout: 'title position',
   coordsFont: 'coordinates font',
-  terrain: 'terrain',
-  profile: 'elevation profile',
+  terrain: 'hills',
+  profile: 'height chart',
+  kilometres: 'kilometre marks',
   ripples: 'shore lines',
-  fields: 'patchwork fields',
+  fields: 'farm fields',
   blocks: '3D buildings',
   tilt: 'tilt',
-  locator: 'locator map',
+  locator: 'the small country map',
   credit: 'map credit',
-  cleanExtras: 'clean lines for extras',
+  cleanExtras: 'clean lines for the extras',
 };
 
 const changes = { past: [] as Entry[], future: [] as Entry[], current: '', lastLabel: '', lastAt: 0 };
@@ -84,13 +87,15 @@ function changed<Item>(before: Item[], after: Item[], added: string, removed: st
 function describe(fromState: string, toState: string): string {
   const before = JSON.parse(fromState) as Saved;
   const after = JSON.parse(toState) as Saved;
-  if (before.place !== after.place || before.country !== after.country) return `Go to ${after.place}`;
+  if (before.place !== after.place || before.country !== after.country || before.region !== after.region) return `Go to ${after.place}`;
   const extraChange =
     changed(before.pins, after.pins, 'Add a pin', 'Remove a pin', 'Edit a pin') ??
     changed(before.routes, after.routes, 'Add a route', 'Remove a route', 'Edit a route') ??
-    changed(before.highlights, after.highlights, 'Highlight a building', 'Remove a highlight', 'Change a highlight');
+    changed(before.highlights, after.highlights, after.country === undefined ? 'Colour a building' : 'Colour a country', 'Clear a colour', 'Change a colour') ??
+    changed(before.hidden ?? [], after.hidden ?? [], 'Hide a name or icon', 'Show a name or icon', 'Change hidden names') ??
+    (same(before.outline, after.outline) ? null : after.outline ? 'Draw the border' : 'Remove the border');
   if (extraChange) return extraChange;
-  if (before.style !== after.style) return 'Change the look';
+  if (before.style !== after.style) return 'Change the style';
   if (before.tint !== after.tint) return 'Change the pencil colour';
   if (before.title !== after.title) return 'Edit the title';
   if (PAPER_KEYS.some((key) => !same(before[key], after[key]))) return 'Change the paper';
@@ -139,12 +144,12 @@ function restoreLight(saved: Saved): void {
   styleSelect.value = saved.style;
   tintInput.value = saved.tint;
   titleInput.value = saved.title;
-  loadExtras(saved.pins, saved.routes, saved.highlights);
+  loadExtras(saved);
   syncControls();
   showTilt();
   applyTilt();
   showNote();
-  showSummaries();
+  refreshPlace();
   if (state.scene) {
     state.scene.title = titleInput.value;
     placeExtras(state.scene);

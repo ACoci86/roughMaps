@@ -389,7 +389,35 @@ export const sceneSeas = remembered((scene: Scene): Room[] => {
   return regionRooms(scene.seas, (point) => !dry(point), scene.width, scene.height);
 });
 
-export const sceneRanges = remembered((scene: Scene): Room[] => (scene.ranges?.length ? regionRooms(scene.ranges, finder(scene.land, scene.height), scene.width, scene.height) : []));
+export const sceneRanges = remembered((scene: Scene): Room[] => {
+  const wide = [...(scene.ranges ?? []), ...(scene.deserts ?? []), ...(scene.glaciers ?? [])].filter(({ name }) => name);
+  return wide.length ? regionRooms(wide, finder(scene.land, scene.height), scene.width, scene.height) : [];
+});
+
+const DUNE_STEP = 8.5;
+const DUNE_SHARE = 0.52;
+
+export type Grain = { x: number; y: number; size: number };
+
+export const sceneDunes = remembered((scene: Scene): Grain[] => {
+  const shapes = (scene.deserts ?? []).flatMap((desert) => desert.shapes);
+  if (!shapes.length) return [];
+  const sandy = finder(shapes, scene.height);
+  const onLand = finder(scene.land, scene.height);
+  const wet = finder([...scene.lakes, ...scene.ice], scene.height);
+  const grains: Grain[] = [];
+  for (let row = 0; row * DUNE_STEP < scene.height; row++) {
+    for (let column = 0; column * DUNE_STEP < scene.width; column++) {
+      const seed = row * 409.7 + column * 3.13;
+      const x = (column + hash(seed)) * DUNE_STEP;
+      const y = (row + hash(seed + 0.31)) * DUNE_STEP;
+      const drift = 0.5 + 0.5 * Math.sin(x / 43 + 2.1 * Math.sin(y / 67)) * Math.sin(y / 31 + 1.7 * Math.sin(x / 89));
+      if (hash(seed + 0.57) > DUNE_SHARE * (0.35 + 1.1 * drift)) continue;
+      if (sandy([x, y]) && onLand([x, y]) && !wet([x, y])) grains.push({ x, y, size: 0.55 + 0.5 * hash(seed + 0.83) });
+    }
+  }
+  return grains;
+});
 
 const MOUNT_ROW = 15;
 const MOUNT_STEP = 25;
@@ -406,7 +434,7 @@ export type Mount = { x: number; y: number; half: number; tall: number; seed: nu
 export const sceneMounts = remembered((scene: Scene): Mount[] => {
   if (!scene.ranges?.length) return [];
   const onLand = finder(scene.land, scene.height);
-  const wet = finder(scene.lakes, scene.height);
+  const wet = finder([...scene.lakes, ...scene.ice], scene.height);
   const lines = [...scene.land, ...scene.lakes, ...scene.rivers.map((river) => river.shape)].flatMap((shape) => shape.map((line) => (line.closed ? [...line.points, line.points[0]] : line.points)));
   const taken = [...lines, ...scene.towns.map((town) => [town.point])];
   const [nearLine, atLine] = [MOUNT_ROOM, NARROW_ROOM].map((room) => cellsNear(taken, room, scene));

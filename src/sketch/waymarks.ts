@@ -33,7 +33,7 @@ function chosenMarks({ scene }: Drawing, placer: Placer): Waymark[] {
 export function drawWaymarks(drawing: Drawing, placer: Placer): void {
   const { style, context, text, roughness, steps } = drawing;
   if (!style.road.trail) return;
-  const marks = chosenMarks(drawing, placer);
+  const marks = chosenMarks(drawing, placer).filter(({ kind, point: [x, y] }) => drawing.shows(kind === 'water' ? 'Drinking water' : 'Signpost', [x, y], [x - 9, y - 10, x + 9, y + 8]));
   if (!marks.length) return;
   const loose = Math.min(1.3, roughness);
   const wet = [style.water.patternColor, style.water.color].find((color) => color && color !== 'transparent' && colorGap(color, style.paper) >= CLEAR_DROP) ?? text;

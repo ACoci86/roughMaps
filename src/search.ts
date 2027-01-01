@@ -1,14 +1,19 @@
 import { fetchAgain } from './retry';
+import { pickBorder, type Outline } from './outline';
+
 export type Place = {
   name: string;
   label: string;
   center: [number, number];
   bounds: [[number, number], [number, number]];
   country?: string;
+  region?: string;
 };
 
 type NominatimResult = {
   name: string;
+  category?: string;
+  geojson?: { type: string; coordinates: unknown };
   display_name: string;
   addresstype?: string;
   lat: string;
@@ -26,16 +31,37 @@ function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+async function takeTurn(): Promise<void> {
+  const gap = Date.now() - lastRequest;
+  if (gap < MINIMUM_GAP_MILLISECONDS) await wait(MINIMUM_GAP_MILLISECONDS - gap);
+  lastRequest = Date.now();
+}
+
+const BORDER_DETAIL = 1500;
+const FINEST_BORDER = 0.00005;
+const COARSEST_BORDER = 0.003;
+
+export async function findBorder(place: Place): Promise<Outline | null> {
+  await takeTurn();
+  const [[west, south], [east, north]] = place.bounds;
+  const detail = Math.min(COARSEST_BORDER, Math.max(FINEST_BORDER, Math.max(east - west, north - south) / BORDER_DETAIL));
+  const parameters = new URLSearchParams({ q: place.label, format: 'jsonv2', limit: '10', polygon_geojson: '1', polygon_threshold: detail.toFixed(5) });
+  const response = await fetch(`${ENDPOINT}?${parameters}`, { headers: { 'Accept-Language': navigator.language } });
+  if (!response.ok) throw new Error(`Search failed (${response.status})`);
+  const results = (await response.json()) as NominatimResult[];
+  return pickBorder(
+    results.map((result) => ({ name: result.name, category: result.category ?? '', longitude: Number(result.lon), latitude: Number(result.lat), geojson: result.geojson })),
+    place,
+  );
+}
+
 export async function searchPlaces(query: string): Promise<Place[]> {
   const key = query.trim().toLowerCase();
   if (!key) return [];
   const cached = cache.get(key);
   if (cached) return cached;
 
-  const gap = Date.now() - lastRequest;
-  if (gap < MINIMUM_GAP_MILLISECONDS) await wait(MINIMUM_GAP_MILLISECONDS - gap);
-  lastRequest = Date.now();
-
+  await takeTurn();
   const parameters = new URLSearchParams({ q: query.trim(), format: 'jsonv2', limit: '5' });
   const response = await fetch(`${ENDPOINT}?${parameters}`, { headers: { 'Accept-Language': navigator.language } });
   if (!response.ok) throw new Error(`Search failed (${response.status})`);

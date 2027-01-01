@@ -1,9 +1,11 @@
 import type { RoughCanvas } from 'roughjs/bin/canvas';
 import type { Options } from 'roughjs/bin/core';
+import { textFont } from './labels';
+import type { KilometreMark } from './kilometres';
 import type { Point } from './sketch';
 
 export type Route = { points: [number, number][]; color: string; ele?: number[] };
-export type PlacedRoute = { points: Point[]; color: string };
+export type PlacedRoute = { points: Point[]; color: string; marks?: KilometreMark[] };
 
 export const ROUTE_COLOR = '#2a6fdb';
 
@@ -36,4 +38,18 @@ export function drawRoute(
     const [endX, endY] = points[points.length - 1];
     roughCanvas.circle(endX, endY, 11, { ...calm, seed: seed + 2, stroke: color, strokeWidth: 2.4, fill: colors.paper, fillStyle: 'solid' });
   }
+}
+
+export const MARK_REACH = 9.5;
+
+export function drawKilometre(context: CanvasRenderingContext2D, roughCanvas: RoughCanvas, { point: [x, y], label }: KilometreMark, color: string, index: number, colors: Colors, wobble: Options, font: string): void {
+  const calm = { ...wobble, roughness: Number(wobble.roughness ?? 1) * 0.6, bowing: 0 };
+  roughCanvas.circle(x, y, MARK_REACH * 2 - 1, { ...calm, seed: 701 + index, stroke: color, strokeWidth: 1.5, fill: colors.paper, fillStyle: 'solid' });
+  context.save();
+  context.font = textFont(label.length > 2 ? 11 : 14, true, font);
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = colors.ink;
+  context.fillText(label, x, y + 0.5);
+  context.restore();
 }

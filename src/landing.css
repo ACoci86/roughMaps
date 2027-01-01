@@ -27,8 +27,30 @@ body.landing {
 }
 
 .landing .top-actions {
+  flex-direction: row;
+  align-items: center;
   gap: 4px;
-  margin-left: auto;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+.icon-link {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+
+.icon-link:hover {
+  background: var(--subtle);
+  color: var(--ink);
+}
+
+.icon-link svg {
+  fill: currentColor;
 }
 
 .icon-link img {
@@ -892,6 +914,21 @@ body.lost {
 
   .cta span {
     display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .landing .brand {
+    gap: 6px;
+  }
+
+  .landing .brand img {
+    width: 26px;
+    height: auto;
+  }
+
+  .landing .wordmark {
+    font-size: 21px;
   }
 }
 

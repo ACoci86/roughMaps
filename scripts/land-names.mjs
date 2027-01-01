@@ -43,6 +43,18 @@ const RANGES = {
 
 const NO_RANGE = ['Calabria', 'Vatnajökull'];
 
+const DESERTS = {
+  'An Nafud Desert': 'An Nafud',
+  'BETPAQDALA DESERT': 'Betpak-Dala',
+  Danakil: 'Danakil Desert',
+  'Idhän Murzuq': 'Murzuq Desert',
+  'NAMIB DESERT': 'Namib Desert',
+  'Mu Us Desert': 'Ordos Desert',
+  'Negev Desert': 'Negev Desert',
+};
+
+const NOT_DESERTS = ['Big Bend', 'CAATINGAS', 'Etosha Pan', 'Jabal as Sawdä’', 'Makgadikgadi Pan', 'PUNJAB', 'Salar de Uyuni', 'Tassili oua-n-Ahaggar', 'Tassili-n-Ajjer', 'Trarza', 'White Sands'];
+
 const PEAKS = {
   'Aoraki (Mount Cook)': 'Aoraki',
   'Cero Raya': 'Cerro Raya',
@@ -69,6 +81,12 @@ export function rangeName({ NAME: name, NAME_EN: english }) {
   const own = tidy(name);
   if (NO_RANGE.includes(own)) return '';
   return RANGES[own] ?? inCapitals(tidy(english) || own);
+}
+
+export function desertName({ NAME: name, NAME_EN: english }) {
+  const own = tidy(name);
+  if (NOT_DESERTS.includes(own)) return '';
+  return DESERTS[own] ?? inCapitals(tidy(english) || own);
 }
 
 export function peakName(name) {

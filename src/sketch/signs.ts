@@ -36,7 +36,7 @@ export function drawRoadSigns(drawing: Drawing, placer: Placer): void {
         kept.every((other) => Math.hypot(other.at[0] - place.x, other.at[1] - place.y) >= (other.name === name ? SAME_ROAD_GAP : SIGN_GAP)) &&
         placer.tryAdd([[place.x - half - 2, place.y - high - 2, place.x + half + 2, place.y + high + 2]]),
     );
-    if (!spot) continue;
+    if (!spot || !drawing.shows(name, [spot.x, spot.y], [spot.x - half, spot.y - high, spot.x + half, spot.y + high])) continue;
     const at: Point = [spot.x, spot.y];
     kept.push({ name, at });
     const big = kind === 'motorway';
@@ -87,6 +87,7 @@ export function drawExits(drawing: Drawing, placer: Placer): void {
     const apart = kept.every((other) => Math.hypot(other.at[0] - at[0], other.at[1] - at[1]) >= (other.name === name ? SAME_EXIT_GAP : EXIT_GAP));
     if (!apart || !placer.tryAdd([[at[0] - half - 1, at[1] - high - 1, at[0] + half + 1, at[1] + high + 1]])) continue;
     kept.push({ name, at });
+    if (!drawing.shows(`Exit ${name}`, at, [at[0] - half, at[1] - high, at[0] + half, at[1] + high])) continue;
     steps.push(() => {
       const loose = (seed: number) => 1 + (hash(at[0] + seed) - 0.5) * 0.16;
       const [left, right, top, bottom] = [half * loose(1), half * loose(2), high * loose(3), high * loose(4)];

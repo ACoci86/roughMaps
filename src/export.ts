@@ -1,3 +1,5 @@
+import { parseHidden, type Hidden } from './signs';
+import { parseOutline, type Outline } from './outline';
 import { drawSketch, DEFAULT_SETTINGS, type Scene, type SketchSettings } from './sketch';
 import type { StyleSpec } from './styles';
 import { PIN_COLOR, PIN_ICONS, type Pin } from './pins';
@@ -110,14 +112,33 @@ export function pixelSize(size: OutputSize, dpi: number): { width: number; heigh
   return { width: Math.round(size.width * perUnit), height: Math.round(size.height * perUnit) };
 }
 
+const LARGE_SHEET = 20_000_000;
+
+async function drawSheet(
+  scene: Scene,
+  style: StyleSpec,
+  settings: SketchSettings,
+  output: { width: number; height: number },
+): Promise<HTMLCanvasElement> {
+  const draw = async (inMemory: boolean) => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { willReadFrequently: inMemory });
+    await drawSketch(canvas, scene, style, settings, output);
+    return context?.getImageData(0, 0, 1, 1).data[3] ? canvas : null;
+  };
+  const large = output.width * output.height > LARGE_SHEET;
+  const sheet = (large ? null : await draw(false)) ?? (await draw(true));
+  if (!sheet) throw new Error('this size is too big for your browser. Pick a lower resolution.');
+  return sheet;
+}
+
 export async function renderPng(
   scene: Scene,
   style: StyleSpec,
   settings: SketchSettings,
   output: { width: number; height: number },
 ): Promise<Blob> {
-  const canvas = document.createElement('canvas');
-  await drawSketch(canvas, scene, style, settings, output);
+  const canvas = await drawSheet(scene, style, settings, output);
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create the image'))), 'image/png'),
   );
@@ -151,8 +172,7 @@ export async function renderPdf(
   title: string,
   bleed = 0,
 ): Promise<Blob> {
-  const canvas = document.createElement('canvas');
-  await drawSketch(canvas, scene, style, settings, output);
+  const canvas = await drawSheet(scene, style, settings, output);
   const toPoints = size.unit === 'mm' ? 72 / 25.4 : size.unit === 'in' ? 72 : 0.75;
   const width = size.width * toPoints;
   return imagePdf(canvas, { width, height: size.height * toPoints }, title, bleed * width);
@@ -185,7 +205,9 @@ export type Config = {
   title: string;
   pins: Pin[];
   routes: Route[];
-  highlights: { lngLat: [number, number]; color: string }[];
+  highlights: { lngLat: [number, number]; color: string; name?: string }[];
+  hidden?: Hidden[];
+  outline?: Outline;
   center: [number, number];
   zoom: number;
   bearing: number;
@@ -198,6 +220,7 @@ export type Config = {
   custom?: CustomSize;
   bleed?: boolean;
   country?: string;
+  region?: string;
 };
 
 const FILL_STYLES = ['default', 'hachure', 'solid', 'cross-hatch', 'dashed', 'zigzag', 'zigzag-line', 'dots', ...Object.keys(PATTERNS)];
@@ -240,12 +263,12 @@ function parseRoutes(value: unknown): Route[] {
   });
 }
 
-function parseHighlights(value: unknown): { lngLat: [number, number]; color: string }[] {
+function parseHighlights(value: unknown): Config['highlights'] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((highlight) => {
     const [longitude, latitude] = Array.isArray(highlight?.lngLat) ? highlight.lngLat : [];
     if (!isNumber(longitude) || !isNumber(latitude) || Math.abs(longitude) > 180 || Math.abs(latitude) > 85) return [];
-    return [{ lngLat: [longitude, latitude] as [number, number], color: validColor(highlight.color, HIGHLIGHT_COLOR) }];
+    return [{ lngLat: [longitude, latitude] as [number, number], color: validColor(highlight.color, HIGHLIGHT_COLOR), ...(typeof highlight.name === 'string' ? { name: highlight.name.slice(0, 80) } : {}) }];
   });
 }
 
@@ -275,6 +298,8 @@ export function parseConfig(text: string): Config {
     throw new Error('This config file is incomplete');
   }
   const settings: Partial<SketchSettings> = config.settings ?? {};
+  const hidden = parseHidden(config.hidden);
+  const outline = parseOutline(config.outline);
   return {
     app: 'roughMaps',
     version: 1,
@@ -283,6 +308,8 @@ export function parseConfig(text: string): Config {
     pins: parsePins(config.pins),
     routes: parseRoutes(config.routes),
     highlights: parseHighlights(config.highlights),
+    ...(hidden.length ? { hidden } : {}),
+    ...(outline ? { outline } : {}),
     center: [longitude, latitude],
     zoom: config.zoom,
     bearing: isNumber(config.bearing) ? Math.max(-180, Math.min(180, config.bearing)) : 0,
@@ -307,6 +334,7 @@ export function parseConfig(text: string): Config {
       labels: settings.labels !== false,
       doodles: settings.doodles !== false,
       mountains: settings.mountains !== false,
+      regions: settings.regions === true,
       poster: settings.poster !== false,
       compass: settings.compass !== false,
       coords: settings.coords !== false,
@@ -322,6 +350,7 @@ export function parseConfig(text: string): Config {
       titleLayout: TITLE_LAYOUTS.find((layout) => layout.id === settings.titleLayout)?.id ?? DEFAULT_SETTINGS.titleLayout,
       terrain: TERRAIN_MODES.find((mode) => mode.id === settings.terrain)?.id ?? DEFAULT_SETTINGS.terrain,
       profile: settings.profile !== false,
+      kilometres: settings.kilometres === true,
       ripples: settings.ripples === true,
       fields: settings.fields === true,
       blocks: settings.blocks === true,
@@ -338,5 +367,6 @@ export function parseConfig(text: string): Config {
       ? { custom: { width: config.custom.width, height: config.custom.height, unit: config.custom.unit } }
       : {}),
     ...(typeof config.country === 'string' ? { country: config.country.slice(0, 80) } : {}),
+    ...(typeof config.country === 'string' && typeof config.region === 'string' ? { region: config.region.slice(0, 80) } : {}),
   };
 }

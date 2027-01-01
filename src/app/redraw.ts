@@ -7,7 +7,7 @@ import { loadNeighbours } from '../borders';
 import { findLocator } from '../locator';
 import { loadTerrain, type Terrain } from '../terrain';
 import { find, frame, gaps, loading, map, paper, pickerBox, settings, state, titleInput } from './state';
-import { currentStyle, showSummaries } from './look';
+import { currentStyle } from './look';
 import { placeExtras, stopTools } from './extras';
 import { bleedPart } from './paper';
 import { remember } from './history';
@@ -17,6 +17,7 @@ import { STYLE_URL } from '../picker';
 const sheets = [...document.querySelectorAll<HTMLCanvasElement>('#paper .sheet')];
 const frameCanvas = find<HTMLCanvasElement>('#map-frame');
 const viewButton = find<HTMLButtonElement>('#view-button');
+const viewWord = find('#view-button span');
 
 type Anchor = { centerX: number; centerY: number; pickerWidth: number; here: LngLat; east: LngLat };
 const ANCHOR_SPAN = 100;
@@ -83,11 +84,15 @@ function follow(): void {
   }
 }
 
+function countryWish() {
+  return { focus: state.focusCountry, region: state.focusRegion, regions: settings.regions };
+}
+
 export function makeScene(details: Details | null = null, terrain?: Terrain | null): Scene {
   const features = readFeatures(map);
   if (details) Object.assign(features, details, { housesZoom: DETAIL_ZOOM });
   const scene = state.countryMode
-    ? prepareCountryScene(map, state.focusCountry, titleInput.value)
+    ? prepareCountryScene(map, state.focusCountry, titleInput.value, countryWish())
     : prepareScene(map, features, titleInput.value, settings.labelLanguage);
   scene.terrain = terrain;
   scene.trim = map.getContainer().clientWidth * bleedPart();
@@ -97,7 +102,7 @@ export function makeScene(details: Details | null = null, terrain?: Terrain | nu
 }
 
 export async function sceneData() {
-  await (state.countryMode ? loadDetails(map) : loadNeighbours(map));
+  await (state.countryMode ? loadDetails(map, countryWish()) : loadNeighbours(map));
   return Promise.all([state.countryMode ? null : loadHouses(map), terrainFor()]);
 }
 
@@ -127,6 +132,10 @@ export async function redraw(): Promise<void> {
   const drawn = state.scene;
   if (!drawn || state.stale) return;
   if (drawn.language !== undefined && drawn.language !== settings.labelLanguage) {
+    resketch();
+    return;
+  }
+  if (drawn.withRegions !== undefined && drawn.withRegions !== settings.regions && state.focusCountry) {
     resketch();
     return;
   }
@@ -207,7 +216,17 @@ export function setNormalMap(normal: boolean): void {
   state.normalMap = normal;
   paper.hidden = normal;
   frame.classList.toggle('sketching', !normal);
-  viewButton.textContent = normal ? 'Show sketch' : 'Show plain map';
+  const label = normal ? 'Back to the drawing' : 'Plain map';
+  viewWord.textContent = label;
+  viewButton.setAttribute('aria-pressed', String(normal));
+  viewButton.setAttribute('aria-label', label);
+  viewButton.title = normal ? 'Show the drawing again' : 'See the plain map under the drawing';
+}
+
+export function showSketch(): void {
+  if (!state.normalMap) return;
+  if (state.stale || !state.scene) sketchWhenReady();
+  else setNormalMap(false);
 }
 
 export function sketchWhenReady(): void {
@@ -218,7 +237,6 @@ export function sketchWhenReady(): void {
 }
 
 export async function showTerrain(): Promise<void> {
-  showSummaries();
   const shown = state.scene;
   if (!shown || state.stale || !wantsTerrain() || shown.terrain !== undefined) {
     redraw();
@@ -258,8 +276,7 @@ export function setupRedraw(): void {
 
   viewButton.addEventListener('click', () => {
     if (state.normalMap) {
-      if (state.stale || !state.scene) sketchWhenReady();
-      else setNormalMap(false);
+      showSketch();
       return;
     }
     stopTools();

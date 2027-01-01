@@ -4,8 +4,8 @@ import { loadTerrain } from '../terrain';
 import { renderPng, renderSvg, renderPdf, download, slug, parseConfig, type Config } from '../export';
 import { find, closeOnBackdrop, exportStatus, map, phone, settings, state, titleInput } from './state';
 import { ensureLocator, makeScene, sceneData, sketchWhenReady, wantsTerrain } from './redraw';
-import { currentStyle, showNote, showSummaries, showTilt, styleSelect, syncControls, tintInput, trackLook } from './look';
-import { loadExtras, stopPlacing } from './extras';
+import { currentStyle, showNote, showTilt, styleSelect, syncControls, tiltNow, tintInput, trackLook } from './look';
+import { loadExtras } from './extras';
 import { restoreCountry, showRotation } from './place';
 import { applyPaper, currentSize, bleedPart, fitPreview, outputPixels, paperConfig, showOutput } from './paper';
 
@@ -127,6 +127,8 @@ export function currentConfig(): Config {
     pins: state.pins.map((pin) => ({ ...pin })),
     routes: state.routes.map((route) => ({ ...route, points: route.points.map((point) => [...point] as [number, number]) })),
     highlights: state.highlights.map((highlight) => ({ ...highlight, lngLat: [...highlight.lngLat] as [number, number] })),
+    ...(state.hidden.length ? { hidden: state.hidden.map((hidden) => ({ ...hidden })) } : {}),
+    ...(state.outline ? { outline: state.outline } : {}),
     center: [longitude, latitude],
     zoom: map.getZoom(),
     bearing: Math.round(map.getBearing()),
@@ -135,6 +137,7 @@ export function currentConfig(): Config {
     settings: { ...settings },
     ...paperConfig(),
     ...(state.countryMode ? { country: state.focusCountry ?? '' } : {}),
+    ...(state.focusRegion ? { region: state.focusRegion } : {}),
   };
 }
 
@@ -146,15 +149,13 @@ export async function applyConfig(config: Config): Promise<void> {
   applyPaper(config);
   state.placeName = config.place || 'map';
   titleInput.value = config.title;
-  loadExtras(config.pins, config.routes, config.highlights);
-  stopPlacing();
+  loadExtras(config);
   trackLook();
   showNote();
-  showSummaries();
   showOutput();
   fitPreview();
-  await restoreCountry(config.country);
-  map.jumpTo({ center: config.center, zoom: config.zoom, bearing: config.bearing, pitch: config.settings.blocks ? config.settings.tilt : 0 });
+  await restoreCountry(config.country, config.region);
+  map.jumpTo({ center: config.center, zoom: config.zoom, bearing: config.bearing, pitch: tiltNow() });
   showTilt();
   showRotation();
   sketchWhenReady();
@@ -219,23 +220,19 @@ function setupMenu(): void {
 
 function setupConfigFiles(): void {
   saveConfigButton.addEventListener('click', () => {
-    showDownloadMenu(false);
     const config = currentConfig();
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
     download(blob, `${slug(state.placeName)}-${config.style}.json`);
-    exportStatus.textContent = 'Config saved';
+    exportStatus.textContent = 'Map saved. Press Open saved map to change it later.';
   });
-  loadConfigButton.addEventListener('click', () => {
-    showDownloadMenu(false);
-    configFile.click();
-  });
+  loadConfigButton.addEventListener('click', () => configFile.click());
   configFile.addEventListener('change', async () => {
     const file = configFile.files?.[0];
     configFile.value = '';
     if (!file) return;
     try {
       await applyConfig(parseConfig(await file.text()));
-      exportStatus.textContent = `Loaded ${state.placeName}`;
+      exportStatus.textContent = `Opened ${state.placeName}`;
     } catch (error) {
       exportStatus.textContent = (error as Error).message;
     }

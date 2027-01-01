@@ -162,10 +162,14 @@ export function drawRunways(drawing: Drawing, areas: Areas): void {
   });
 }
 
-export function drawHelipads({ scene, style, context, text, steps }: Drawing, placer: Placer): void {
+export function drawHelipads(drawing: Drawing, placer: Placer): void {
+  const { scene, style, context, text, steps } = drawing;
   const size = siteSize(scene);
   const reach = HELIPAD_REACH * size;
-  const pads = (scene.helipads ?? []).filter(([x, y]) => placer.tryAdd([[x - reach, y - reach, x + reach, y + reach]]));
+  const pads = (scene.helipads ?? []).filter(([x, y]) => {
+    const box: [number, number, number, number] = [x - reach, y - reach, x + reach, y + reach];
+    return placer.tryAdd([box]) && drawing.shows('Helipad', [x, y], box);
+  });
   if (!pads.length) return;
   steps.push(() => {
     context.save();

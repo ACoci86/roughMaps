@@ -2,7 +2,7 @@ import { Placer, loadLabelFonts, loadMapFont } from '../labels';
 import { drawPosterTitle, drawBorder, loadTitleFont, posterLayout, type PosterLayout, type Rect } from '../poster';
 import { clearestBox, drawCompass, drawScaleBar, furnitureBoxes, townsUnder, type Box } from '../furniture';
 import { drawPin, loadPinFonts, pinBoxes } from '../pins';
-import { drawRoute } from '../routes';
+import { drawKilometre, drawRoute, MARK_REACH } from '../routes';
 import { drawProfile, profileBox } from '../profile';
 import { gridNote } from '../kmgrid';
 import { drawLocator, locatorBox } from '../locator';
@@ -10,6 +10,7 @@ import { spaced } from '../shapes';
 import { TERRAIN_CREDIT } from '../terrain';
 import type { Drawing, Step } from './context';
 import { drawGridNumbers, drawNames } from './lettering';
+import { drawOutline } from './outline';
 import type { Point } from './scene';
 import { fade, focusColor, mix } from './settings';
 
@@ -115,7 +116,15 @@ export async function drawExtras(drawing: Drawing, preview: boolean, cancelled: 
 
   if (part !== 'frame') drawGridNumbers(drawing, placer, area);
 
+  if (part !== 'frame') drawOutline(drawing);
   scene.routes.forEach((route, index) => steps.push(() => drawRoute(roughCanvas, route, index, colors, decor)));
+  if (settings.kilometres) {
+    const marks = scene.routes.flatMap(({ points, color, marks: along = [] }) => {
+      placer.add([points[0], points[points.length - 1]].map(([x, y]) => [x - 7, y - 7, x + 7, y + 7] as [number, number, number, number]));
+      return along.filter(({ point: [x, y] }) => placer.tryAdd([[x - MARK_REACH, y - MARK_REACH, x + MARK_REACH, y + MARK_REACH]])).map((mark) => ({ mark, color }));
+    });
+    marks.forEach(({ mark, color }, index) => steps.push(() => drawKilometre(context, roughCanvas, mark, color, index, colors, decor, settings.labelFont)));
+  }
 
   if (part !== 'frame' && (settings.labels || settings.doodles)) {
     if (settings.labels) {
@@ -143,7 +152,7 @@ export async function drawExtras(drawing: Drawing, preview: boolean, cancelled: 
   if (title) {
     await loadTitleFont(title, scene.center);
     if (cancelled()) return false;
-    fixed(onSheet(() => drawPosterTitle(context, roughCanvas, title, scene.center, sheet, colors, decor, settings.coords)));
+    fixed(onSheet(() => drawPosterTitle(context, roughCanvas, title, scene.center, sheet, colors, decor, settings.coords && !scene.world)));
   }
   fixed(onSheet(() => roughCanvas.rectangle(2, 2, sheetWidth - 4, sheetHeight - 4, { ...decor, stroke: text, strokeWidth: 2, seed: 1 })));
   if (trim && preview) {

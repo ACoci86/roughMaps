@@ -8,8 +8,8 @@ export type TerrainMode = 'none' | 'contours' | 'hachures' | 'both' | 'ridges';
 export const TERRAIN_MODES: { id: TerrainMode; label: string; note: string }[] = [
   { id: 'none', label: 'Off', note: 'No hills or mountains' },
   { id: 'contours', label: 'Contour lines', note: 'Lines of equal height, like a hiking map' },
-  { id: 'hachures', label: 'Hachures', note: 'Strokes down the slopes, like an old military map' },
-  { id: 'both', label: 'Contours and hachures', note: 'Both together' },
+  { id: 'hachures', label: 'Slope strokes', note: 'Short strokes down the slopes, like an old military map' },
+  { id: 'both', label: 'Lines and strokes', note: 'Contour lines and slope strokes together' },
   { id: 'ridges', label: 'Ridgelines', note: 'Rows of lines that rise over the hills' },
 ];
 
@@ -17,7 +17,7 @@ export const TERRAIN_HINTS: Record<TerrainMode, string> = {
   none: 'Show hills and mountains. Best for outdoor and mountain maps.',
   contours: 'Lines of equal height, with heights written on every fifth line.',
   hachures: 'Short strokes down the slopes, darker where it is steep.',
-  both: 'Contour lines with hachures underneath.',
+  both: 'Contour lines with slope strokes underneath.',
   ridges: 'Rows of lines lifted by the height of the land, so mountains stand up like a silhouette.',
 };
 

@@ -106,12 +106,12 @@ function measured(text: string, family: string): string {
 
 function landmarksOf(scene: Scene): Poi[] {
   if (scene.zoom < LANDMARK_ZOOM) return [];
-  const worth = ({ icon, fame = 0 }: Poi) => fame * (icon === 'star' ? SIGHT_SHARE : 1);
+  const worth = ({ icon, fame = 0 }: Poi) => fame * (SIGHTS.includes(icon) ? SIGHT_SHARE : 1);
   return scene.pois.filter(({ name, fame = 0 }) => fame >= LEAST_FAME && name.length <= LONGEST_LANDMARK).sort((first, second) => worth(second) - worth(first));
 }
 
-function allLabels(scene: Scene): string[] {
-  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? []), ...(scene.airports ?? []), ...(scene.ridgeNames ?? []), ...(scene.liftNames ?? []), ...(scene.ferryNames ?? []), ...(scene.viewpoints ?? []), ...(scene.houseNumbers ?? []), ...(scene.seas ?? []), ...(scene.ranges ?? []), ...landmarksOf(scene)].map((label) => label.name).concat((scene.borderNames ?? []).flatMap(({ left, right }) => [left, right]));
+export function allLabels(scene: Scene): string[] {
+  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? []), ...(scene.airports ?? []), ...(scene.ridgeNames ?? []), ...(scene.liftNames ?? []), ...(scene.ferryNames ?? []), ...(scene.viewpoints ?? []), ...(scene.houseNumbers ?? []), ...(scene.seas ?? []), ...(scene.ranges ?? []), ...(scene.deserts ?? []), ...(scene.glaciers ?? []), ...(scene.regionNames ?? []), ...landmarksOf(scene)].map((label) => label.name).concat((scene.borderNames ?? []).flatMap(({ left, right }) => [left, right]));
 }
 
 export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void> {
@@ -142,7 +142,7 @@ export type PlacedLabel = {
   glyphs: Glyph[];
   size: number;
   bold: boolean;
-  role: 'place' | 'street' | 'water' | 'peak' | 'terrain' | 'station' | 'park';
+  role: 'place' | 'street' | 'water' | 'peak' | 'terrain' | 'station' | 'park' | 'region';
   family: string;
   mark?: { kind: MarkKind; point: Point };
 };
@@ -151,6 +151,8 @@ const PLACE_SIZES: Record<string, number> = {
   'nation-focus': 38,
   nation: 24,
   capital: 20,
+  region: 15,
+  'world-nation': 13.5,
   'city-dot': 16,
   city: 30,
   town: 26,
@@ -199,6 +201,7 @@ const SMALL_ISLANDS = ['isle', 'islet'];
 const MAXIMUM_AIRPORTS = 6;
 const LANDMARK_ZOOM = 13;
 const LEAST_FAME = 8;
+const SIGHTS = ['star', 'theatre', 'cinema', 'stadium', 'zoo', 'wheel', 'slide', 'townhall'];
 const SIGHT_SHARE = 0.9;
 const LONGEST_LANDMARK = 48;
 const LONGEST_LINE = 28;
@@ -241,7 +244,7 @@ const ARCH_ROOM = 1.25;
 const OWN_SHARE = 0.8;
 const STEEPEST = 1.4;
 const LEVEL_LATER = 1.5;
-const MAIN_PLACES = ['nation-focus', 'nation', 'capital', 'city-dot', 'city'];
+const MAIN_PLACES = ['nation-focus', 'nation', 'world-nation', 'capital', 'region', 'city-dot', 'city'];
 const BORDER_NAME_SIZES = [19, 16, 14];
 const BORDER_SPREAD = 0.22;
 const BORDER_SHIFTS = [17, 23, 30];
@@ -621,7 +624,8 @@ export function layoutLabels(
       const isFarm = label.kind === 'isolated_dwelling';
       if (isFarm && farms.some((farm) => Math.hypot(farm[0] - x, farm[1] - y) < FARM_GAP)) return;
       const before = placed.length;
-      placePoint(label, PLACE_SIZES[label.kind] ?? 18, true, 'place');
+      const isRegion = label.kind === 'region';
+      placePoint(label, PLACE_SIZES[label.kind] ?? 18, !isRegion, isRegion ? 'region' : 'place');
       if (isPart(label) && placed.length > before) parts.push([x, y]);
       if (isFarm && placed.length > before) farms.push([x, y]);
     });
@@ -831,7 +835,7 @@ export function layoutLabels(
       if (x < left || x > right || y < top || y > bottom || !insideShape([x, y], shape)) return least;
       return Math.min(least, ...shape.map((line) => lineDistance([x, y], line.points)));
     }, Infinity);
-  const famous = new Set(scene.pois.filter((poi) => poi.icon === 'star' && (poi.fame ?? 0) >= LEAST_FAME).map((poi) => poi.name));
+  const famous = new Set(scene.pois.filter((poi) => SIGHTS.includes(poi.icon) && (poi.fame ?? 0) >= LEAST_FAME).map((poi) => poi.name));
   scene.waterNames
     .filter((label) => label.points.length === 1 && !landmarks.has(label.name))
     .filter((label) => label.kind !== 'lake' || famous.has(label.name) || (roomAt(label.points[0], lakes) >= nameWidth(label, 15, false) * SMALLEST_NAMED_WATER && shoreGap(label.points[0]) >= NARROWEST_NAMED_WATER))

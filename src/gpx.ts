@@ -1,13 +1,15 @@
-export type GpxStop = { lngLat: [number, number]; name: string; ele: number | null };
-export type GpxTrack = { points: [number, number][]; ele: number[] | null };
+export type GpxStop = { lngLat: [number, number]; name: string; ele: number | null; color?: string | null };
+export type GpxTrack = { points: [number, number][]; ele: number[] | null; color?: string | null };
 export type GpxTrip = {
   tracks: GpxTrack[];
   stops: GpxStop[];
   skippedTracks: number;
   skippedStops: number;
   simplifiedTracks: number;
+  mostTracks: number;
+  mostStops: number;
 };
-type Fix = { position: [number, number]; elevation: number | null };
+export type Fix = { position: [number, number]; elevation: number | null };
 
 const MAXIMUM_POINTS = 500;
 const MAXIMUM_TRACKS = 20;
@@ -106,14 +108,25 @@ export function parseGpx(text: string): GpxTrip {
     return [{ lngLat: coordinates, name: child(node, 'name'), ele: child(node, 'ele') && Number.isFinite(elevation) ? Math.round(elevation) : null }];
   });
   if (!trackFixes.length && !stops.length) throw new Error('No track or waypoints found in this GPX file');
-  const keptTracks = trackFixes.slice(0, MAXIMUM_TRACKS);
-  const keptStops = stops.slice(0, MAXIMUM_STOPS);
+  return limitedTrip(
+    trackFixes.map((fixList) => ({ fixes: fixList })),
+    stops,
+    MAXIMUM_TRACKS,
+    MAXIMUM_STOPS,
+  );
+}
+
+export function limitedTrip(lines: { fixes: Fix[]; color?: string | null }[], stops: GpxStop[], mostTracks: number, mostStops: number): GpxTrip {
+  const keptTracks = lines.slice(0, mostTracks);
+  const keptStops = stops.slice(0, mostStops);
   return {
-    tracks: keptTracks.map(track),
+    tracks: keptTracks.map(({ fixes: fixList, color }) => ({ ...track(fixList), ...(color ? { color } : {}) })),
     stops: keptStops,
-    skippedTracks: trackFixes.length - keptTracks.length,
+    skippedTracks: lines.length - keptTracks.length,
     skippedStops: stops.length - keptStops.length,
-    simplifiedTracks: keptTracks.filter((fixList) => fixList.length > MAXIMUM_POINTS).length,
+    simplifiedTracks: keptTracks.filter(({ fixes: fixList }) => fixList.length > MAXIMUM_POINTS).length,
+    mostTracks,
+    mostStops,
   };
 }
 
@@ -125,7 +138,7 @@ export function gpxImportMessage(trip: GpxTrip, filename: string): string {
   const added = [countLabel(trip.tracks.length, 'route'), countLabel(trip.stops.length, 'pin')].filter(Boolean).join(' and ');
   const skipped = [countLabel(trip.skippedTracks, 'route'), countLabel(trip.skippedStops, 'pin')].filter(Boolean).join(' and ');
   const messages = [`Added ${added} from ${filename}.`];
-  if (skipped) messages.push(`Skipped ${skipped} (per-file limits: ${MAXIMUM_TRACKS} routes and ${MAXIMUM_STOPS} pins).`);
+  if (skipped) messages.push(`Skipped ${skipped} (per-file limits: ${trip.mostTracks} routes and ${trip.mostStops} pins).`);
   if (trip.simplifiedTracks) {
     messages.push(`Simplified ${countLabel(trip.simplifiedTracks, 'route')} to at most ${MAXIMUM_POINTS} points.`);
   }
