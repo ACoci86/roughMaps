@@ -815,6 +815,143 @@ test('the small picture of each title place stays inside its sheet', async () =>
   delete document.createElementNS;
 });
 
+function flatMap(center, zoom, width = 960, height = 640) {
+  const world = 512 * 2 ** zoom;
+  const down = (latitude) => ((1 - Math.asinh(Math.tan((latitude * Math.PI) / 180)) / Math.PI) / 2) * world;
+  const up = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / world))) * 180) / Math.PI;
+  const reach = (width / 2 / world) * 360;
+  return {
+    getContainer: () => ({ clientWidth: width, clientHeight: height }),
+    getCenter: () => ({ lng: center[0], lat: center[1], toArray: () => center }),
+    getZoom: () => zoom,
+    getBearing: () => 0,
+    getBounds: () => ({ getWest: () => center[0] - reach, getEast: () => center[0] + reach, getSouth: () => up(down(center[1]) + height / 2), getNorth: () => up(down(center[1]) - height / 2) }),
+    project: ([longitude, latitude]) => ({ x: width / 2 + ((longitude - center[0]) / 360) * world, y: height / 2 + down(latitude) - down(center[1]) }),
+  };
+}
+
+async function withData(work) {
+  const asked = globalThis.fetch;
+  globalThis.fetch = async (url) => new Response(readFileSync(`${root}public${url}`));
+  try {
+    return await work();
+  } finally {
+    globalThis.fetch = asked;
+  }
+}
+
+test('country maps are flat, and big countries at the edge of the world stay whole', async () => {
+  const { flatBounds, loadCountryData, prepareCountryScene } = await import(`${bundle}drawing.mjs?flat`);
+  await withData(loadCountryData);
+  const wide = (shape) => shape.flatMap(({ points }) => points.map(([x]) => x));
+  const russia = prepareCountryScene(flatMap([109, 66], 1.9), 'Russia', '');
+  const across = wide(russia.land[russia.focus]);
+  assert.ok(Math.min(...across) > 0 && Math.max(...across) < 960, `Russia goes from ${Math.min(...across)} to ${Math.max(...across)}`);
+  const south = prepareCountryScene(flatMap([0, -60], 0.91), 'Antarctica', '');
+  assert.ok(south.land.flat().every(({ points }) => points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))));
+  for (const scene of [russia, south]) {
+    const corners = scene.water[0][0].points;
+    assert.deepEqual([Math.min(...corners.map(([x]) => x)) < 0, Math.max(...corners.map(([x]) => x)) > 960, corners.length], [true, true, 4]);
+  }
+  assert.deepEqual(flatBounds([[-180, -90], [180, -60]]), [[-180, -85.05], [180, -60]]);
+  const twice = prepareCountryScene(flatMap([175, -17], 1), 'Fiji', '');
+  assert.equal(twice.towns.filter(({ name }) => name === 'Suva').length, 1);
+});
+
+test('sea names stay in the sea, and small mountains stay on dry land, off borders and towns', async () => {
+  const { drawSketch, DEFAULT_SETTINGS, finder, layoutLabels, loadCountryData, Placer, prepareCountryScene, sceneMounts, sceneRanges, sceneSeas, STYLES } = await import(`${bundle}drawing.mjs?seas`);
+  await withData(loadCountryData);
+  const pen = createCanvas(10, 10).getContext('2d');
+  const named = (scene, rooms = { seas: sceneSeas(scene), ranges: sceneRanges(scene) }) =>
+    layoutLabels(pen, scene, new Placer(960, 640), 1, 'Gaegu', [], true, rooms).map(({ glyphs, role }) => ({ role, glyphs, name: glyphs.map((glyph) => glyph.text).join('') }));
+  const italy = prepareCountryScene(flatMap([12.6, 42], 4.8), 'Italy', '');
+  const labels = named(italy);
+  const names = labels.map(({ name }) => name);
+  assert.deepEqual(['AdriaticSea', 'TyrrhenianSea', 'IonianSea', 'Alps'].filter((name) => !names.includes(name)), []);
+  const dry = finder(italy.land, 640);
+  const seas = labels.filter(({ name }) => name.endsWith('Sea'));
+  assert.ok(seas.every(({ role, glyphs }) => role === 'water' && glyphs.every(({ centerX, centerY }) => !dry([centerX, centerY]))));
+  const near = prepareCountryScene(flatMap([12.5, 42], 4.7, 904, 508), 'Italy', '');
+  const seaNames = (scene, ranges) => named(scene, { seas: sceneSeas(scene), ranges }).map(({ name }) => name).filter((name) => name.endsWith('Sea')).sort();
+  const withMounts = seaNames(near, sceneRanges(near));
+  assert.ok(withMounts.includes('AdriaticSea'));
+  assert.deepEqual(withMounts, seaNames({ ...near, peaks: [] }, []));
+  assert.ok(italy.peaks.length > 1 && italy.peaks.length <= 6 && italy.peaks.every(({ ele }) => ele === null));
+
+  const swiss = prepareCountryScene(flatMap([8.2, 46.8], 7), 'Switzerland', '');
+  const mounts = sceneMounts(swiss);
+  const land = finder(swiss.land, 640);
+  const wet = finder(swiss.lakes, 640);
+  assert.ok(mounts.length > 60 && mounts.length < 700, `${mounts.length} mountains`);
+  const bad = mounts.filter(({ x, y }) => !land([x, y]) && !land([x, y - 6]));
+  assert.ok(bad.length < mounts.length * 0.02 && mounts.every(({ x, y }) => !wet([x, y])));
+  assert.ok(mounts.every(({ x, y }) => swiss.towns.every(({ point }) => Math.hypot(point[0] - x, point[1] - y) > 4)));
+  assert.ok(new Set(mounts.map(({ tall }) => tall.toFixed(2))).size > mounts.length / 2);
+
+  const norway = prepareCountryScene(flatMap([17.86, 66.73], 3.1, 904, 508), 'Norway', '');
+  const small = sceneMounts(norway);
+  assert.ok(small.length > 8, `${small.length} mountains in Norway`);
+  assert.ok(norway.peaks.some(({ name }) => name === 'Galdhøpiggen'));
+  const style = STYLES.find(({ id }) => id === 'atlas');
+  const settings = { ...DEFAULT_SETTINGS, labelFont: FONT, titleFont: FONT, coordsFont: FONT };
+  const ink = async (extra) => {
+    const canvas = makeCanvas(960, 640);
+    Math.random = seeded();
+    await drawSketch(canvas, swiss, style, { ...settings, ...extra }, { width: 960, height: 640 });
+    return Buffer.from(canvas.getContext('2d').getImageData(0, 0, 960, 640).data);
+  };
+  const [on, off, bare] = [await ink({}), await ink({ mountains: false }), await ink({ mountains: false })];
+  assert.ok(!on.equals(off) && off.equals(bare));
+});
+
+test('country names stand on their own side of the border', async () => {
+  const { borderNames, countryName, layoutLabels, loadNeighbours, Placer, prepareScene } = await import(`${bundle}drawing.mjs?borders`);
+  const swissFrench = [[7.13, 47.49], [7.25, 47.43], [7.38, 47.44], [7.5, 47.52], [7.56, 47.57]];
+  const line = (coordinates, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
+  const view = flatMap([7.35, 47.48], 11);
+  const real = { ...view, querySourceFeatures: () => [line(swissFrench, {})] };
+  await withData(() => loadNeighbours(real));
+  const toPoints = (coordinates) => coordinates.map((position) => Object.values(view.project(position)));
+  const sides = (coordinates, properties) => borderNames([line(coordinates, properties)], 'en', toPoints).map(({ left, right }) => `${left}|${right}`);
+  assert.deepEqual(sides(swissFrench, { adm0_l: 'FRA', adm0_r: 'CHE' }), ['France|Switzerland']);
+  assert.deepEqual(sides(swissFrench, { adm0_r: 'CHE' }), ['France|Switzerland']);
+  assert.deepEqual(sides(swissFrench, { adm0_l: 'CHE' }), ['France|Switzerland']);
+  assert.deepEqual(sides([...swissFrench].reverse(), { adm0_l: 'CHE', adm0_r: 'FRA' }), ['Switzerland|France']);
+  assert.deepEqual(sides(swissFrench, { disputed: 1 }), []);
+  const swiss = { codes: ['CHE', 'CH'], short: 'Switzerland' };
+  assert.deepEqual(['local', 'it', 'en'].map((language) => countryName(swiss, language)), ['Schweiz', 'Svizzera', 'Switzerland']);
+  assert.deepEqual(['local', 'latin'].map((language) => countryName({ codes: ['GRC', 'GR'], short: 'Greece' }, language)), ['Ελλάδα', 'Greece']);
+
+  const scene = prepareScene(map, features, '');
+  const straight = [[0, 320], [960, 320]];
+  const labels = layoutLabels(createCanvas(10, 10).getContext('2d'), { ...scene, width: 960, height: 640, places: [], borderNames: [{ left: 'North', right: 'South', points: straight }] }, new Placer(960, 640), 1, 'Gaegu');
+  const height = (name) => labels.find(({ glyphs }) => glyphs.map(({ text }) => text).join('') === name).glyphs[0].centerY;
+  assert.ok(height('North') < 310 && height('South') > 330);
+});
+
+test('slip roads, cycle paths, gravel roads, school grounds and ruins are read from the map', async () => {
+  const { prepareScene, drawSketch, DEFAULT_SETTINGS, STYLES, SIZES } = await import(`${bundle}drawing.mjs?ways`);
+  const scene = prepareScene(map, features, '');
+  const kinds = (key) => scene.roads.filter((road) => road[key]).map(({ kind }) => kind);
+  assert.deepEqual([kinds('ramp'), kinds('cycle'), kinds('rough')], [['primary'], ['path'], ['minor']]);
+  assert.equal(scene.campuses.length, 1);
+  assert.deepEqual(scene.pois.filter(({ icon }) => ['castle', 'ruin'].includes(icon)).map(({ name, icon }) => `${name} ${icon}`).sort(), ['Castle castle', 'Old Keep ruin']);
+  assert.equal(scene.waymarks.length, 3);
+  const settings = { ...DEFAULT_SETTINGS, labelFont: FONT, titleFont: FONT, coordsFont: FONT };
+  const ink = async (id, waymarks) => {
+    const canvas = makeCanvas(WIDTH, HEIGHT);
+    Math.random = seeded();
+    await drawSketch(canvas, { ...scene, waymarks }, STYLES.find((style) => style.id === id), settings, { width: WIDTH, height: HEIGHT });
+    return Buffer.from(canvas.getContext('2d').getImageData(0, 0, WIDTH, HEIGHT).data);
+  };
+  assert.ok((await ink('atlas', scene.waymarks)).equals(await ink('atlas', [])), 'only hiking looks show signposts');
+  assert.ok(!(await ink('trekking', scene.waymarks)).equals(await ink('trekking', [])));
+  const frames = SIZES.filter(({ group }) => group === 'Frames');
+  assert.equal(frames.length, 11);
+  assert.ok(frames.every(({ label, width, height, unit }) => label === `Frame ${unit === 'mm' ? width / 10 : width} × ${unit === 'mm' ? height / 10 : height} ${unit === 'mm' ? 'cm' : 'in'}`));
+  assert.equal(new Set(SIZES.map(({ id }) => id)).size, SIZES.length);
+});
+
 test('every saved picture still has a look', () => {
   const pictures = readdirSync(saved).map((name) => name.slice(0, -5));
   assert.deepEqual(pictures.filter((id) => !ids.includes(id)), []);

@@ -216,6 +216,7 @@ export async function drawSketch(
       : { roughness: 1, bowing: 1 },
     text: style.text ?? style.ink,
     names: [],
+    furniture: [],
     shownNames: null,
     coveredTowns: new Set(),
     outlineWidth,

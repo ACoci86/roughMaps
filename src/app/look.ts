@@ -12,7 +12,7 @@ import { find, map, preset, settings, state, titleInput } from './state';
 import { redraw, redrawSoon, showTerrain } from './redraw';
 
 type SliderKey = 'roughness' | 'strokeWidth' | 'innerStrokeWidth' | 'fillWeight' | 'labelScale' | 'pinScale';
-type Toggle = 'labels' | 'doodles' | 'poster' | 'compass' | 'border' | 'inked' | 'wobblyLabels' | 'coords' | 'profile' | 'ripples' | 'fields' | 'blocks' | 'locator' | 'credit' | 'cleanExtras';
+type Toggle = 'labels' | 'doodles' | 'mountains' | 'poster' | 'compass' | 'border' | 'inked' | 'wobblyLabels' | 'coords' | 'profile' | 'ripples' | 'fields' | 'blocks' | 'locator' | 'credit' | 'cleanExtras';
 type Picker = ReturnType<typeof dropdown>;
 
 export const styleSelect = find<HTMLSelectElement>('#style');

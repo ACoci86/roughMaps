@@ -33,6 +33,7 @@ const SETTING_NAMES: Record<keyof SketchSettings, string> = {
   buildingFill: 'buildings pattern',
   labels: 'labels',
   doodles: 'doodles',
+  mountains: 'mountains',
   poster: 'title',
   compass: 'compass and scale',
   border: 'poster border',

@@ -10,8 +10,13 @@ const START_CENTER: [number, number] = [-6.2603, 53.3498];
 const START_ZOOM = 15;
 export const MINIMUM_ZOOM = 9;
 export const MAXIMUM_ZOOM = 18;
-export const COUNTRY_MINIMUM_ZOOM = 2;
 export const COUNTRY_MAXIMUM_ZOOM = 10;
+
+const TILE_SIZE = 512;
+
+export function wholeWorldZoom(map: maplibregl.Map): number {
+  return Math.max(0, Math.log2(map.getContainer().clientWidth / TILE_SIZE));
+}
 
 function startMap(container: HTMLElement): maplibregl.Map {
   try {

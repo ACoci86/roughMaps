@@ -8,8 +8,9 @@ import { bareName } from './country';
 import { drawSwings } from './gardens';
 import { drawExits, drawRoadSigns } from './signs';
 import { drawHelipads } from './sites';
+import { drawWaymarks } from './waymarks';
 import { doodleDrawer } from './doodling';
-import { sceneBoats, sceneContours, scenePeaks } from './layers';
+import { sceneBoats, sceneContours, scenePeaks, sceneRanges, sceneSeas } from './layers';
 import type { Label, Point } from './scene';
 import { colorGap, mix } from './settings';
 
@@ -18,6 +19,7 @@ const ICON_SPACING = 34;
 const MAXIMUM_BOATS = 6;
 const BOAT_SPACING = 170;
 const CLEAR_NAME = 170;
+const CLEAR_WIDE_NAME = 210;
 const VIEW_RAYS = [-3.02, -2.44, -1.86, -1.28, -0.7, -0.12];
 const PLANE: Point[] = [[0, -8], [1.5, -5.6], [1.6, -2.4], [8, 1.8], [8, 3.6], [1.6, 1.7], [1.2, 5], [3.4, 6.7], [3.4, 8], [0, 7], [-3.4, 8], [-3.4, 6.7], [-1.2, 5], [-1.6, 1.7], [-8, 3.6], [-8, 1.8], [-1.6, -2.4], [-1.5, -5.6]];
 
@@ -128,12 +130,14 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
           .filter((contour) => contour.major)
           .map((contour): Label => ({ name: String(contour.height), kind: 'contour', points: contour.points }))
       : [];
+  const noMountains = scene.land.length > 0 && !settings.mountains;
   const named = {
     ...scene,
     ...(drawing.relief === 'ridges' ? { peaks: scenePeaks(scene) } : {}),
+    ...(noMountains ? { peaks: [] } : {}),
     places: scene.places.filter(({ name, kind }) => !((kind === 'city-dot' || kind === 'capital') && drawing.coveredTowns.has(name))),
   };
-  const labels = settings.labels ? layoutLabels(context, named, placer, settings.labelScale, settings.labelFont, contourLabels, settings.doodles) : [];
+  const labels = settings.labels ? layoutLabels(context, named, placer, settings.labelScale, settings.labelFont, contourLabels, settings.doodles, { seas: sceneSeas(scene), ranges: noMountains ? [] : sceneRanges(scene) }) : [];
 
   drawing.names.push(...labels.flatMap(labelBoxes));
   if (settings.labels) drawing.shownNames = new Set(labels.filter(({ role }) => role === 'place').map(({ glyphs }) => bareName(glyphs.map((glyph) => glyph.text).join(''))));
@@ -146,6 +150,7 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
     drawIcons(drawing, placer, labels.flatMap(({ mark }) => (mark?.kind === 'landmark' ? [mark.point] : [])));
     drawSwings(drawing, placer);
     drawHelipads(drawing, placer);
+    drawWaymarks(drawing, placer);
   }
   if (settings.labels) {
     const numbers = layoutNumbers(context, scene, placer, settings.labelScale, settings.labelFont);
@@ -195,7 +200,9 @@ export function drawNames(drawing: Drawing, placer: Placer): void {
     });
   });
   const parkInk = mix(style.wood.patternColor ?? style.wood.color, text, 0.7);
-  const labelInk = (role: string) => (role === 'water' ? waterInk : role === 'park' ? parkInk : role === 'terrain' ? reliefInk : text);
+  const clearer = (ink: string) => (scene.land.length ? ([0, 0.2, 0.4, 0.6, 0.8].map((share) => mix(ink, text, share)).find((tone) => colorGap(tone, style.paper) >= CLEAR_WIDE_NAME) ?? text) : ink);
+  const [wideWater, wideRelief] = [clearer(waterInk), clearer(reliefInk)];
+  const labelInk = (role: string) => (role === 'water' ? wideWater : role === 'park' ? parkInk : role === 'terrain' ? wideRelief : text);
   for (const label of labels) {
     steps.push(() =>
       drawLabel(context, label, labelInk(label.role), style.paper, settings.wobblyLabels ? Math.min(1.8, 0.7 + roughness * 0.4) : 0),

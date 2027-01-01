@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap, GeoJSONFeature } from 'maplibre-gl';
 import type { Geometry, Polygon, Position } from 'geojson';
 import { isNational, POI_ICONS, STATE_CLASSES, type MapFeatures } from '../features';
+import { borderNames, type BorderName } from '../borders';
 import { labelName } from '../labels';
 import { boundsOf, cutter, innerPoints, insideShape, lineDistance, lineLength, outerHull, ringArea, simplifyShape } from '../shapes';
 import type { Town } from '../countries';
@@ -9,9 +10,11 @@ import type { Locator } from '../locator';
 import type { PlacedPin } from '../pins';
 import type { PlacedRoute } from '../routes';
 import type { Profile } from '../profile';
+import type { Region } from '../regions';
 import type { Terrain } from '../terrain';
 import { buildingHeight } from './blocks';
 import { clipRing, forgetOldMerges, LAST_TILE_ZOOM, mergeAreas, mergeView, nextMergeRound, withoutOverhang } from './merge';
+import type { Waymark } from './waymarks';
 import { parkLabels } from './parknames';
 import { DEVELOPMENT, milliseconds } from './timing';
 import { wholeHouses } from './whole';
@@ -20,7 +23,7 @@ export type Point = [number, number];
 export type Line = { points: Point[]; closed: boolean; key?: number };
 export type Shape = Line[];
 export type Track = { shape: Shape; kind: 'rail' | 'tram' | 'yard' };
-type Road = { shape: Shape; kind: string; bridge?: boolean; unfinished?: boolean };
+export type Road = { shape: Shape; kind: string; bridge?: boolean; unfinished?: boolean; ramp?: boolean; cycle?: boolean; rough?: boolean };
 type Pitch = { shape: Shape; sport: string };
 type Stream = { shape: Shape; kind: string; dry: boolean };
 export type Label = { name: string; kind: string; points: Point[]; spots?: Point[] };
@@ -118,6 +121,11 @@ export type Scene = {
   ferryNames?: Label[];
   viewpoints?: Label[];
   houseNumbers?: Label[];
+  campuses?: Shape[];
+  waymarks?: Waymark[];
+  borderNames?: BorderName[];
+  seas?: Region[];
+  ranges?: Region[];
 };
 
 type Box = [number, number, number, number];
@@ -138,7 +146,7 @@ const ISLAND_SHIFT = 24;
 const ROAD_NUMBER = /^[A-Z]{0,3}[ -]?\d{1,4}[A-Z]?$/i;
 const EXIT_NUMBER = /^\d{1,3}[ -]?[A-Z]?$/i;
 const EXIT_ZOOM = 10.5;
-const LANDMARK_ICONS = ['star', 'museum', 'castle', 'monument', 'worship', 'school'];
+const LANDMARK_ICONS = ['star', 'museum', 'castle', 'ruin', 'monument', 'worship', 'school'];
 const NOT_LANDMARKS = ['artwork', 'school', 'cinema'];
 const FOOTWAYS = ['path', 'track'];
 const INDOORS = ['corridor', 'platform'];
@@ -157,6 +165,9 @@ const COUNTY_ZOOM = 12.5;
 const AIRPORT_ZOOMS: Record<string, number> = { international: 7.5, regional: 9.5, public: 10.5 };
 const SMALL_AIRPORT_ZOOM = 11.5;
 const HOUSES_ZOOM = 13;
+const CAMPUS_ZOOM = 12.5;
+const OWN_ICONS = ['alpine_hut', 'wilderness_hut', 'ruins'];
+const OLD_WALLS = ['castle', 'ruin'];
 const NESTED_PROBES = 12;
 const NESTED_MISSES = 0.25;
 const HELIPAD_ZOOM = 14;
@@ -231,6 +242,10 @@ function clipShape(shape: Shape, width: number, height: number): Shape {
 
 function isBridge(properties: GeoJSONFeature['properties']): boolean {
   return properties.brunnel === 'bridge';
+}
+
+function isCycleway({ class: roadClass, subclass, bicycle }: GeoJSONFeature['properties']): boolean {
+  return subclass === 'cycleway' || (roadClass === 'path' && subclass === 'path' && bicycle === 'designated');
 }
 
 function withoutSeams(pieces: Shape[]): Shape[] {
@@ -364,7 +379,16 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
       .filter(({ properties }) => (properties.brunnel === 'tunnel') === tunnel)
       .map(({ geometry, properties }) => {
         const shape = toShape(map, geometry);
-        return { shape, kind: roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom()), bridge: isBridge(properties), unfinished: String(properties.class).endsWith('_construction') };
+        const kind = roadKind(String(properties.class), String(properties.subclass), shape, map.getZoom());
+        return {
+          shape,
+          kind,
+          bridge: isBridge(properties),
+          unfinished: String(properties.class).endsWith('_construction'),
+          ramp: Number(properties.ramp) === 1,
+          cycle: kind === 'path' && isCycleway(properties),
+          rough: kind !== 'path' && properties.surface === 'unpaved',
+        };
       })
       .filter((road) => onScreen(road.shape)),
   );
@@ -450,6 +474,7 @@ export function prepareScene(map: MapLibreMap, features: MapFeatures, title = ''
     tracks: plots(features.tracks),
     playgrounds: plots(features.playgrounds),
     grounds: plots(features.grounds),
+    campuses: map.getZoom() >= CAMPUS_ZOOM ? plots(features.campuses) : [],
     military: plots(features.military).filter((shape) => ringArea(shape[0].points) >= SMALLEST_BASE),
     reserves: map.getZoom() >= RESERVE_ZOOM ? plots(features.reserves) : [],
     railTunnels: map.getZoom() < RAIL_TUNNEL_ZOOM ? shapes(geometries(features.railTunnels)) : [],
@@ -524,10 +549,10 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
       if (!visible(point) || seenPoi.has(key)) return [];
       seenPoi.add(key);
       const subclass = String(feature.properties.subclass);
-      const icon = (subclass === 'alpine_hut' || subclass === 'wilderness_hut' ? POI_ICONS[subclass] : POI_ICONS[String(feature.properties.class)]) ?? 'star';
+      const icon = (OWN_ICONS.includes(subclass) ? POI_ICONS[subclass] : POI_ICONS[String(feature.properties.class)]) ?? 'star';
       const fame = LANDMARK_ICONS.includes(icon) && !NOT_LANDMARKS.includes(subclass) ? Object.keys(feature.properties).filter((key) => FOREIGN_NAME.test(key)).length : 0;
       if (STATE_CLASSES.includes(String(feature.properties.class)) && fame < LEAST_STATE_FAME) return [];
-      return [{ name: name(feature), icon, rank: icon === 'castle' ? 0 : Number(feature.properties.rank ?? 99), point, fame }];
+      return [{ name: name(feature), icon, rank: OLD_WALLS.includes(icon) ? 0 : Number(feature.properties.rank ?? 99), point, fame }];
     })
     .sort((first, second) => first.rank - second.rank);
 
@@ -621,7 +646,20 @@ function prepareNames(map: MapLibreMap, features: MapFeatures, width: number, he
     })
     .sort((first, second) => Number(!first.name) - Number(!second.name));
 
+  const waymarks = features.waymarks.flatMap(({ geometry, properties }): Waymark[] => {
+    if (geometry.type !== 'Point') return [];
+    const point = project(geometry.coordinates);
+    return visible(point) ? [{ kind: properties.subclass === 'guidepost' ? 'post' : 'water', point }] : [];
+  });
+  const outline = (line: Position[]) => line.map(project);
+  const nearView = ({ points: way }: BorderName) => {
+    const [left, top, right, bottom] = boundsOf(way);
+    return right > 0 && bottom > 0 && left < width && top < height;
+  };
+
   return {
+    waymarks,
+    borderNames: borderNames(features.borders, language, outline).filter(nearView),
     streetNames: wayNames.filter((label) => !(label.kind === 'service' && inCarPark(label)) && !(label.kind === 'trail' && onRoads.has(label.name))),
     liftNames: wayNames.filter((label) => label.kind === 'aerialway'),
     ferryNames: wayNames.filter((label) => label.kind === 'ferry'),

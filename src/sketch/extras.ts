@@ -101,6 +101,7 @@ export async function drawExtras(drawing: Drawing, preview: boolean, cancelled: 
   const furniture = settings.compass ? furnitureBoxes(sheetWidth, sheetHeight, area, scene.bearing) : [];
   placer.add(furniture);
   const taken = [...furniture, ...sheet.reserved.map(([left, top, right, bottom]): Box => [left + trim, top + trim, right + trim, bottom + trim]), ...(creditBox ? [creditBox] : [])];
+  drawing.furniture = taken;
   const busy = [...scene.routes.flatMap(({ points }) => spaced(points, 10).map(({ x, y }): Point => [x, y])), ...pins.flatMap(({ point }) => Array<Point>(PIN_WEIGHT).fill(point))];
   const locator = settings.locator && !scene.land.length ? scene.locator : null;
   const locatorArea = locator ? clearestBox(locatorBox(area, locator, title && sheet.title && settings.titleLayout === 'corner' ? sheet.title.bottom + trim : 0), area, taken, busy) : null;

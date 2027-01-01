@@ -3,6 +3,7 @@ import { DETAIL_ZOOM, readFeatures } from '../features';
 import { loadHouses, type Details } from '../houses';
 import { prepareScene, drawSketch, cancelSketch, type Scene } from '../sketch';
 import { loadDetails, prepareCountryScene } from '../countries';
+import { loadNeighbours } from '../borders';
 import { findLocator } from '../locator';
 import { loadTerrain, type Terrain } from '../terrain';
 import { find, frame, gaps, loading, map, paper, pickerBox, settings, state, titleInput } from './state';
@@ -96,7 +97,7 @@ export function makeScene(details: Details | null = null, terrain?: Terrain | nu
 }
 
 export async function sceneData() {
-  if (state.countryMode) await loadDetails(map);
+  await (state.countryMode ? loadDetails(map) : loadNeighbours(map));
   return Promise.all([state.countryMode ? null : loadHouses(map), terrainFor()]);
 }
 

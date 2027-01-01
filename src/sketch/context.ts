@@ -24,6 +24,7 @@ export type Drawing = {
   decor: Options;
   text: string;
   names: [number, number, number, number][];
+  furniture: [number, number, number, number][];
   shownNames: Set<string> | null;
   coveredTowns: Set<string>;
   outlineWidth: number;

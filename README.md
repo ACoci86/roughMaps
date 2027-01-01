@@ -109,7 +109,7 @@ Everything about the sheet itself:
 - **Paper** in lots of sizes:
   - Print: A5, A4, A3, A2, postcard and a 30 cm square
   - US print: Letter, Tabloid and a 4 × 6 postcard
-  - Ready-made frames: 20 × 30 cm, 30 × 40 cm, 50 × 70 cm, 18 × 24 in and 24 × 36 in
+  - Ready-made frames: 13 × 18 cm, 20 × 30 cm, 30 × 40 cm, 40 × 50 cm, 50 × 70 cm, 70 × 100 cm, 8 × 10 in, 11 × 14 in, 16 × 20 in, 18 × 24 in and 24 × 36 in
   - Screens: phone and iPad wallpapers, 1080p, 1440p and 4K desktops
   - Social: Instagram post, Instagram story and a square post
   - Or type your own size in millimetres or inches
@@ -156,7 +156,7 @@ roughMaps stands on a lot of open data that people share for free:
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 - Map tiles by [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org)
-- Countries, lakes and rivers from [Natural Earth](https://www.naturalearthdata.com)
+- Countries, seas, mountains, lakes and rivers from [Natural Earth](https://www.naturalearthdata.com)
 - Elevation from [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), built from USGS, Copernicus and other open data
 - Fonts from [Google Fonts](https://fonts.google.com), all under open font licenses
 - Single-line plotter fonts: the Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards. The format of the font data was originally created by James Hurt, Cognition, Inc.

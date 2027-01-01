@@ -154,6 +154,15 @@ const ICONS: Record<string, Draw> = {
     ),
     generator.path(`M${centerX - 1.6} ${centerY + 5}L${centerX - 1.6} ${centerY + 1.4}L${centerX} ${centerY}L${centerX + 1.6} ${centerY + 1.4}L${centerX + 1.6} ${centerY + 5}`, options),
   ],
+  ruin: (centerX, centerY, options) => [
+    generator.path(
+      `M${centerX - 5.6} ${centerY + 5}L${centerX - 5.6} ${centerY - 4.6}L${centerX - 4} ${centerY - 5.4}L${centerX - 3.4} ${centerY - 3.2}L${centerX - 2} ${centerY - 3.8}L${centerX - 1.2} ${centerY - 1.2}` +
+        `L${centerX + 0.4} ${centerY - 0.4}L${centerX + 1} ${centerY + 2}L${centerX + 2.2} ${centerY + 2.6}L${centerX + 2.6} ${centerY + 5}Z`,
+      options,
+    ),
+    generator.path(`M${centerX - 3.8} ${centerY + 5}L${centerX - 3.8} ${centerY + 1.8}L${centerX - 2.7} ${centerY + 0.6}L${centerX - 1.6} ${centerY + 1.8}L${centerX - 1.6} ${centerY + 5}`, options),
+    generator.path(`M${centerX + 3.8} ${centerY + 5}L${centerX + 4.1} ${centerY + 3.2}L${centerX + 5.8} ${centerY + 3.5}L${centerX + 6} ${centerY + 5}Z`, options),
+  ],
   monument: (centerX, centerY, options) => [
     generator.path(`M${centerX - 1.8} ${centerY + 3}L${centerX - 1.1} ${centerY - 4.4}L${centerX} ${centerY - 6.4}L${centerX + 1.1} ${centerY - 4.4}L${centerX + 1.8} ${centerY + 3}Z`, options),
     generator.path(`M${centerX - 4.2} ${centerY + 5.2}L${centerX - 4.2} ${centerY + 3}L${centerX + 4.2} ${centerY + 3}L${centerX + 4.2} ${centerY + 5.2}Z`, options),

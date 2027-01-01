@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { giveCrimea } from './crimea.mjs';
 import { acrossDateLine } from './dateline.mjs';
+import { peakName, rangeName, seaName } from './land-names.mjs';
 import { lakeName, riverName } from './water-names.mjs';
 
 const folder = process.argv[2];
@@ -15,6 +16,10 @@ const round = (n, digits = 2) => Math.round(n * 10 ** digits) / 10 ** digits;
 const TOLERANCE = 0.012;
 const DETAIL_TOLERANCE = 0.0015;
 const WATER_TOLERANCE = 0.003;
+const WIDE_TOLERANCE = 0.2;
+const NARROW_TOLERANCE = 0.06;
+const WIDE_RANK = 4;
+const PEAK_RANK = 7;
 
 function away([px, py], [ax, ay], [bx, by]) {
   const dx = bx - ax;
@@ -137,11 +142,18 @@ function mainBounds(shapes, capital) {
   const sizes = shapes.map((rings) => size(rings[0]));
   const biggest = Math.max(...sizes);
   const [bw, bs, be, bn] = boxOf(shapes[anchorOf(shapes, sizes, capital)][0]);
-  const close = ([w, s, e, n]) => w < be + 2.5 && e > bw - 2.5 && s < bn + 2.5 && n > bs - 2.5;
+  const beside = ([w, s, e, n], [west, south, east, north]) => w < east + 2.5 && e > west - 2.5 && s < north + 2.5 && n > south - 2.5;
+  const boxes = shapes.map((rings) => boxOf(rings[0]));
+  const linked = new Set(boxes.keys().filter((i) => beside(boxes[i], [bw, bs, be, bn])));
+  const sizeable = [...boxes.keys()].filter((i) => sizes[i] >= biggest * 0.01);
+  for (let before = -1; before !== linked.size; ) {
+    before = linked.size;
+    for (const i of sizeable) if (sizeable.some((j) => linked.has(j) && beside(boxes[i], boxes[j]))) linked.add(i);
+  }
   let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
   shapes.forEach((rings, i) => {
     const large = sizes[i] >= biggest * 0.2 && sizes[i] >= 0.5;
-    if (!large && !close(boxOf(rings[0]))) return;
+    if (!large && !linked.has(i)) return;
     for (const [x, y] of rings[0]) {
       w = Math.min(w, x);
       s = Math.min(s, y);
@@ -234,6 +246,8 @@ const outlines = outlinesOf('ne_50m_admin_0_countries', false);
 const details = outlinesOf('ne_10m_admin_0_countries', true);
 
 const NO_COUNTRY = ['Siachen Glacier'];
+const CODES = { Kosovo: 'XKK XK' };
+const codesOf = ({ ADMIN: name, ISO_A3_EH: three, ISO_A2_EH: two }) => CODES[name] ?? (/^[A-Z]{3}$/.test(three) && /^[A-Z]{2}$/.test(two) ? `${three} ${two}` : '');
 const NAME_KEYS = ['NAME_EN', 'NAME_LONG', 'ADMIN', 'NAME', 'NAME_CIAWF', 'NAME_SORT', 'NAME_ALT', 'FORMAL_EN'];
 
 const countries = load('ne_50m_admin_0_countries')
@@ -252,6 +266,7 @@ const countries = load('ne_50m_admin_0_countries')
       [round(p.LABEL_X), round(p.LABEL_Y)],
       withCapital(mainBounds(detail, capital), capital, detail),
       shapes,
+      codesOf(p),
       detail,
     ];
   })
@@ -276,6 +291,22 @@ const rivers = load('ne_50m_rivers_lake_centerlines')
   .filter(({ properties: p }) => p.featurecla !== 'Lake Centerline')
   .map(({ properties: p, geometry }) => [riverName(p.name), p.scalerank ?? 9, lines(geometry)])
   .filter(([, , parts]) => parts.length);
+
+const wide = (rank) => (rank <= WIDE_RANK ? WIDE_TOLERANCE : NARROW_TOLERANCE);
+
+const seas = load('ne_10m_geography_marine_polys')
+  .map(({ properties: p, geometry }) => [seaName(p), p.scalerank, polygons(geometry, false, wide(p.scalerank))])
+  .filter(([name, , shapes]) => name && shapes.length);
+
+const ranges = load('ne_10m_geography_regions_polys')
+  .filter(({ properties: p }) => p.FEATURECLA === 'Range/mtn')
+  .map(({ properties: p, geometry }) => [rangeName(p), p.SCALERANK, polygons(geometry, false, wide(p.SCALERANK))])
+  .filter(([name, , shapes]) => name && shapes.length);
+
+const peaks = load('ne_10m_geography_regions_elevation_points')
+  .filter(({ properties: p }) => p.featurecla === 'mountain' && p.name && p.scalerank <= PEAK_RANK)
+  .sort((first, second) => first.properties.scalerank - second.properties.scalerank || second.properties.elevation - first.properties.elevation)
+  .map(({ properties: p, geometry: { coordinates: [x, y] } }) => [peakName(p.name), round(x), round(y)]);
 
 const CELL = 15;
 const waterFolder = new URL('../public/waters/', import.meta.url);
@@ -309,5 +340,5 @@ for (const { properties: p, geometry } of [...load('ne_10m_rivers_lake_centerlin
 for (const [key, cell] of cells) writeFileSync(new URL(`${key}.json`, waterFolder), JSON.stringify(cell));
 
 writeFileSync(new URL('../public/countries.json', import.meta.url), JSON.stringify(countries));
-writeFileSync(new URL('../public/nature.json', import.meta.url), JSON.stringify({ lakes, rivers, cells: [...cells.keys()].sort() }));
-console.log(`Wrote ${countries.length} countries, ${lakes.length} lakes, ${rivers.length} rivers`);
+writeFileSync(new URL('../public/nature.json', import.meta.url), JSON.stringify({ lakes, rivers, cells: [...cells.keys()].sort(), seas, ranges, peaks }));
+console.log(`Wrote ${countries.length} countries, ${lakes.length} lakes, ${rivers.length} rivers, ${seas.length} seas, ${ranges.length} mountain ranges, ${peaks.length} peaks`);

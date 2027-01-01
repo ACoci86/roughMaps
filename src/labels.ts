@@ -4,6 +4,7 @@ import type { Poi, Shape } from './sketch/scene';
 import { accentHidesLetter, borrowedLetters, canDrawAccents, drawAccent, hasAccent, withoutAccents } from './accents';
 import { HERSHEY_FONTS } from './hershey';
 import { inLatin, inLocal, withoutUpright } from './latin';
+import type { Room } from './regions';
 import { boundsOf, finder, insideRing, insideShape, lineDistance, lineLength, spaced, splitPieces } from './shapes';
 
 export const LABEL_LANGUAGES = [
@@ -110,7 +111,7 @@ function landmarksOf(scene: Scene): Poi[] {
 }
 
 function allLabels(scene: Scene): string[] {
-  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? []), ...(scene.airports ?? []), ...(scene.ridgeNames ?? []), ...(scene.liftNames ?? []), ...(scene.ferryNames ?? []), ...(scene.viewpoints ?? []), ...(scene.houseNumbers ?? []), ...landmarksOf(scene)].map((label) => label.name);
+  return [...scene.places, ...scene.waterNames, ...scene.streetNames, ...scene.peaks, ...(scene.stations ?? []), ...(scene.parkNames ?? []), ...(scene.airports ?? []), ...(scene.ridgeNames ?? []), ...(scene.liftNames ?? []), ...(scene.ferryNames ?? []), ...(scene.viewpoints ?? []), ...(scene.houseNumbers ?? []), ...(scene.seas ?? []), ...(scene.ranges ?? []), ...landmarksOf(scene)].map((label) => label.name).concat((scene.borderNames ?? []).flatMap(({ left, right }) => [left, right]));
 }
 
 export async function loadLabelFonts(scene: Scene, chosen: string): Promise<void> {
@@ -232,6 +233,22 @@ const FERRY_GAP = 140;
 const MOST_VIEWS = 12;
 const VIEW_GAP = 90;
 const VIEW_REACH = 7;
+const SEA_SIZES = [31, 26, 21, 17, 14];
+const RANGE_SIZES = [21, 18, 15, 13];
+const SPREAD = 0.14;
+const ARCH = 0.14;
+const ARCH_ROOM = 1.25;
+const OWN_SHARE = 0.8;
+const STEEPEST = 1.4;
+const LEVEL_LATER = 1.5;
+const MAIN_PLACES = ['nation-focus', 'nation', 'capital', 'city-dot', 'city'];
+const BORDER_NAME_SIZES = [19, 16, 14];
+const BORDER_SPREAD = 0.22;
+const BORDER_SHIFTS = [17, 23, 30];
+const BORDER_ROOM = 0.95;
+const BORDER_GAP = 420;
+const BORDER_STEP = 45;
+const MOST_BORDER_NAMES = 2;
 const NUMBER_SIZE = 10.5;
 const MOST_NUMBERS = 500;
 
@@ -394,9 +411,38 @@ function sameStation(first: string, second: string): boolean {
   return long.includes(short) && !OTHER_SIDE.test(long.replace(short, ' '));
 }
 
-function along(context: CanvasRenderingContext2D, text: string, points: Point[], size: number, family: string): Glyph[] | null {
+function sideOf([x, y]: Point, points: Point[]): 1 | -1 {
+  let [least, side]: [number, 1 | -1] = [Infinity, 1];
+  for (let index = 1; index < points.length; index++) {
+    const [fromX, fromY] = points[index - 1];
+    const [alongX, alongY] = [points[index][0] - fromX, points[index][1] - fromY];
+    const place = Math.min(1, Math.max(0, ((x - fromX) * alongX + (y - fromY) * alongY) / (alongX ** 2 + alongY ** 2 || 1)));
+    const distance = Math.hypot(x - fromX - alongX * place, y - fromY - alongY * place);
+    if (distance >= least) continue;
+    least = distance;
+    side = alongX * (y - fromY) - alongY * (x - fromX) >= 0 ? 1 : -1;
+  }
+  return side;
+}
+
+function partOf(points: Point[], middle: number, share: number): Point[] {
+  const total = lineLength(points);
+  const [from, to] = [total * Math.max(0, middle - share / 2), total * Math.min(1, middle + share / 2)];
+  const steps = spaced(points, STRETCH_STEP).map(({ x, y }, index) => ({ point: [x, y] as Point, at: (index + 0.5) * STRETCH_STEP }));
+  return steps.filter(({ at }) => at >= from && at <= to).map(({ point }) => point);
+}
+
+function arched([x, y]: Point, wide: number, seed: number): Point[] {
+  const rise = (seed - 0.5) * ARCH * wide;
+  return Array.from({ length: 17 }, (_, step): Point => {
+    const place = step / 8 - 1;
+    return [x + (place * wide) / 2, y + rise * (place ** 2 - 0.3)];
+  });
+}
+
+function along(context: CanvasRenderingContext2D, text: string, points: Point[], size: number, family: string, spread = 0): Glyph[] | null {
   const length = lineLength(points);
-  const widths = [...text].map((character) => context.measureText(measured(character, family)).width);
+  const widths = [...text].map((character) => context.measureText(measured(character, family)).width + spread);
   const total = JOINED.test(text) ? context.measureText(text).width : widths.reduce((sum, width) => sum + width, 0);
   if (total > length * 0.85) return null;
   const ordered = flipped(points, (length - total) / 2, (length + total) / 2) ? [...points].reverse() : points;
@@ -450,6 +496,7 @@ export function layoutLabels(
   chosen: string,
   contours: Label[] = [],
   icons = true,
+  rooms: { seas: Room[]; ranges: Room[] } = { seas: [], ranges: [] },
 ): PlacedLabel[] {
   const placed: PlacedLabel[] = [];
   const furniture = placer.copy();
@@ -511,15 +558,64 @@ export function layoutLabels(
     }
   };
 
+  const beyondBorder = (scene.borderNames ?? []).map(({ points }) => points);
+  const borderSpots = new Map<string, Point[]>();
+  const nearestBorder = ([x, y]: Point) => beyondBorder.reduce((least, points) => Math.min(least, lineDistance([x, y], points)), Infinity);
+  const placeBorderName = (name: string, points: Point[], side: 1 | -1) => {
+    const spots = borderSpots.get(name) ?? [];
+    if (!name || spots.length >= MOST_BORDER_NAMES) return;
+    const family = labelFamily(name, scene.center, chosen);
+    const put = (glyphs: Glyph[], size: number) => {
+      const boxes = glyphBoxes(glyphs, size);
+      const middle = middleOf(glyphs);
+      if (spots.some((spot) => Math.hypot(spot[0] - middle[0], spot[1] - middle[1]) < BORDER_GAP)) return false;
+      const clear = boxes.every(([left, top, right, bottom]) => {
+        const centre: Point = [(left + right) / 2, (top + bottom) / 2];
+        return sideOf(centre, points) === side && nearestBorder(centre) >= size * BORDER_ROOM;
+      });
+      if (!clear || !placer.tryAdd(boxes)) return false;
+      borderSpots.set(name, [...spots, middle]);
+      placed.push({ glyphs, size, bold: true, role: 'place', family });
+      return true;
+    };
+    for (const base of BORDER_NAME_SIZES) {
+      const size = Math.round(base * scale * 10) / 10;
+      context.font = textFont(size, true, family);
+      const wide = context.measureText(measured(name, family)).width + [...name].length * size * BORDER_SPREAD;
+      for (const arc of calmStretches(points, wide, scene).map(gentle)) {
+        for (const shift of BORDER_SHIFTS) {
+          const glyphs = along(context, name, shifted(arc, shift * side), size, family, size * BORDER_SPREAD)?.filter(({ text }) => text !== ' ');
+          if (glyphs?.length && put(glyphs, size)) return;
+        }
+      }
+    }
+    const size = Math.round(BORDER_NAME_SIZES[BORDER_NAME_SIZES.length - 1] * scale * 10) / 10;
+    context.font = textFont(size, true, family);
+    const wide = context.measureText(measured(name, family)).width + [...name].length * size * BORDER_SPREAD;
+    for (const { x, y, alongX, alongY } of spaced(points, BORDER_STEP)) {
+      const reach = (Math.abs(alongY) * wide) / 2 + Math.abs(alongX) * size * 0.5 + size * 1.2;
+      const [middleX, middleY] = [x - alongY * reach * side, y + alongX * reach * side];
+      const glyphs = along(context, name, [[middleX - wide, middleY], [middleX + wide, middleY]], size, family, size * BORDER_SPREAD)?.filter(({ text }) => text !== ' ');
+      if (glyphs?.length && put(glyphs, size)) return;
+    }
+  };
+  const placeBorderNames = () => {
+    const byLength = [...(scene.borderNames ?? [])].sort((first, second) => lineLength(second.points) - lineLength(first.points));
+    for (const { left, right, points } of byLength) {
+      placeBorderName(left, points, -1);
+      placeBorderName(right, points, 1);
+    }
+  };
+
   const isSmallIsland = (label: Label) => SMALL_ISLANDS.includes(label.kind);
   const isPart = (label: Label) => TOWN_PARTS.includes(label.kind);
   const partGap = Math.min(WIDEST_PART_GAP, Math.max(0, scene.places.filter(isPart).length - CALM_PARTS) * PART_GAP_GROWTH);
   const parts: Point[] = [];
   const farms: Point[] = [];
-  scene.places
-    .filter((label) => !isSmallIsland(label))
-    .sort((first, second) => (PLACE_SIZES[second.kind] ?? 18) - (PLACE_SIZES[first.kind] ?? 18))
-    .forEach((label) => {
+  const inOrder = scene.places.filter((label) => !isSmallIsland(label)).sort((first, second) => (PLACE_SIZES[second.kind] ?? 18) - (PLACE_SIZES[first.kind] ?? 18));
+  const isBig = (label: Label) => MAIN_PLACES.includes(label.kind);
+  const placeSettlements = (labels: Label[]) =>
+    labels.forEach((label) => {
       const [x, y] = label.points[0];
       if (isPart(label) && parts.some((part) => Math.hypot(part[0] - x, part[1] - y) < partGap)) return;
       const isFarm = label.kind === 'isolated_dwelling';
@@ -529,6 +625,9 @@ export function layoutLabels(
       if (isPart(label) && placed.length > before) parts.push([x, y]);
       if (isFarm && placed.length > before) farms.push([x, y]);
     });
+  placeSettlements(inOrder.filter(isBig));
+  placeBorderNames();
+  placeSettlements(inOrder.filter((label) => !isBig(label)));
 
   const placePeak = (peak: Peak) => {
     const [peakX, peakY] = peak.point;
@@ -554,10 +653,44 @@ export function layoutLabels(
       return;
     }
   };
+  const onLand = finder(scene.land, scene.height);
+  const placeWide = ({ name, spots, axis, within, seed }: Room, sizes: number[], role: 'water' | 'terrain') => {
+    const family = labelFamily(name, scene.center, chosen);
+    const place = (line: Point[], size: number) => {
+      const glyphs = along(context, name, line, size, family, size * SPREAD)?.filter(({ text }) => text !== ' ');
+      if (!glyphs || glyphs.filter(({ centerX, centerY }) => within([centerX, centerY])).length < glyphs.length * OWN_SHARE) return false;
+      const boxes = glyphBoxes(glyphs, size);
+      if (role === 'water' && boxes.some(([left, top, right, bottom]) => [[left, top], [right, top], [left, bottom], [right, bottom]].some(([x, y]) => onLand([x, y])))) return false;
+      if (!placer.tryAdd(boxes)) return false;
+      placed.push({ glyphs, size, bold: false, role, family });
+      return true;
+    };
+    const made = sizes.map((base) => {
+      const size = Math.round(base * scale * 10) / 10;
+      context.font = textFont(size, false, family);
+      const wide = (context.measureText(measured(name, family)).width + name.length * size * SPREAD) * ARCH_ROOM;
+      const long = axis ? lineLength(axis) : 0;
+      const parts = axis && long >= wide ? [0, -1, 1].map((side) => partOf(axis, 0.5 + (side * (long - wide)) / long / 4, wide / long)) : [];
+      return { size, level: spots.map((spot) => arched(spot, wide, seed)), slanted: parts.map(gentle) };
+    });
+    const steep = axis !== null && Math.abs(axis[axis.length - 1][1] - axis[0][1]) > Math.abs(axis[axis.length - 1][0] - axis[0][0]) * STEEPEST;
+    const tries = made
+      .flatMap(({ size, level, slanted }, index) => [
+        ...level.map((line) => ({ line, size, turn: role === 'water' ? index : index + LEVEL_LATER })),
+        ...slanted.map((line) => ({ line, size, turn: role === 'water' && steep ? index + made.length : index + 0.1 })),
+      ])
+      .sort((first, second) => first.turn - second.turn);
+    for (const { line, size } of tries) {
+      context.font = textFont(size, false, family);
+      if (place(line, size)) return;
+    }
+  };
+  rooms.seas.forEach((sea) => placeWide(sea, SEA_SIZES, 'water'));
   [...scene.peaks]
     .sort((first, second) => Number(first.kind === 'saddle') - Number(second.kind === 'saddle') || (second.ele ?? 0) - (first.ele ?? 0) || second.name.length - first.name.length)
     .slice(0, MAXIMUM_PEAKS)
     .forEach(placePeak);
+  rooms.ranges.forEach((range) => placeWide(range, RANGE_SIZES, 'terrain'));
 
   const placeMarked = (label: Label, base: number, bold: boolean, reach: number, kind: MarkKind): boolean => {
     const [x, y] = label.points[0];

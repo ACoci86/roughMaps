@@ -44,6 +44,7 @@ export type SketchSettings = {
   buildingDensity: number;
   labels: boolean;
   doodles: boolean;
+  mountains: boolean;
   poster: boolean;
   compass: boolean;
   border: boolean;
@@ -86,6 +87,7 @@ export const DEFAULT_SETTINGS: SketchSettings = {
   buildingDensity: 1,
   labels: true,
   doodles: true,
+  mountains: true,
   poster: true,
   compass: true,
   border: false,

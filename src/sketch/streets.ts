@@ -3,10 +3,10 @@ import { spaced } from '../shapes';
 import type { StyleSpec } from '../styles';
 import type { Areas } from './areas';
 import { blockLift } from './blocks';
-import { beside, drawDecks, drawRails, planBridges } from './bridges';
+import { beside, drawDecks, drawRails, planBridges, type RoadWidth } from './bridges';
 import type { Drawing } from './context';
 import { sceneTrails } from './layers';
-import type { Scene, Shape } from './scene';
+import type { Road, Scene, Shape } from './scene';
 import { drawHighlights } from './highlights';
 import { drawTracks } from './rails';
 import { colorGap, fade, isDark, lineInk, mix } from './settings';
@@ -32,6 +32,10 @@ const NEAR_ZOOM = 15;
 const WIDE_TUNNEL = 3;
 const TRAIL_GAP = 125;
 const WOOD_TRAIL = 1.1;
+const RAMP_SHARE = 0.55;
+const CYCLE_WIDER = 1.35;
+const ROUGH_EDGE = [6, 4];
+const ROUGH_ROAD = [9, 3];
 
 function drawStairs(drawing: Drawing, inner: number): void {
   const { scene, style, context, roughness, steps } = drawing;
@@ -72,10 +76,25 @@ function drawStairs(drawing: Drawing, inner: number): void {
   }
 }
 
-function roadWidths({ scene, style }: Drawing, inner: number): (kind: string) => number {
+function roadWidths({ scene, style }: Drawing, inner: number): RoadWidth {
   const scale = 2 ** (scene.zoom - 16);
   const { trail, scale: share = 1 } = style.road;
-  return (kind) => (kind === 'path' && trail ? Math.max(trail, ROAD_WIDTHS.path * scale) * inner : Math.max(FAR_WIDTHS[kind] ?? 0.6, (ROAD_WIDTHS[kind] ?? 1) * scale) * inner * share);
+  return (kind, ramp = false) => {
+    if (kind === 'path' && trail) return Math.max(trail, ROAD_WIDTHS.path * scale) * inner;
+    return Math.max(FAR_WIDTHS[kind] ?? 0.6, (ROAD_WIDTHS[kind] ?? 1) * scale) * inner * share * (ramp ? RAMP_SHARE : 1);
+  };
+}
+
+function byWidth(roads: Road[], roadWidth: RoadWidth): { kind: string; width: number; shapes: Shape[] }[] {
+  const groups = new Map<string, { kind: string; width: number; shapes: Shape[] }>();
+  for (const { shape, kind, ramp } of roads) {
+    const width = roadWidth(kind, ramp);
+    const name = `${kind}|${width}`;
+    const group = groups.get(name);
+    if (group) group.shapes.push(shape);
+    else groups.set(name, { kind, width, shapes: [shape] });
+  }
+  return [...groups.values()];
 }
 
 export function quietness(scene: Scene): number {
@@ -135,23 +154,27 @@ function drawRoads(drawing: Drawing, inner: number): void {
   const laneEdge = farEdge > 0 ? ((farEdge * LANE_EDGE) / FAR_EDGE) * quietness(scene) : 0;
   const trailDash = roadStyle.trail ? [roadStyle.trail * 3.5, roadStyle.trail * 2.2] : [4, 3];
   const roads = scene.roads
-    .map((road, index) => ({ ...road, index, width: roadWidth(road.kind) }))
+    .map((road, index) => ({ ...road, index, width: roadWidth(road.kind, road.ramp) }))
     .filter((road) => road.kind !== 'stairs' && (!road.unfinished || road.kind === 'path'))
     .sort((first, second) => first.width - second.width);
 
+  const edged = roadStyle.edgeRatio > 0;
   const trails = sceneTrails(scene);
   for (const road of roads) {
+    const roughEdge = road.rough ? ROUGH_EDGE : undefined;
     if (road.kind === 'path') {
+      const wide = road.cycle ? road.width * CYCLE_WIDER : road.width;
+      const dash = road.cycle ? [trailDash[0] * 2.4, trailDash[1] * 0.75] : trailDash;
       const trail = trails.get(road.index);
-      if (trail) drawTrail(drawing, trail.wooded, Math.max(WOOD_TRAIL * inner * trailSize(scene.zoom), road.width), trailDash);
+      if (trail) drawTrail(drawing, trail.wooded, Math.max(WOOD_TRAIL * inner * trailSize(scene.zoom), wide), dash);
       const shape = trail?.open ?? road.shape;
       if (!shape.length) continue;
       sketched(() =>
-        paint(line('road', shape, road.index), { stroke: roadStyle.path, strokeWidth: road.width, strokeLineDash: trailDash }),
+        paint(line('road', shape, road.index), { stroke: roadStyle.path, strokeWidth: wide, strokeLineDash: dash }),
       );
-    } else if (roadStyle.edgeRatio > 0) {
+    } else if (edged) {
       sketched(() =>
-        paint(line('road', road.shape, road.index), { stroke: roadStyle.edge, strokeWidth: road.width + 2 * Math.max(road.width * roadStyle.edgeRatio, FAR_WIDTHS[road.kind] ? farEdge : road.kind === 'minor' ? laneEdge : 0) }),
+        paint(line('road', road.shape, road.index), { stroke: roadStyle.edge, strokeWidth: road.width + 2 * Math.max(road.width * roadStyle.edgeRatio, FAR_WIDTHS[road.kind] ? farEdge : road.kind === 'minor' ? laneEdge : 0), strokeLineDash: roughEdge }),
       );
     }
   }
@@ -161,7 +184,7 @@ function drawRoads(drawing: Drawing, inner: number): void {
       paint(line('road', road.shape, road.index), {
         stroke: roadFill ?? roadStyle.colors?.[road.kind] ?? roadStyle.fill,
         strokeWidth: road.width,
-        strokeLineDash: roadStyle.dash,
+        strokeLineDash: roadStyle.dash ?? (road.rough && !edged ? ROUGH_ROAD : undefined),
       }),
     );
   }
@@ -170,15 +193,9 @@ function drawRoads(drawing: Drawing, inner: number): void {
 function drawUnfinished(drawing: Drawing, inner: number): void {
   const { scene, style } = drawing;
   const roadWidth = roadWidths(drawing, inner);
-  const byKind = new Map<string, Shape[]>();
-  for (const { shape, kind, unfinished } of scene.roads) {
-    if (!unfinished || kind === 'path' || kind === 'stairs') continue;
-    const list = byKind.get(kind);
-    if (list) list.push(shape);
-    else byKind.set(kind, [shape]);
-  }
-  for (const [kind, shapes] of byKind) {
-    const width = Math.max(1, roadWidth(kind) * 0.7);
+  const roads = scene.roads.filter(({ unfinished, kind }) => unfinished && kind !== 'path' && kind !== 'stairs');
+  for (const { kind, width: whole, shapes } of byWidth(roads, roadWidth)) {
+    const width = Math.max(1, whole * 0.7);
     const { colors, edge, fill } = style.road;
     const stroke = [colors?.[kind], edge, fill].find((color) => color && colorGap(color, style.paper) > UNFINISHED_GAP) ?? lineInk(style);
     drawDashes(drawing, shapes, stroke, width, [2.5 + width * 1.2, 2 + width]);
@@ -189,10 +206,7 @@ function drawRoadTunnels(drawing: Drawing, inner: number): void {
   const { scene, style } = drawing;
   const roadWidth = roadWidths(drawing, inner);
   const { colors, edge, fill } = style.road;
-  const byKind = new Map<string, Shape[]>();
-  for (const { shape, kind } of scene.roadTunnels ?? []) byKind.set(kind, [...(byKind.get(kind) ?? []), shape]);
-  for (const [kind, shapes] of byKind) {
-    const width = roadWidth(kind);
+  for (const { kind, width, shapes } of byWidth(scene.roadTunnels ?? [], roadWidth)) {
     const stroke = [edge, colors?.[kind], fill].find((color) => color && colorGap(color, style.paper) > UNFINISHED_GAP) ?? lineInk(style);
     const wide = width >= WIDE_TUNNEL;
     const half = width / 2 + 0.4;
@@ -243,7 +257,7 @@ export function drawStreets(drawing: Drawing, areas: Areas): void {
   const inner = settings.innerStrokeWidth;
   if (inner > 0) {
     const roadWidth = roadWidths(drawing, inner);
-    const bridges = planBridges(drawing, (kind) => roadWidth(kind) * (1 + 2 * Math.max(0, style.road.edgeRatio)));
+    const bridges = planBridges(drawing, (kind, ramp) => roadWidth(kind, ramp) * (1 + 2 * Math.max(0, style.road.edgeRatio)));
     drawDecks(drawing, bridges.under);
     drawTracks(drawing, inner);
     drawRoadTunnels(drawing, inner);

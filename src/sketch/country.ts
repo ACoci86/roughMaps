@@ -1,13 +1,60 @@
-import { onlyFill, onlyLines } from '../ink';
+import { hash, onlyFill, onlyLines } from '../ink';
+import { finder } from '../shapes';
 import type { Areas } from './areas';
 import type { Drawing } from './context';
+import type { Point } from './scene';
 import { drawRipples } from './ground';
 import { drawHighlights } from './highlights';
+import { sceneMounts } from './layers';
 import { colorGap, focusColor, lineInk, mix } from './settings';
 
 const CLEAR_RIVER = 90;
 
 export const bareName = (name: string) => name.replace(/[\s–-]/g, '');
+
+function drawMounts(drawing: Drawing): void {
+  const { scene, style, context, roughness, steps } = drawing;
+  const loose = Math.min(1.4, roughness);
+  const atHome = finder(scene.focus >= 0 ? [scene.land[scene.focus]] : [], scene.height);
+  const homeFill = mix(style.paper, focusColor(style), 0.28);
+  steps.push(() => {
+    const taken = [...drawing.names, ...drawing.furniture];
+    const free = sceneMounts(scene).filter(({ x, y, half, tall }) => !taken.some(([left, top, right, bottom]) => x + half > left && x - half < right && y > top && y - tall < bottom));
+    context.save();
+    context.lineJoin = 'round';
+    context.lineCap = 'round';
+    context.strokeStyle = drawing.reliefInk;
+    for (const { x, y, half, tall, seed } of free) {
+      const shake = (place: number, reach: number) => (hash(seed + place) - 0.5) * reach * loose;
+      const [topX, topY] = [x + shake(1, half * 0.5), y - tall];
+      const [leftX, rightX] = [x - half + shake(2, 2), x + half + shake(3, 2)];
+      const [footLeft, footRight] = [y + shake(4, 2), y + shake(5, 2)];
+      const [bendLeft, bendRight] = [0.5 + shake(6, 0.3), 0.5 + shake(7, 0.3)];
+      const ridge: Point[] = [
+        [leftX, footLeft],
+        [leftX + (topX - leftX) * bendLeft + shake(8, 2.4), footLeft + (topY - footLeft) * bendLeft + shake(9, 2)],
+        [topX, topY],
+        [topX + (rightX - topX) * bendRight + shake(10, 2.4), topY + (footRight - topY) * bendRight + shake(11, 2)],
+        [rightX, footRight],
+      ];
+      context.beginPath();
+      ridge.forEach(([pointX, pointY], index) => (index ? context.lineTo(pointX, pointY) : context.moveTo(pointX, pointY)));
+      context.fillStyle = atHome([x, y]) ? homeFill : style.paper;
+      context.fill();
+      context.lineWidth = 0.95 + 0.25 * hash(seed + 0.1);
+      context.stroke();
+      context.lineWidth = 0.65;
+      context.beginPath();
+      for (const [share, long] of [[0.16, 0.5], [0.42, 0.42], [0.68, 0.28]]) {
+        const [startX, startY] = [topX + (rightX - topX) * share, topY + (footRight - topY) * share];
+        context.moveTo(startX - 0.6, startY + 1.6);
+        context.lineTo(startX - half * 0.16 + shake(share + 12, 1.6), startY + tall * long * (0.8 + 0.4 * hash(seed + share)));
+      }
+      context.stroke();
+    }
+    context.restore();
+  });
+}
 
 export function drawCountry(drawing: Drawing, areas: Areas): void {
   const { scene, style, settings, roughCanvas, roughness, wobble, decor, text, outlineWidth, hasOutline, inked, steps, sketched, shaped, paint, line } = drawing;
@@ -46,6 +93,7 @@ export function drawCountry(drawing: Drawing, areas: Areas): void {
     const width = Math.max(0.7, 2.4 - rank * 0.22) * Math.max(0.4, settings.innerStrokeWidth);
     sketched(() => paint(line('river', shape, index), { stroke: riverInk, strokeWidth: width }));
   });
+  if (settings.mountains) drawMounts(drawing);
   scene.towns.forEach(({ name, point: [townX, townY], capital }, index) => {
     steps.push(() => {
       if (drawing.coveredTowns.has(name) || (drawing.shownNames && !drawing.shownNames.has(bareName(name)))) return;

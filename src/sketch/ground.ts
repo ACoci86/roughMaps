@@ -15,6 +15,7 @@ import { colorGap, fade, lineInk, mix, vividness } from './settings';
 
 const LIVELY_ROOF = 30;
 const CLEAR_ROOF = 60;
+const CAMPUS_SHAKE = 1.2;
 const VINE_PENS = [0.8, 1.15, 1.5];
 const RIPPLE_WIDTHS = [1.1, 0.85, 0.6];
 const STREAM_WIDTHS: Record<string, number> = { river: 5, canal: 4.5, stream: 2, ditch: 1.2, drain: 1.2 };
@@ -97,6 +98,31 @@ function drawGrounds({ scene, style, context, steps }: Drawing): void {
     }
     context.strokeStyle = fade(lineInk(style), 0.55);
     context.lineWidth = 0.9;
+    context.stroke();
+    context.restore();
+  });
+}
+
+function drawCampuses({ scene, style, context, steps }: Drawing): void {
+  const campuses = scene.campuses ?? [];
+  if (!campuses.length) return;
+  const lively = livelyRoof(style);
+  steps.push(() => {
+    context.save();
+    context.lineJoin = 'round';
+    context.beginPath();
+    for (const { points, key = 0 } of campuses.flat()) {
+      points.forEach(([x, y], index) => {
+        const shake = (place: number) => (hash((key % 1000) + index * 1.7 + place) - 0.5) * CAMPUS_SHAKE;
+        if (index) context.lineTo(x + shake(0.2), y + shake(0.6));
+        else context.moveTo(x, y);
+      });
+      context.closePath();
+    }
+    context.fillStyle = lively ? fade(lively, 0.15) : fade(lineInk(style), 0.07);
+    context.fill('evenodd');
+    context.strokeStyle = fade(lineInk(style), 0.38);
+    context.lineWidth = 0.8;
     context.stroke();
     context.restore();
   });
@@ -273,6 +299,7 @@ export function drawGround(drawing: Drawing, areas: Areas): void {
   drawOrchards(drawing);
   areas('sand', scene.sand, () => style.sand);
   drawSpeckles(drawing);
+  drawCampuses(drawing);
   areas('green', scene.green, () => style.park);
   drawGrounds(drawing);
   areas('forest', scene.forest, () => style.wood);

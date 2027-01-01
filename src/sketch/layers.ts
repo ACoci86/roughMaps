@@ -3,6 +3,7 @@ import { rippleLines, type Ripple } from '../ripples';
 import { splitFields } from '../fields';
 import { hash } from '../ink';
 import { plantRows, rowAngle, type Plant } from '../planting';
+import { regionRooms, type Room } from '../regions';
 import { boundsOf, finder, lineLength, spaced } from '../shapes';
 import { spotsFor } from './doodling';
 import type { Line, Point, Scene, Shape, Track } from './scene';
@@ -380,4 +381,48 @@ export const sceneFalls = remembered((scene: Scene): Fall[] => {
     }
     return runs.filter((run) => run.length >= SHORTEST_FALL).map((spots) => ({ spots, key }));
   });
+});
+
+export const sceneSeas = remembered((scene: Scene): Room[] => {
+  if (!scene.seas?.length) return [];
+  const dry = finder(scene.land, scene.height);
+  return regionRooms(scene.seas, (point) => !dry(point), scene.width, scene.height);
+});
+
+export const sceneRanges = remembered((scene: Scene): Room[] => (scene.ranges?.length ? regionRooms(scene.ranges, finder(scene.land, scene.height), scene.width, scene.height) : []));
+
+const MOUNT_ROW = 15;
+const MOUNT_STEP = 25;
+const MOUNT_SHARE = 0.6;
+const MOUNT_ROOM = 10;
+const NARROW_ROOM = 5;
+const NARROW_ROW = 10;
+const NARROW_STEP = 15;
+const NARROW_SIZE = 0.62;
+const FEW_MOUNTS = 10;
+
+export type Mount = { x: number; y: number; half: number; tall: number; seed: number };
+
+export const sceneMounts = remembered((scene: Scene): Mount[] => {
+  if (!scene.ranges?.length) return [];
+  const onLand = finder(scene.land, scene.height);
+  const wet = finder(scene.lakes, scene.height);
+  const lines = [...scene.land, ...scene.lakes, ...scene.rivers.map((river) => river.shape)].flatMap((shape) => shape.map((line) => (line.closed ? [...line.points, line.points[0]] : line.points)));
+  const taken = [...lines, ...scene.towns.map((town) => [town.point])];
+  const [nearLine, atLine] = [MOUNT_ROOM, NARROW_ROOM].map((room) => cellsNear(taken, room, scene));
+  return scene.ranges
+    .flatMap(({ shapes }) => {
+      const spotsIn = (row: number, step: number) =>
+        shapes
+          .flatMap((shape) => plantRows(shape, 0, row, step, scene.width, scene.height))
+          .filter(({ x, y, seed }) => hash(seed + 0.3) < MOUNT_SHARE * (0.75 + 0.5 * Math.sin(x / 61 + seed / 900) * Math.sin(y / 47)) && onLand([x, y]) && !wet([x, y]));
+      const roomy = spotsIn(MOUNT_ROW, MOUNT_STEP).filter(({ x, y }) => !nearLine(x, y - 4));
+      const tight = roomy.length < FEW_MOUNTS ? spotsIn(NARROW_ROW, NARROW_STEP).filter(({ x, y }) => !atLine(x, y - 2) && roomy.every((spot) => Math.hypot(spot.x - x, spot.y - y) > MOUNT_ROW)) : [];
+      return [...roomy.map((spot) => ({ ...spot, size: 1 })), ...tight.map((spot) => ({ ...spot, size: NARROW_SIZE }))];
+    })
+    .map(({ x, y, seed, size }) => {
+      const big = (0.75 + 0.6 * hash(seed + 0.6) ** 2) * size;
+      return { x: x + (hash(seed + 0.9) - 0.5) * 10 * size ** 3, y: y + (hash(seed + 0.7) - 0.5) * 7 * size ** 3, half: 8.5 * big, tall: 10.5 * big * (0.85 + 0.3 * hash(seed + 0.2)), seed };
+    })
+    .sort((first, second) => first.y - second.y);
 });

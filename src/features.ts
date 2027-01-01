@@ -42,6 +42,8 @@ export type MapFeatures = {
   races: GeoJSONFeature[];
   ferries: GeoJSONFeature[];
   borders: GeoJSONFeature[];
+  campuses: GeoJSONFeature[];
+  waymarks: GeoJSONFeature[];
   quarries: GeoJSONFeature[];
   roadNumbers: GeoJSONFeature[];
   exits: GeoJSONFeature[];
@@ -87,6 +89,7 @@ export const POI_ICONS: Record<string, string> = {
   museum: 'museum',
   art_gallery: 'museum',
   castle: 'castle',
+  ruins: 'ruin',
   monument: 'monument',
   harbor: 'anchor',
   ferry_terminal: 'anchor',
@@ -111,6 +114,7 @@ export const POI_ICONS: Record<string, string> = {
 const NUMBERED = ['motorway', 'trunk', 'primary', 'secondary'];
 export const NAMED_PARKS = ['park', 'garden', 'golf_course', 'cemetery', 'nature_reserve'];
 const SETTLED = ['residential', 'commercial', 'retail', 'industrial'];
+const CAMPUSES = ['school', 'university', 'college', 'kindergarten', 'hospital'];
 const GROUNDS = ['stadium', 'zoo', 'theme_park', 'water_park'];
 export const STATE_CLASSES = ['office', 'town_hall'];
 const STATE_KINDS = ['government', 'townhall', 'courthouse'];
@@ -142,6 +146,10 @@ function read(map: Map, sourceLayer: string, filter?: FilterSpecification): GeoJ
 
 function landcover(map: Map, classes: string[]): GeoJSONFeature[] {
   return read(map, 'landcover', ['match', ['get', 'class'], classes, true, false]);
+}
+
+export function bordersIn(map: Map): GeoJSONFeature[] {
+  return read(map, 'boundary', ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]]);
 }
 
 export function isNational({ properties }: GeoJSONFeature): boolean {
@@ -201,7 +209,8 @@ export function readFeatures(map: Map): MapFeatures {
     cliffs: read(map, 'mountain_peak', ['all', isLine, ['==', ['get', 'class'], 'cliff']]),
     races: read(map, 'transportation', ['all', isLine, ['==', ['get', 'class'], 'raceway'], ['!', isTunnel]]),
     ferries: read(map, 'transportation', ['all', isLine, ['==', ['get', 'class'], 'ferry']]),
-    borders: read(map, 'boundary', ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]]),
+    borders: bordersIn(map),
+    campuses: read(map, 'landuse', ['match', ['get', 'class'], CAMPUSES, true, false]),
     quarries: read(map, 'landuse', ['==', ['get', 'class'], 'quarry']),
     roadNumbers: read(map, 'transportation_name', ['all', isLine, ['has', 'ref'], ['match', ['get', 'class'], NUMBERED, true, false]]),
     exits: read(map, 'transportation_name', ['all', ['==', ['get', 'subclass'], 'junction'], ['has', 'ref'], ['match', ['get', 'class'], ['motorway', 'trunk'], true, false]]),
@@ -223,6 +232,7 @@ export function readFeatures(map: Map): MapFeatures {
     military: read(map, 'landuse', ['==', ['get', 'class'], 'military']),
     parkNames: read(map, 'poi', ['all', ['has', 'name'], planted(NAMED_PARKS)]),
     viewpoints: read(map, 'poi', planted(['viewpoint'])),
+    waymarks: map.getZoom() >= DETAIL_ZOOM ? read(map, 'poi', planted(['guidepost', 'drinking_water'])) : [],
     dams: read(map, 'landuse', ['==', ['get', 'class'], 'dam']),
     gates: map.getZoom() >= GATE_ZOOM ? read(map, 'aeroway', ['all', ['==', ['get', 'class'], 'gate'], ['has', 'ref']]) : [],
     houseNumbers: map.getZoom() >= HOUSE_NUMBER_ZOOM ? read(map, 'housenumber') : [],

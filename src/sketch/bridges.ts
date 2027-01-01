@@ -5,6 +5,7 @@ import type { Line, Point, Shape } from './scene';
 import { lineInk } from './settings';
 
 type Bridge = { points: Point[]; half: number; foot: boolean; round: boolean };
+export type RoadWidth = (kind: string, ramp?: boolean) => number;
 export type Bridges = { under: Point[][]; over: Point[][]; rails: Point[][] };
 
 const LOWEST_ZOOM = 13;
@@ -63,7 +64,7 @@ function middle(points: Point[]): Point {
 const closed = (points: Point[]): Shape => [{ points, closed: true }];
 const open = (points: Point[]): Line => ({ points, closed: false });
 
-function findBridges({ scene }: Drawing, roadWidth: (kind: string) => number): Bridge[] {
+function findBridges({ scene }: Drawing, roadWidth: RoadWidth): Bridge[] {
   const scale = 2 ** (scene.zoom - 16);
   if (scene.zoom < LOWEST_ZOOM) return [];
   const visible = (points: Point[]): boolean => {
@@ -74,11 +75,11 @@ function findBridges({ scene }: Drawing, roadWidth: (kind: string) => number): B
     shape
       .filter(({ points }) => points.length > 1 && lineLength(points) >= SHORTEST_BRIDGE && visible(points))
       .map(({ points }) => ({ points, half, foot, round: !foot && roundabout(points, ROUNDABOUT_RADIUS * scale) }));
-  const roads = scene.roads.flatMap(({ shape, kind, bridge }) => {
+  const roads = scene.roads.flatMap(({ shape, kind, bridge, ramp }) => {
     if (!bridge) return [];
     const foot = kind === 'path' || kind === 'stairs';
     if (foot && scene.zoom < LOWEST_FOOT_ZOOM) return [];
-    return made(shape, foot ? Math.max(2.2, 3.2 * scale) : roadWidth(kind) / 2 + Math.max(1.2, 1.4 * scale), foot);
+    return made(shape, foot ? Math.max(2.2, 3.2 * scale) : roadWidth(kind, ramp) / 2 + Math.max(1.2, 1.4 * scale), foot);
   });
   return [...roads, ...(scene.railBridges ?? []).flatMap((shape) => made(shape, Math.max(2.4, 3 * scale), false))];
 }
@@ -120,7 +121,7 @@ function spanRails(span: Shape, carried: Bridge[]): Point[][] {
   });
 }
 
-export function planBridges(drawing: Drawing, roadWidth: (kind: string) => number): Bridges {
+export function planBridges(drawing: Drawing, roadWidth: RoadWidth): Bridges {
   const bridges = findBridges(drawing, roadWidth);
   if (!bridges.length) return { under: [], over: [], rails: [] };
   const spans = drawing.scene.spans ?? [];

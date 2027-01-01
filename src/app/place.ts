@@ -1,7 +1,7 @@
 import { LngLat } from 'maplibre-gl';
-import { MINIMUM_ZOOM, MAXIMUM_ZOOM, COUNTRY_MINIMUM_ZOOM, COUNTRY_MAXIMUM_ZOOM } from '../picker';
+import { MINIMUM_ZOOM, MAXIMUM_ZOOM, COUNTRY_MAXIMUM_ZOOM, wholeWorldZoom } from '../picker';
 import { searchPlaces, suggestPlaces, matchCities, loadCities, nearestCity, samePlace, type Place } from '../search';
-import { loadCountries, loadCountryData, matchCountries, findCountry, countryPlace, type Country } from '../countries';
+import { flatBounds, loadCountries, loadCountryData, matchCountries, findCountry, countryPlace, type Country } from '../countries';
 import { openStep } from '../panel';
 import { posterLayout } from '../poster';
 import { find, frame, loading, map, narrow, preset, presetView, settings, state, titleInput, zoomLevel } from './state';
@@ -18,6 +18,7 @@ const framing = find<HTMLDivElement>('#framing');
 const start = find<HTMLDivElement>('#start');
 const fitAreaButton = find<HTMLButtonElement>('#fit-area');
 const closeUpButton = find<HTMLButtonElement>('#close-up');
+const mountainsRow = find('#mountains-row');
 const lockButton = find<HTMLButtonElement>('#lock-button');
 const zoomInButton = find<HTMLButtonElement>('#zoom-in-button');
 const zoomOutButton = find<HTMLButtonElement>('#zoom-out-button');
@@ -95,17 +96,15 @@ function setMode(country: boolean): void {
     focusCapital = null;
   }
   if (country) {
-    map.setMinZoom(COUNTRY_MINIMUM_ZOOM);
+    map.setMinZoom(wholeWorldZoom(map));
     map.setMaxZoom(COUNTRY_MAXIMUM_ZOOM);
   } else {
     map.setMaxZoom(MAXIMUM_ZOOM);
     map.setMinZoom(MINIMUM_ZOOM);
   }
-  const applyProjection = () => map.setProjection({ type: country ? 'globe' : 'mercator' });
-  if (map.isStyleLoaded()) applyProjection();
-  else map.once('load', applyProjection);
   showZoom();
   showHighlightWord();
+  mountainsRow.hidden = !country;
   closeUpButton.textContent = country ? 'Capital close up' : 'Close up';
 }
 
@@ -123,8 +122,8 @@ function frameArea(place: Place): void {
       left: area.left + room,
       right: width - area.right + room,
     };
-    const camera = map.cameraForBounds(place.bounds, { padding });
-    const zoom = Math.min(COUNTRY_MAXIMUM_ZOOM, Math.max(COUNTRY_MINIMUM_ZOOM, camera?.zoom ?? 5));
+    const camera = map.cameraForBounds(flatBounds(place.bounds), { padding });
+    const zoom = Math.min(COUNTRY_MAXIMUM_ZOOM, Math.max(map.getMinZoom(), camera?.zoom ?? 5));
     const center = camera?.center ? (LngLat.convert(camera.center).toArray() as [number, number]) : place.center;
     flyTo(center, zoom);
     return;
@@ -357,6 +356,9 @@ function focusSearch(): void {
 
 export function setupView(): void {
   map.on('zoom', showZoom);
+  map.on('resize', () => {
+    if (state.countryMode) map.setMinZoom(wholeWorldZoom(map));
+  });
   map.jumpTo({ ...presetView(preset), bearing: preset.bearing ?? 0 });
   showZoom();
   titleInput.value = state.placeName;
